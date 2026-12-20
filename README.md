@@ -39,7 +39,7 @@ one).
 |---|---|---|---|
 | 0 | Skeleton, headless bench, fingerprint, viewer | tests pass, CSV, same fingerprint for the same seed | done |
 | 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | code and tests done; idle-machine measurement pending |
-| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | |
+| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | code and tests done (identical to naive every tick); idle-machine measurement pending |
 | 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | |
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | |
@@ -75,6 +75,7 @@ ctest --preset release
 build/vs2022/bin/Release/throng --agents 1000                                      # viewer, naive version
 build/vs2022/bin/Release/throng --impl drift --agents 100000                        # viewer, step 0 placeholder
 build/vs2022/bin/Release/throng --headless --impl naive --agents 1000 --ticks 600  # bench: median/p95/p99/max
+build/vs2022/bin/Release/throng --headless --impl grid --compare-with naive --agents 2000  # same state?
 python tools/run_all.py                                              # everything, on an idle plugged-in machine
 ```
 
