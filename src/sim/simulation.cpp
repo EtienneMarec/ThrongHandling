@@ -1,6 +1,7 @@
 #include "sim/simulation.h"
 
 #include "sim/drift/drift_sim.h"
+#include "sim/naive/naive_sim.h"
 
 #include <array>
 
@@ -8,7 +9,7 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 1> kNames = {"drift"};
+constexpr std::array<std::string_view, 2> kNames = {"drift", "naive"};
 
 } // namespace
 
@@ -17,6 +18,10 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
     if (impl == "drift") {
         if (options.threads != 1) return nullptr;
         return std::make_unique<DriftSimulation>(scenario);
+    }
+    if (impl == "naive") {
+        if (options.threads != 1) return nullptr;
+        return std::make_unique<NaiveSimulation>(scenario);
     }
     return nullptr;
 }

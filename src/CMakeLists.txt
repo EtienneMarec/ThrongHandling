@@ -8,7 +8,8 @@ target_link_libraries(throng_core PUBLIC throng_flags)
 # throng_sim : every simulation version. Never links raylib, never includes OS headers.
 add_library(throng_sim STATIC
     sim/simulation.cpp
-    sim/drift/drift_sim.cpp)
+    sim/drift/drift_sim.cpp
+    sim/naive/naive_sim.cpp)
 target_link_libraries(throng_sim PUBLIC throng_core)
 
 # throng_bench : headless runner that writes the CSV files.
