@@ -1,0 +1,56 @@
+#pragma once
+
+#include "core/vec2.h"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// Uniform grid over the square world, rebuilt from scratch every tick by a counting sort (no hash map, no
+// allocation once warm). Cells are at least `minCellSize` wide, so all neighbors closer than that distance are
+// in the 3x3 block of cells around an agent. Inside a cell, agents are stored in ascending index order.
+
+namespace throng {
+
+class UniformGrid {
+public:
+    // A 0.1 % margin above the neighbor radius: float rounding of p / cellSize can move an agent into the next
+    // cell only within a few ulps of a border, never across a whole margin, so no neighbor is ever missed.
+    static constexpr float kCellMargin = 1.001f;
+
+    void build(std::span<const Vec2> positions, float side, float minCellSize);
+
+    std::uint32_t dim() const { return dim_; }
+    float cellSize() const { return cellSize_; }
+    std::uint32_t cellCoord(float v) const {
+        const auto c = static_cast<std::int64_t>(v * invCellSize_);
+        return c < 0 ? 0u : (c >= dim_ ? dim_ - 1 : static_cast<std::uint32_t>(c));
+    }
+    // Agent indices of cell (cx, cy), ascending.
+    std::span<const std::uint32_t> cell(std::uint32_t cx, std::uint32_t cy) const {
+        const std::uint32_t c = cy * dim_ + cx;
+        return {items_.data() + start_[c], items_.data() + start_[c + 1]};
+    }
+
+    // Calls f(span of agent indices) for each of the up to 9 cells around position p.
+    template <typename F>
+    void forEachNearbyCell(Vec2 p, F&& f) const {
+        const std::uint32_t cx = cellCoord(p.x);
+        const std::uint32_t cy = cellCoord(p.y);
+        const std::uint32_t x0 = cx == 0 ? 0 : cx - 1, x1 = cx + 1 < dim_ ? cx + 1 : cx;
+        const std::uint32_t y0 = cy == 0 ? 0 : cy - 1, y1 = cy + 1 < dim_ ? cy + 1 : cy;
+        for (std::uint32_t y = y0; y <= y1; ++y)
+            for (std::uint32_t x = x0; x <= x1; ++x) f(cell(x, y));
+    }
+
+private:
+    std::uint32_t dim_ = 1;
+    float cellSize_ = 1.0f;
+    float invCellSize_ = 1.0f;
+    std::vector<std::uint32_t> cellOf_; // per agent
+    std::vector<std::uint32_t> start_;  // per cell, plus one: items_[start_[c] .. start_[c+1]) are in cell c
+    std::vector<std::uint32_t> items_;  // agent indices sorted by cell, ascending inside a cell
+    std::vector<std::uint32_t> scratchCursor_;
+};
+
+} // namespace throng
