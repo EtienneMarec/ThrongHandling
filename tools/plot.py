@@ -82,9 +82,11 @@ def tick_time_vs_agents(
     ax.plot(n, med, color=SECONDARY_SERIES, linewidth=2, marker="o", markersize=6, markeredgecolor="white",
             markeredgewidth=1.5)
     # Direct labels at the line ends instead of a legend.
-    ax.annotate("p99", (n[-1], p99[-1]), xytext=(8, 4), textcoords="offset points", color=TEXT_PRIMARY, fontsize=9)
+    label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
+    ax.annotate("p99", (n[-1], p99[-1]), xytext=(8, 4), textcoords="offset points", color=TEXT_PRIMARY, fontsize=9,
+                bbox=label_box)
     ax.annotate("median", (n[-1], med[-1]), xytext=(8, -10), textcoords="offset points", color=TEXT_PRIMARY,
-                fontsize=9)
+                fontsize=9, bbox=label_box)
 
     ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
     ax.set_ylabel("simulation time per tick", color=TEXT_SECONDARY, fontsize=10)
