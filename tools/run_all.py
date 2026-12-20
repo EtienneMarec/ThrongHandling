@@ -287,7 +287,7 @@ def read_summary(step: str) -> list[dict]:
     rows = list(csv.DictReader(path.open(newline="")))
     for r in rows:
         r["agents"] = int(r["agents"])
-        for k in ("median_us", "p99_us"):
+        for k in ("median_us", "p99_us", "ns_per_agent_median"):
             r[k] = float(r[k])
     return rows
 
@@ -334,7 +334,64 @@ def step2(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1, "2": step2}
+# --------------------------------------------------------------------------------------------
+# Step 3: structure of arrays sorted by cell, same grid and arithmetic as step 2.
+# --------------------------------------------------------------------------------------------
+
+MEMORY_NOTE = (
+    "Why the layout matters (per agent, 1 thread). Step 2: each agent is an 80-byte heap object (vtable pointer, "
+    "id, current and next state) and each of its ~10 candidates is reached through a pointer, so every candidate "
+    "costs one cache line wherever its object sits; once the objects outgrow the caches, each is a miss. Step 3: "
+    "one array per field, copied into cell order every tick (5 streaming passes, 36 bytes per agent); the "
+    "candidates of an agent are 3 contiguous runs of 8-byte positions, mostly the same runs as for the previous "
+    "agent, so they are already in cache. The total footprint is similar (about 80 bytes per agent in both); what "
+    "changes is how many distinct cache lines one agent touches."
+)
+
+
+def step3(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step3")
+    checks = []
+    for other, n, t in (("naive", 2000, 1000), ("grid", 20000, 300)):
+        _, out = headless("--impl", "soa", "--compare-with", other, "--agents", n, "--warmup", 0, "--ticks", t)
+        checks.append({"check": f"compare mode, soa vs {other}, {n} agents, every tick, field by field ({t} ticks)",
+                       "passed": out.startswith("IDENTICAL"), "detail": out})
+    checks += determinism_checks("soa", 20000, 600, raw)
+    agents = [1000, 16000, 256000] if quick else [1000, 4000, 16000, 64000, 256000, 1024000]
+    runs = 2 if quick else 5
+    full = 200 if quick else 600
+    rows = sweep("soa", agents, runs, lambda n: grid_ticks(n, full), raw)
+    write_report(out_dir, "Step 3: structure of arrays sorted by cell", info, valid, checks, rows,
+                 [f"Measured ticks per run: {full} up to {GRID_FULL_TICKS_UP_TO:,} agents, then falling as 1/n "
+                  f"(at least {GRID_MIN_TICKS}), as in step 2.", MEMORY_NOTE])
+    suffix = "" if valid else NOT_A_RESULT
+    plot.tick_time_vs_agents(
+        rows, "soa", BUDGET_US,
+        title="Step 3 · structure of arrays: tick time vs agents",
+        subtitle=f"1 thread on a P-core · {runs} runs × {full} ticks per point "
+                 f"(fewer above {GRID_FULL_TICKS_UP_TO:,} agents) · {short_cpu(info['cpu'])}" + suffix,
+        out=FIGURES / "step3_soa.png",
+    )
+    series = {"naive": read_summary("step1"), "grid": read_summary("step2"), "soa": rows}
+    series = {k: v for k, v in series.items() if v}
+    plot.p99_vs_agents(
+        series, BUDGET_US,
+        title="Step 3 · naive, grid, structure of arrays: p99 tick time",
+        subtitle="1 thread on a P-core · from results/step1 to results/step3 · " + short_cpu(info["cpu"]) + suffix,
+        out=FIGURES / "step3_versions.png",
+    )
+    if "grid" in series:
+        plot.ns_per_agent_vs_agents(
+            {"grid": series["grid"], "soa": rows},
+            title="Step 3 · cost per agent: objects vs arrays sorted by cell",
+            subtitle="median tick time / agents, 1 thread · same ~10 candidates per agent in both · "
+                     + short_cpu(info["cpu"]) + suffix,
+            out=FIGURES / "step3_ns_per_agent.png",
+        )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3}
 
 
 def main() -> int:

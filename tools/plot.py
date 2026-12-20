@@ -131,3 +131,31 @@ def p99_vs_agents(
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def ns_per_agent_vs_agents(series: dict[str, list[dict]], title: str, subtitle: str, out: Path) -> None:
+    """Median tick time per agent against agent count: flat means the cost per agent does not depend on n."""
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    _style(ax)
+    ax.set_yscale("linear")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:g} ns"))
+    label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
+    top = 0.0
+    for impl, rows in series.items():
+        rows = sorted(rows, key=lambda r: r["agents"])
+        n = [r["agents"] for r in rows]
+        ns = [float(r["ns_per_agent_median"]) for r in rows]
+        top = max(top, *ns)
+        ax.plot(n, ns, color=SERIES.get(impl, "#257de0"), linewidth=2, marker="o", markersize=6,
+                markeredgecolor="white", markeredgewidth=1.5)
+        ax.annotate(impl, (n[-1], ns[-1]), xytext=(8, 0), textcoords="offset points", color=TEXT_PRIMARY,
+                    fontsize=9, va="center", bbox=label_box)
+    ax.set_ylim(0, top * 1.1)
+    ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel("median time per agent per tick", color=TEXT_SECONDARY, fontsize=10)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
