@@ -161,3 +161,34 @@ The SoA cost per agent stays nearly flat while the grid cost grows tenfold, whic
 p99 still crosses 4 ms at about 5,000 agents on that busy machine. The 100,000-agent target on one thread needs
 about 40 ns per agent: the idle-machine measurement comes first, then a profile of where the 200–300 ns go
 (integrate, random streams, the sort of the terms) before step 4 adds threads.
+
+### Profile of the SoA tick (where the time goes)
+No sampling profiler usable from the command line here (the Visual Studio collector writes a `.diagsession` read
+in the IDE; WPR needs admin rights and WPA). Kept: an instrumented profile in the bench, `--phases`, that runs the
+same computation split into one pass per phase (same state as `step()`, tested) and alternates fused and split
+ticks. Two probes time parts of a phase alone. It is part of `run_all.py` step 3 (`results/step3/phases.csv`).
+
+Busy machine (88 % load, pinned to the P-cores; not a result), ns per agent per tick and share of the split tick:
+
+| Phase | 16,000 agents | 256,000 agents |
+|---|---:|---:|
+| fused tick (real `step()`) | 263 | 317 |
+| sort (counting sort) | 10 (4 %) | 14 (4 %) |
+| gather (copy into cell order) | 14 (5 %) | 29–35 (8–11 %) |
+| search (distance tests, terms kept) | 128–137 (44–47 %) | 157–168 (44–51 %) |
+| — of which distance tests alone (probe) | 73 (25 %) | 78–88 (25 %) |
+| sum (sort of the terms by id, then add) | 31 (11 %) | 42–46 (12 %) |
+| integrate | 71–74 (25 %) | 66–96 (21–27 %) |
+| — of which the 2 wander draws (probe) | 8 (3 %) | 9 (2 %) |
+
+- The neighbor search is half of the tick, and it is not memory: about 7 ns per candidate for the distance test
+  alone, then as much again to keep the terms. With about 1 agent per cell, an agent visits 3 rows of about 3
+  candidates each: short loops whose exits are hard to predict, and an in-range test that is true about one time
+  in three, so a branch that is hard to predict too.
+- integrate is a quarter: 3 to 4 square roots and as many divisions per agent, scalar. The random draws are not
+  the problem (3 %).
+- Sort, gather and the id sort of the terms together are about 20 %.
+- Consequence for the target (100,000 agents on 1 thread needs about 40 ns per agent): no single phase is enough;
+  both the search and integrate must get several times cheaper (branch-free search, work over several agents at
+  once). These are changes of 10–30 % each, too small to measure at 88 % load with a busy hyperthread sibling:
+  the next decisions need the idle-machine numbers.
