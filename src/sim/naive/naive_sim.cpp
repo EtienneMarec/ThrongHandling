@@ -32,6 +32,7 @@ NaiveSimulation::NaiveSimulation(const ScenarioConfig& scenario)
 void NaiveSimulation::step() {
     for (auto& a : agents_) a->update(agents_, side_, seed_, tick_);
     for (auto& a : agents_) a->commit();
+    neighborTests_ += static_cast<std::uint64_t>(agents_.size()) * agents_.size(); // every agent tests everyone
     ++tick_;
 }
 

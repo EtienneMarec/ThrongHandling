@@ -49,16 +49,23 @@ enum Stream : std::uint32_t {
     kSpawnDirBase = 3000, // kSpawnDirBase + 2*attempt (+1 for y), initial wander vector
 };
 
-// Separation term of one neighbor, added to the running sum: (p_i - p_j) / d^2, so the push grows as 1/d.
-// Agents at the exact same position (d = 0) and agents out of range add nothing.
-inline Vec2 addSeparation(Vec2 sum, Vec2 self, Vec2 other) {
+// Separation term of one neighbor: (p_i - p_j) / d^2, so the push grows as 1/d. Returns false, and leaves
+// `term` alone, for agents at the exact same position (d = 0) and agents out of range: they add nothing.
+// Versions that filter neighbors first (grid) compute the terms, sort them by id, then add them with `sum + term`.
+inline bool separationTerm(Vec2 self, Vec2 other, Vec2& term) {
     const Vec2 d = self - other;
     const float d2 = lengthSquared(d);
     if (d2 > 0.0f && d2 < kNeighborRadius2) {
         const float inv = 1.0f / d2;
-        sum = sum + d * inv;
+        term = d * inv;
+        return true;
     }
-    return sum;
+    return false;
+}
+
+inline Vec2 addSeparation(Vec2 sum, Vec2 self, Vec2 other) {
+    Vec2 term;
+    return separationTerm(self, other, term) ? sum + term : sum;
 }
 
 inline Vec2 truncate(Vec2 v, float maxLength) {

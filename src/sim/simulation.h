@@ -32,6 +32,10 @@ public:
 
     // Fills `out` with the canonical state, sorted by agent id.
     virtual void snapshot(std::vector<AgentSnapshot>& out) const = 0;
+
+    // Candidate neighbor pairs tested for separation since construction (distance computed), counted per agent:
+    // the work the neighbor search leaves to do. 0 for versions without neighbors.
+    virtual std::uint64_t neighborTests() const { return 0; }
 };
 
 // Returns nullptr if `impl` is unknown or does not support the requested options.

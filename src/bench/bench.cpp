@@ -50,6 +50,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     std::vector<std::uint64_t> tickHash(o.ticks, 0);
     std::vector<bool> hashed(o.ticks, false);
     std::vector<AgentSnapshot> snap;
+    const std::uint64_t testsBefore = sim->neighborTests();
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
         const std::int64_t start = nowNs();
@@ -65,6 +66,10 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         }
     }
 
+    const double testsPerAgentTick =
+        o.ticks == 0 || o.scenario.agentCount == 0
+            ? 0.0
+            : static_cast<double>(sim->neighborTests() - testsBefore) / o.ticks / o.scenario.agentCount;
     sim->snapshot(snap);
     const std::uint64_t finalHash = fingerprint(snap);
     const TickStats s = computeStats(tickNs);
@@ -92,7 +97,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         }
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
-                 "final_tick,final_fingerprint,label\n";
+                 "final_tick,final_fingerprint,label,tests_per_agent_tick\n";
         }
         std::string label = o.label;
         for (char& c : label) {
@@ -102,12 +107,13 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         f << o.impl << ',' << o.scenario.agentCount << ',' << o.run.threads << ',' << o.scenario.seed << ','
           << o.scenario.density << ',' << o.warmup << ',' << o.ticks << ',' << s.medianUs << ',' << s.p95Us << ','
           << s.p99Us << ',' << s.maxUs << ',' << s.meanUs << ',' << sim->tick() << ',' << hex64(finalHash) << ','
-          << label << '\n';
+          << label << ',' << testsPerAgentTick << '\n';
     }
 
     out << o.impl << " agents=" << o.scenario.agentCount << " threads=" << o.run.threads
         << " seed=" << o.scenario.seed << " ticks=" << o.ticks << " median_us=" << s.medianUs
-        << " p95_us=" << s.p95Us << " p99_us=" << s.p99Us << " max_us=" << s.maxUs << " final_tick=" << sim->tick()
+        << " p95_us=" << s.p95Us << " p99_us=" << s.p99Us << " max_us=" << s.maxUs
+        << " tests_per_agent=" << testsPerAgentTick << " final_tick=" << sim->tick()
         << " fingerprint=" << hex64(finalHash) << '\n';
     return 0;
 }

@@ -44,8 +44,10 @@ public:
     std::uint32_t agentCount() const override { return static_cast<std::uint32_t>(agents_.size()); }
     float worldSide() const override { return side_; }
     void snapshot(std::vector<AgentSnapshot>& out) const override;
+    std::uint64_t neighborTests() const override { return neighborTests_; }
 
 private:
+    std::uint64_t neighborTests_ = 0;
     std::vector<std::unique_ptr<NaiveAgent>> agents_; // index = id
     float side_ = 0.0f;
     std::uint64_t seed_ = 0;
