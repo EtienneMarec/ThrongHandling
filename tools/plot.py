@@ -27,7 +27,7 @@ SERIES = {
     "soa": "#00b894",
     "parallel": "#6a4ce2",
 }
-SECONDARY_SERIES = "#f47230"
+MEDIAN_DASH = (0, (5, 3))  # median drawn dashed in the series color, p99 solid: color stays the version's
 
 
 def _agents_label(n: float, _pos=None) -> str:
@@ -79,8 +79,8 @@ def tick_time_vs_agents(
 
     color = SERIES.get(impl, "#257de0")
     ax.plot(n, p99, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white", markeredgewidth=1.5)
-    ax.plot(n, med, color=SECONDARY_SERIES, linewidth=2, marker="o", markersize=6, markeredgecolor="white",
-            markeredgewidth=1.5)
+    ax.plot(n, med, color=color, linewidth=1.6, linestyle=MEDIAN_DASH, marker="o", markersize=5,
+            markeredgecolor="white", markeredgewidth=1.2)
     # Direct labels at the line ends instead of a legend.
     label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
     ax.annotate("p99", (n[-1], p99[-1]), xytext=(8, 4), textcoords="offset points", color=TEXT_PRIMARY, fontsize=9,
@@ -90,6 +90,41 @@ def tick_time_vs_agents(
 
     ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
     ax.set_ylabel("simulation time per tick", color=TEXT_SECONDARY, fontsize=10)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def p99_vs_agents(
+    series: dict[str, list[dict]],
+    budget_us: float,
+    title: str,
+    subtitle: str,
+    out: Path,
+) -> None:
+    """p99 tick time against agent count, one line per implementation, in its fixed SERIES color."""
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    _style(ax)
+    first = min(r["agents"] for rows in series.values() for r in rows)
+    ax.axhline(budget_us, color=REFERENCE, linewidth=1.2, linestyle=(0, (4, 3)))
+    ax.text(first, budget_us * 1.08, f"budget {budget_us / 1000:g} ms", color=TEXT_SECONDARY, fontsize=9)
+
+    label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
+    for impl, rows in series.items():
+        rows = sorted(rows, key=lambda r: r["agents"])
+        n = [r["agents"] for r in rows]
+        p99 = [r["p99_us"] for r in rows]
+        color = SERIES.get(impl, "#257de0")
+        ax.plot(n, p99, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white",
+                markeredgewidth=1.5)
+        ax.annotate(impl, (n[-1], p99[-1]), xytext=(8, 0), textcoords="offset points", color=TEXT_PRIMARY,
+                    fontsize=9, va="center", bbox=label_box)
+
+    ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel("p99 simulation time per tick", color=TEXT_SECONDARY, fontsize=10)
     fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
     ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
     fig.tight_layout()

@@ -104,3 +104,26 @@ trigonometry), separation as the sum of (p_i − p_j) / d² over neighbors close
 Quick runs on a busy machine (load about 90 %, not a result): about 2 ns per tested pair, median 1.27 ms at 800
 agents and 23.5 ms at 3,200. The median crosses 4 ms near 1,400 agents; the p99 crossed near 760 on that busy
 machine. To be redone on an idle machine with the other steps.
+
+## 2026-12-20 — Step 2
+
+### Uniform grid, same objects: design choices
+Only the neighbor search changes; agents are still heap objects behind a virtual `update()`, so the gain is the
+search alone (contiguous data is step 3).
+
+- Grid rebuilt every tick by a counting sort (count, prefix sum, scatter in index order), inside the timed step.
+  No hash map, no allocation once warm, and a stable order inside each cell.
+- Cells at least 2 m × 1.001 wide. The 0.1 % margin covers float rounding of p / cell size near a border, so the
+  3×3 block always holds every neighbor closer than 2 m (tested on 2,000 random points).
+- The 9 cells come in row order, so neighbor ids are not sorted across cells. Kept: each agent keeps its
+  (id, term) pairs, sorts them by id (insertion sort, about 3 terms), then adds them as the naive version does.
+  The state is bit-identical to naive at every tick (compare mode, 2,000 agents, 1,000 ticks) and the reference
+  fingerprint test passes unchanged.
+- About 10 candidates tested per agent per tick at 0.25 agents/m², against n for the naive version.
+- Figure bug: the median line used the same orange as the grid series, so p99 and median looked the same. Kept:
+  both lines in the version's color, median dashed.
+
+Quick runs on a busy machine (not a result): median 0.27 ms at 1,000 agents, 10 ms at 16,000, 0.78 s at 256,000.
+The work per agent is flat (about 10 tests) but the time per agent grows from 0.27 µs to 3 µs: candidates are
+reached through pointers to objects scattered in memory, and from about 100,000 agents those objects no longer fit
+in the 24 MB L3. To be confirmed on an idle machine; this is what step 3 (contiguous arrays sorted by cell) attacks.

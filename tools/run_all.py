@@ -264,7 +264,77 @@ def step1(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1}
+# --------------------------------------------------------------------------------------------
+# Step 2: uniform grid neighbor search, everything else as in step 1.
+# --------------------------------------------------------------------------------------------
+
+# O(n): above GRID_FULL_TICKS_UP_TO agents the measured tick count falls as 1/n (constant work per run), never
+# below GRID_MIN_TICKS. Same rule on every machine, so the final fingerprints are comparable.
+GRID_FULL_TICKS_UP_TO = 64000
+GRID_MIN_TICKS = 60
+
+
+def grid_ticks(n: int, full: int) -> tuple[int, int]:
+    ticks = full if n <= GRID_FULL_TICKS_UP_TO else max(GRID_MIN_TICKS, round(full * GRID_FULL_TICKS_UP_TO / n))
+    return max(2, ticks // 5), ticks
+
+
+def read_summary(step: str) -> list[dict]:
+    """Rows of an earlier step's summary.csv, numbers converted; empty if that step was never run."""
+    path = RESULTS / step / "summary.csv"
+    if not path.exists():
+        return []
+    rows = list(csv.DictReader(path.open(newline="")))
+    for r in rows:
+        r["agents"] = int(r["agents"])
+        for k in ("median_us", "p99_us"):
+            r[k] = float(r[k])
+    return rows
+
+
+def step2(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step2")
+    compare_agents, compare_ticks = 2000, 1000
+    _, out = headless("--impl", "grid", "--compare-with", "naive", "--agents", compare_agents, "--warmup", 0,
+                      "--ticks", compare_ticks)
+    checks = [{"check": f"compare mode, grid vs naive, {compare_agents} agents, every tick, field by field "
+                        f"({compare_ticks} ticks)",
+               "passed": out.startswith("IDENTICAL"), "detail": out}]
+    checks += determinism_checks("grid", 20000, 600, raw)
+    agents = [1000, 16000, 256000] if quick else [1000, 4000, 16000, 64000, 256000, 1024000]
+    runs = 2 if quick else 5
+    full = 200 if quick else 600
+    rows = sweep("grid", agents, runs, lambda n: grid_ticks(n, full), raw)
+    write_report(out_dir, "Step 2: uniform grid (same objects as step 1, grid neighbor search)", info, valid,
+                 checks, rows,
+                 [f"Measured ticks per run: {full} up to {GRID_FULL_TICKS_UP_TO:,} agents, then falling as 1/n "
+                  f"(at least {GRID_MIN_TICKS}); the per-run tick count is in summary.csv.",
+                  "The grid is rebuilt every tick by a counting sort (inside the timed step). Cells are at least "
+                  "the 2 m separation radius wide; each agent tests the agents of the 3×3 cells around it "
+                  "(about 10 per tick at 0.25 agents/m², against n for the naive version), then sorts the kept "
+                  "terms by id so that the sum is bit-identical to the naive one."])
+    subtitle = (f"1 thread on a P-core · {runs} runs × {full} ticks per point "
+                f"(fewer above {GRID_FULL_TICKS_UP_TO:,} agents) · {short_cpu(info['cpu'])}"
+                + ("" if valid else NOT_A_RESULT))
+    plot.tick_time_vs_agents(
+        rows, "grid", BUDGET_US,
+        title="Step 2 · uniform grid: tick time vs agents",
+        subtitle=subtitle,
+        out=FIGURES / "step2_grid.png",
+    )
+    naive_rows = read_summary("step1")
+    if naive_rows:
+        plot.p99_vs_agents(
+            {"naive": naive_rows, "grid": rows}, BUDGET_US,
+            title="Step 2 · naive vs uniform grid: p99 tick time",
+            subtitle="1 thread on a P-core · from results/step1 and results/step2 · " + short_cpu(info["cpu"])
+                     + ("" if valid else NOT_A_RESULT),
+            out=FIGURES / "step2_naive_vs_grid.png",
+        )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2}
 
 
 def main() -> int:
