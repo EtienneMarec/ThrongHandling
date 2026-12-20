@@ -24,9 +24,11 @@ int runViewer(const Options& o) {
         std::fprintf(stderr, "unknown implementation or unsupported options: %s\n", o.impl.c_str());
         return 2;
     }
+    for (std::uint32_t t = 0; t < o.startTick; ++t) sim->step();
 
-    // No FLAG_VSYNC_HINT: with vsync, buffer swaps blocked while the window was covered by other
-    // windows (see docs/journal.md). A 60 FPS cap gives the same pacing without that stall.
+    // No FLAG_VSYNC_HINT, a 60 FPS cap instead. While the window is behind other windows, EndDrawing can
+    // still slow down and stall after a few seconds, with or without vsync (see docs/journal.md); scripted
+    // screenshots use --start-tick and few frames.
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
     SetTargetFPS(60);
     SetTraceLogLevel(LOG_WARNING);

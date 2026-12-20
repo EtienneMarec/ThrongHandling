@@ -32,4 +32,5 @@ TEST_CASE("bad options are rejected with a message") {
     CHECK_FALSE(parse({"--screenshot", "a.png"}).ok);
     CHECK_FALSE(parse({"--density", "-1"}).ok);
     CHECK(parse({"--frames", "10", "--screenshot", "a.png"}).ok);
+    CHECK(parse({"--start-tick", "600"}).options.startTick == 600);
 }

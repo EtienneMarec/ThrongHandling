@@ -78,3 +78,13 @@ accepted to measure (`results/step0/report.md`, commit 0704392). 1 thread, 5 run
   do not leak into the state.
 - The drift placeholder fits up to 1,024,000 agents within 4 ms at p99 (crossing near 2.2 million). It does no AI
   work: this only shows the floor of the pipeline.
+
+## 2026-12-20 — Step 1
+
+### The viewer stall was not caused by vsync (correction of the step 0 entry)
+The stall came back without vsync, with the drift placeholder too: while the window sits behind other windows,
+`EndDrawing` (buffer swap and event polling) starts taking 100–230 ms per frame after 150–200 frames, then stops
+returning. It happened in 2 runs out of 3 and never with the window in front. The step 0 run that "fixed" it with
+no vsync was a lucky short run (120 frames). Kept: no vsync and a 60 FPS cap (harmless), plus `--start-tick T`,
+which simulates T ticks before opening the window, so that scripted screenshots need few frames. The viewer is
+never timed, so this does not touch any result.

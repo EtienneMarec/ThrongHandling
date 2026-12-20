@@ -20,7 +20,7 @@ std::string usage() {
     return "usage: throng [--headless] [options]\n"
            "\n"
            "Scenario:\n"
-           "  --impl NAME           simulation version (default drift)\n"
+           "  --impl NAME           simulation version: drift, naive (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
@@ -36,6 +36,7 @@ std::string usage() {
            "  --compare-with NAME   run --impl and NAME in lock-step, report the first divergence\n"
            "\n"
            "Viewer (default):\n"
+           "  --start-tick T        simulate T ticks before opening the window\n"
            "  --frames N            exit after N frames\n"
            "  --screenshot PATH     save a PNG of the last frame (requires --frames)\n";
 }
@@ -84,6 +85,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--summary-csv") ok = text(o.summaryCsv);
         else if (a == "--label") ok = text(o.label);
         else if (a == "--compare-with") ok = text(o.compareWith);
+        else if (a == "--start-tick") ok = number(o.startTick);
         else if (a == "--frames") ok = number(o.frames);
         else if (a == "--screenshot") ok = text(o.screenshot);
         else {

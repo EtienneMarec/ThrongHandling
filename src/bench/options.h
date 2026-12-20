@@ -16,7 +16,7 @@ struct Options {
     bool headless = false;
     bool help = false;
 
-    std::string impl = "drift";
+    std::string impl = "naive";
     ScenarioConfig scenario;
     RunOptions run;
 
@@ -30,6 +30,7 @@ struct Options {
     std::string compareWith;         // run `impl` and this one in lock-step, report the first divergence
 
     // Viewer.
+    std::uint32_t startTick = 0;     // ticks simulated before the window opens
     std::uint32_t frames = 0;        // exit after this many frames; 0 = run until the window closes
     std::string screenshot;          // PNG written on the last frame (requires --frames)
 };
