@@ -1,0 +1,35 @@
+#include "bench/options.h"
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+using namespace throng;
+
+namespace {
+
+ParseResult parse(std::vector<std::string_view> args) { return parseOptions(args); }
+
+} // namespace
+
+TEST_CASE("headless options are parsed") {
+    const ParseResult r = parse({"--headless", "--impl", "drift", "--agents", "5000", "--ticks", "300", "--seed",
+                                 "9", "--threads", "1", "--summary-csv", "out/s.csv"});
+    REQUIRE(r.ok);
+    CHECK(r.options.headless);
+    CHECK(r.options.impl == "drift");
+    CHECK(r.options.scenario.agentCount == 5000);
+    CHECK(r.options.ticks == 300);
+    CHECK(r.options.scenario.seed == 9);
+    CHECK(r.options.summaryCsv == "out/s.csv");
+}
+
+TEST_CASE("bad options are rejected with a message") {
+    CHECK_FALSE(parse({"--agents"}).ok);
+    CHECK_FALSE(parse({"--agents", "12x"}).ok);
+    CHECK_FALSE(parse({"--agents", "0"}).ok);
+    CHECK_FALSE(parse({"--frobnicate"}).ok);
+    CHECK_FALSE(parse({"--screenshot", "a.png"}).ok);
+    CHECK_FALSE(parse({"--density", "-1"}).ok);
+    CHECK(parse({"--frames", "10", "--screenshot", "a.png"}).ok);
+}

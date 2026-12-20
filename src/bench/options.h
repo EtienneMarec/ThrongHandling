@@ -1,0 +1,46 @@
+#pragma once
+
+#include "core/scenario.h"
+#include "sim/simulation.h"
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+
+// Command line of the `throng` executable, shared by the headless bench and the viewer.
+
+namespace throng {
+
+struct Options {
+    bool headless = false;
+    bool help = false;
+
+    std::string impl = "drift";
+    ScenarioConfig scenario;
+    RunOptions run;
+
+    // Headless bench.
+    std::uint32_t ticks = 600;       // measured ticks
+    std::uint32_t warmup = 120;      // ticks run before measuring, not recorded
+    std::uint32_t hashEvery = 0;     // fingerprint every K measured ticks; 0 = final state only
+    std::string ticksCsv;            // one row per measured tick (empty = not written)
+    std::string summaryCsv;          // one row per run, appended (empty = not written)
+    std::string label;               // free text copied into the summary row
+    std::string compareWith;         // run `impl` and this one in lock-step, report the first divergence
+
+    // Viewer.
+    std::uint32_t frames = 0;        // exit after this many frames; 0 = run until the window closes
+    std::string screenshot;          // PNG written on the last frame (requires --frames)
+};
+
+struct ParseResult {
+    bool ok = false;
+    std::string error;
+    Options options;
+};
+
+ParseResult parseOptions(std::span<const std::string_view> args);
+std::string usage();
+
+} // namespace throng

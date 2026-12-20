@@ -1,0 +1,105 @@
+#include "bench/options.h"
+
+#include <charconv>
+
+namespace throng {
+
+namespace {
+
+template <typename T>
+bool parseNumber(std::string_view text, T& out) {
+    const char* first = text.data();
+    const char* last = text.data() + text.size();
+    auto [ptr, ec] = std::from_chars(first, last, out);
+    return ec == std::errc() && ptr == last;
+}
+
+} // namespace
+
+std::string usage() {
+    return "usage: throng [--headless] [options]\n"
+           "\n"
+           "Scenario:\n"
+           "  --impl NAME           simulation version (default drift)\n"
+           "  --agents N            agent count (default 1000)\n"
+           "  --seed S              scenario seed (default 1)\n"
+           "  --density D           agents per square meter (default 0.25)\n"
+           "  --threads K           worker threads (default 1)\n"
+           "\n"
+           "Headless bench (--headless):\n"
+           "  --ticks T             measured ticks (default 600)\n"
+           "  --warmup W            unrecorded ticks before measuring (default 120)\n"
+           "  --hash-every K        fingerprint every K ticks; 0 = final state only (default 0)\n"
+           "  --ticks-csv PATH      write one row per measured tick\n"
+           "  --summary-csv PATH    append one summary row (median, p95, p99, max)\n"
+           "  --label TEXT          free text copied into the summary row\n"
+           "  --compare-with NAME   run --impl and NAME in lock-step, report the first divergence\n"
+           "\n"
+           "Viewer (default):\n"
+           "  --frames N            exit after N frames\n"
+           "  --screenshot PATH     save a PNG of the last frame (requires --frames)\n";
+}
+
+ParseResult parseOptions(std::span<const std::string_view> args) {
+    ParseResult r;
+    Options& o = r.options;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string_view a = args[i];
+        auto value = [&](std::string_view& out) {
+            if (i + 1 >= args.size()) {
+                r.error = std::string("missing value after ") + std::string(a);
+                return false;
+            }
+            out = args[++i];
+            return true;
+        };
+        auto number = [&](auto& out) {
+            std::string_view v;
+            if (!value(v)) return false;
+            if (!parseNumber(v, out)) {
+                r.error = std::string("invalid number for ") + std::string(a) + ": " + std::string(v);
+                return false;
+            }
+            return true;
+        };
+        auto text = [&](std::string& out) {
+            std::string_view v;
+            if (!value(v)) return false;
+            out = std::string(v);
+            return true;
+        };
+
+        bool ok = true;
+        if (a == "--headless") o.headless = true;
+        else if (a == "--help" || a == "-h") o.help = true;
+        else if (a == "--impl") ok = text(o.impl);
+        else if (a == "--agents") ok = number(o.scenario.agentCount);
+        else if (a == "--seed") ok = number(o.scenario.seed);
+        else if (a == "--density") ok = number(o.scenario.density);
+        else if (a == "--threads") ok = number(o.run.threads);
+        else if (a == "--ticks") ok = number(o.ticks);
+        else if (a == "--warmup") ok = number(o.warmup);
+        else if (a == "--hash-every") ok = number(o.hashEvery);
+        else if (a == "--ticks-csv") ok = text(o.ticksCsv);
+        else if (a == "--summary-csv") ok = text(o.summaryCsv);
+        else if (a == "--label") ok = text(o.label);
+        else if (a == "--compare-with") ok = text(o.compareWith);
+        else if (a == "--frames") ok = number(o.frames);
+        else if (a == "--screenshot") ok = text(o.screenshot);
+        else {
+            r.error = std::string("unknown option: ") + std::string(a);
+            ok = false;
+        }
+        if (!ok) return r;
+    }
+
+    if (o.scenario.agentCount == 0) r.error = "--agents must be at least 1";
+    else if (!(o.scenario.density > 0.0f)) r.error = "--density must be positive";
+    else if (o.run.threads == 0) r.error = "--threads must be at least 1";
+    else if (o.headless && o.ticks == 0) r.error = "--ticks must be at least 1";
+    else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";
+    r.ok = r.error.empty();
+    return r;
+}
+
+} // namespace throng
