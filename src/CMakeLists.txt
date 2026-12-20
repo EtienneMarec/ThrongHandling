@@ -1,0 +1,28 @@
+# throng_core : math, RNG, fingerprint, statistics. No dependencies.
+add_library(throng_core STATIC
+    core/fingerprint.cpp
+    core/stats.cpp)
+target_include_directories(throng_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(throng_core PUBLIC throng_flags)
+
+# throng_sim : every simulation version. Never links raylib, never includes OS headers.
+add_library(throng_sim STATIC
+    sim/simulation.cpp
+    sim/drift/drift_sim.cpp)
+target_link_libraries(throng_sim PUBLIC throng_core)
+
+# throng_bench : headless runner that writes the CSV files.
+add_library(throng_bench STATIC
+    bench/bench.cpp
+    bench/options.cpp)
+target_link_libraries(throng_bench PUBLIC throng_sim)
+
+# throng : the executable. `--headless` runs the bench; otherwise it opens the viewer.
+add_executable(throng app/main.cpp)
+target_link_libraries(throng PRIVATE throng_bench)
+if(THRONG_BUILD_APP)
+    target_sources(throng PRIVATE app/viewer.cpp)
+    target_link_libraries(throng PRIVATE raylib)
+    target_compile_definitions(throng PRIVATE THRONG_HAS_VIEWER=1)
+endif()
+set_target_properties(throng PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
