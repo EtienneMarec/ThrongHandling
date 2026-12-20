@@ -349,6 +349,41 @@ MEMORY_NOTE = (
 )
 
 
+PHASE_NOTES = {
+    "fused_tick": "the real step(), for reference",
+    "phased_tick": "sum of the phases below (the split adds a little)",
+    "sort": "counting sort of the grid",
+    "gather": "copy of every field into cell order",
+    "search": "distance tests over the 3 rows, terms kept",
+    "sum": "sort of each agent's terms by id, then the sum",
+    "integrate": "arrive, wander, truncations, walls, new goals",
+    "wander_draws_probe": "probe: the 2 wander draws alone (part of integrate)",
+    "distance_tests_probe": "probe: the distance tests alone, no terms kept (part of search)",
+}
+
+
+def phase_profile(agents: list[int], ticks: int, raw: Path, out_dir: Path) -> list[str]:
+    """Runs `--phases` (fused and phase-split ticks alternate) and returns a markdown table for the report."""
+    csv_path = raw / "phases.csv"
+    for n in agents:
+        bench("--impl", "soa", "--phases", "--agents", n, "--seed", 1, "--warmup", 60,
+              "--ticks", max(20, round(ticks * 16000 / n)), "--summary-csv", csv_path)
+    shutil.copy(csv_path, out_dir / "phases.csv")
+    rows = list(csv.DictReader(csv_path.open(newline="")))
+    lines = ["## Where the time goes (phase profile)", "",
+             "Fused and phase-split ticks alternate; median per phase. Shares are of the phase-split tick, so they "
+             "hold on a busy machine better than the absolute times do.", "",
+             "| Phase | " + " | ".join(f"{n:,} agents: ns/agent (share)" for n in agents) + " | What |",
+             "|---|" + "---:|" * len(agents) + "---|"]
+    for phase, note in PHASE_NOTES.items():
+        cells = []
+        for n in agents:
+            r = next(r for r in rows if r["phase"] == phase and int(r["agents"]) == n)
+            cells.append(f"{float(r['ns_per_agent']):.0f} ({float(r['share_of_phased']):.0f} %)")
+        lines.append(f"| {phase} | " + " | ".join(cells) + f" | {note} |")
+    return lines
+
+
 def step3(info: dict, quick: bool, valid: bool) -> bool:
     raw, out_dir = fresh_dirs("step3")
     checks = []
@@ -361,9 +396,10 @@ def step3(info: dict, quick: bool, valid: bool) -> bool:
     runs = 2 if quick else 5
     full = 200 if quick else 600
     rows = sweep("soa", agents, runs, lambda n: grid_ticks(n, full), raw)
+    profile = phase_profile([16000, 256000], 200 if quick else 600, raw, out_dir)
     write_report(out_dir, "Step 3: structure of arrays sorted by cell", info, valid, checks, rows,
                  [f"Measured ticks per run: {full} up to {GRID_FULL_TICKS_UP_TO:,} agents, then falling as 1/n "
-                  f"(at least {GRID_MIN_TICKS}), as in step 2.", MEMORY_NOTE])
+                  f"(at least {GRID_MIN_TICKS}), as in step 2.", MEMORY_NOTE, "", *profile])
     suffix = "" if valid else NOT_A_RESULT
     plot.tick_time_vs_agents(
         rows, "soa", BUDGET_US,
