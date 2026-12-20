@@ -11,7 +11,8 @@ add_library(throng_sim STATIC
     sim/common/uniform_grid.cpp
     sim/drift/drift_sim.cpp
     sim/grid/grid_sim.cpp
-    sim/naive/naive_sim.cpp)
+    sim/naive/naive_sim.cpp
+    sim/soa/soa_sim.cpp)
 target_link_libraries(throng_sim PUBLIC throng_core)
 
 # throng_bench : headless runner that writes the CSV files.
