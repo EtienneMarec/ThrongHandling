@@ -22,17 +22,8 @@ public:
             }
         });
 
-        // Cells come in row order, so ids are not sorted across cells. A handful of terms: insertion sort.
-        for (std::size_t i = 1; i < scratch.size(); ++i) {
-            const NeighborTerm key = scratch[i];
-            std::size_t k = i;
-            for (; k > 0 && scratch[k - 1].id > key.id; --k) scratch[k] = scratch[k - 1];
-            scratch[k] = key;
-        }
-        Vec2 separation{0.0f, 0.0f};
-        for (const NeighborTerm& n : scratch) separation = separation + n.term; // ascending id, as in naive
-
-        next_ = steer::integrate(state_, separation, side, seed, id_, tick);
+        // Cells come in row order, so ids are not sorted across cells: sort the kept terms, then add them.
+        next_ = steer::integrate(state_, sumInIdOrder(scratch), side, seed, id_, tick);
         return tested;
     }
 };

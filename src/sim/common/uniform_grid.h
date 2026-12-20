@@ -32,6 +32,20 @@ public:
         return {items_.data() + start_[c], items_.data() + start_[c + 1]};
     }
 
+    // Agent indices in cell order: cell c holds items()[start .. end) as given by forEachNearbyRow.
+    std::span<const std::uint32_t> items() const { return items_; }
+
+    // Calls f(begin, end) for each of the up to 3 rows of the 3x3 block around p. Cells of a row are consecutive
+    // in cell order, so each row is one range of items(): data stored in that order is read contiguously.
+    template <typename F>
+    void forEachNearbyRow(Vec2 p, F&& f) const {
+        const std::uint32_t cx = cellCoord(p.x);
+        const std::uint32_t cy = cellCoord(p.y);
+        const std::uint32_t x0 = cx == 0 ? 0 : cx - 1, x1 = cx + 1 < dim_ ? cx + 1 : cx;
+        const std::uint32_t y0 = cy == 0 ? 0 : cy - 1, y1 = cy + 1 < dim_ ? cy + 1 : cy;
+        for (std::uint32_t y = y0; y <= y1; ++y) f(start_[y * dim_ + x0], start_[y * dim_ + x1 + 1]);
+    }
+
     // Calls f(span of agent indices) for each of the up to 9 cells around position p.
     template <typename F>
     void forEachNearbyCell(Vec2 p, F&& f) const {

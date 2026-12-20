@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sim/common/neighbor_sum.h"
 #include "sim/common/steering.h"
 #include "sim/common/uniform_grid.h"
 #include "sim/simulation.h"
@@ -15,11 +16,6 @@
 // are sorted by id before being added, so the sum is bit-identical to the naive one.
 
 namespace throng {
-
-struct NeighborTerm {
-    std::uint32_t id;
-    Vec2 term;
-};
 
 class GridAgent {
 public:
