@@ -28,6 +28,7 @@ struct Options {
     std::string summaryCsv;          // one row per run, appended (empty = not written)
     std::string label;               // free text copied into the summary row
     std::string compareWith;         // run `impl` and this one in lock-step, report the first divergence
+    bool phases = false;             // profile: time each phase of a tick (soa only)
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens

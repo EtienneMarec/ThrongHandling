@@ -24,6 +24,7 @@ int main(int argc, char** argv) {
 
     if (o.headless) {
         if (!o.compareWith.empty()) return throng::runCompare(o, std::cout, std::cerr);
+        if (o.phases) return throng::runPhases(o, std::cout, std::cerr);
         return throng::runBench(o, std::cout, std::cerr);
     }
 

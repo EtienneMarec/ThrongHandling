@@ -3,7 +3,7 @@
 #include "core/vec2.h"
 
 #include <cstdint>
-#include <vector>
+#include <span>
 
 // Separation sum in ascending id order, for versions that find neighbors in another order (grid, SoA).
 // The naive version adds terms while walking ids 0..n-1; adding the same terms in the same order gives the same
@@ -17,7 +17,7 @@ struct NeighborTerm {
 };
 
 // Sorts `terms` by id (insertion sort: about 3 terms per agent at the reference density) and returns their sum.
-inline Vec2 sumInIdOrder(std::vector<NeighborTerm>& terms) {
+inline Vec2 sumInIdOrder(std::span<NeighborTerm> terms) {
     for (std::size_t i = 1; i < terms.size(); ++i) {
         const NeighborTerm key = terms[i];
         std::size_t k = i;

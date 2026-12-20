@@ -1,5 +1,6 @@
 #include "bench/bench.h"
 #include "sim/simulation.h"
+#include "sim/soa/soa_sim.h"
 
 #include <doctest/doctest.h>
 
@@ -76,4 +77,20 @@ TEST_CASE("soa: identical to grid on a larger world, and tests the same candidat
 
 TEST_CASE("soa: single thread only") {
     CHECK(makeSimulation("soa", {}, RunOptions{6}) == nullptr);
+}
+
+TEST_CASE("soa: the phase-split profile step gives the same state as the fused step") {
+    ScenarioConfig sc;
+    sc.agentCount = 3000;
+    SoaSimulation fused(sc), phased(sc);
+    std::vector<AgentSnapshot> a, b;
+    for (int t = 0; t < 100; ++t) {
+        fused.step();
+        if (t % 3 == 0) phased.step();
+        else phased.stepPhased(); // mixed, as the bench alternates them
+        fused.snapshot(a);
+        phased.snapshot(b);
+        REQUIRE(fingerprint(a) == fingerprint(b));
+    }
+    CHECK(fused.neighborTests() == phased.neighborTests());
 }

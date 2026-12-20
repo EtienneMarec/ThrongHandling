@@ -34,6 +34,7 @@ std::string usage() {
            "  --summary-csv PATH    append one summary row (median, p95, p99, max)\n"
            "  --label TEXT          free text copied into the summary row\n"
            "  --compare-with NAME   run --impl and NAME in lock-step, report the first divergence\n"
+           "  --phases              profile: time each phase of a tick (soa only); --summary-csv gets one row per phase\n"
            "\n"
            "Viewer (default):\n"
            "  --start-tick T        simulate T ticks before opening the window\n"
@@ -85,6 +86,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--summary-csv") ok = text(o.summaryCsv);
         else if (a == "--label") ok = text(o.label);
         else if (a == "--compare-with") ok = text(o.compareWith);
+        else if (a == "--phases") o.phases = true;
         else if (a == "--start-tick") ok = number(o.startTick);
         else if (a == "--frames") ok = number(o.frames);
         else if (a == "--screenshot") ok = text(o.screenshot);
