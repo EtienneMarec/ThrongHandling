@@ -1,0 +1,96 @@
+"""Figures. Static PNGs on a light background.
+
+Colors follow the entity, never its rank: each implementation keeps the same categorical
+slot in every figure. Palette: validated default categorical slots (light mode).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter  # noqa: E402
+
+TEXT_PRIMARY = "#191919"
+TEXT_SECONDARY = "#666666"
+GRID = "#e6e6e6"
+REFERENCE = "#8c8c8c"
+
+# Fixed slot per implementation, in the order they appear in the project.
+SERIES = {
+    "drift": "#257de0",
+    "naive": "#257de0",
+    "grid": "#f47230",
+    "soa": "#00b894",
+    "parallel": "#6a4ce2",
+}
+SECONDARY_SERIES = "#f47230"
+
+
+def _agents_label(n: float, _pos=None) -> str:
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:g}M"
+    if n >= 1_000:
+        return f"{n / 1_000:g}k"
+    return f"{n:g}"
+
+
+def _ms_label(us: float, _pos=None) -> str:
+    ms = us / 1000.0
+    return f"{ms:g} ms" if ms >= 1 else f"{ms * 1000:g} µs"
+
+
+def _style(ax) -> None:
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.grid(True, which="major", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(REFERENCE)
+    ax.tick_params(colors=TEXT_SECONDARY, labelsize=9)
+    ax.minorticks_off()
+    ax.xaxis.set_major_formatter(FuncFormatter(_agents_label))
+    ax.yaxis.set_major_formatter(FuncFormatter(_ms_label))
+
+
+def tick_time_vs_agents(
+    rows: list[dict],
+    impl: str,
+    budget_us: float,
+    title: str,
+    subtitle: str,
+    out: Path,
+) -> None:
+    """Median and p99 tick time against agent count for one implementation."""
+    rows = sorted(rows, key=lambda r: r["agents"])
+    n = [r["agents"] for r in rows]
+    med = [r["median_us"] for r in rows]
+    p99 = [r["p99_us"] for r in rows]
+
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    _style(ax)
+    ax.axhline(budget_us, color=REFERENCE, linewidth=1.2, linestyle=(0, (4, 3)))
+    ax.text(n[0], budget_us * 1.08, f"budget {budget_us / 1000:g} ms", color=TEXT_SECONDARY, fontsize=9)
+
+    color = SERIES.get(impl, "#257de0")
+    ax.plot(n, p99, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white", markeredgewidth=1.5)
+    ax.plot(n, med, color=SECONDARY_SERIES, linewidth=2, marker="o", markersize=6, markeredgecolor="white",
+            markeredgewidth=1.5)
+    # Direct labels at the line ends instead of a legend.
+    ax.annotate("p99", (n[-1], p99[-1]), xytext=(8, 4), textcoords="offset points", color=TEXT_PRIMARY, fontsize=9)
+    ax.annotate("median", (n[-1], med[-1]), xytext=(8, -10), textcoords="offset points", color=TEXT_PRIMARY,
+                fontsize=9)
+
+    ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel("simulation time per tick", color=TEXT_SECONDARY, fontsize=10)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
