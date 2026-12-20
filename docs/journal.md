@@ -88,3 +88,19 @@ returning. It happened in 2 runs out of 3 and never with the window in front. Th
 no vsync was a lucky short run (120 frames). Kept: no vsync and a 60 FPS cap (harmless), plus `--start-tick T`,
 which simulates T ticks before opening the window, so that scripted screenshots need few frames. The viewer is
 never timed, so this does not touch any result.
+
+### Naive baseline: design choices, and first numbers on a busy machine
+Behaviors (Reynolds, GDC 1999): arrive at a goal drawn within 20 m, wander (a unit vector jittered each tick, no
+trigonometry), separation as the sum of (p_i − p_j) / d² over neighbors closer than 2 m. All of it lives in
+`src/sim/common/steering.h`, which every later version must call in the same order; a reference fingerprint test
+(500 agents, 300 ticks) pins the behavior, and Debug and Release give the same value.
+
+- Goals first clamped to the world: agents lined up along the walls (visible in the viewer at 1,500 agents after
+  10 s). Kept: goals that leave the world are mirrored back inside.
+- O(n²) makes large counts slow (0.4 s per tick at 12,800 agents). Kept: `run_all.py` lowers the measured tick
+  count as 1/n² above 1,600 agents (at least 20), by a fixed rule rather than a time limit, so every machine runs
+  the same ticks and reaches the same final fingerprint.
+
+Quick runs on a busy machine (load about 90 %, not a result): about 2 ns per tested pair, median 1.27 ms at 800
+agents and 23.5 ms at 3,200. The median crosses 4 ms near 1,400 agents; the p99 crossed near 760 on that busy
+machine. To be redone on an idle machine with the other steps.

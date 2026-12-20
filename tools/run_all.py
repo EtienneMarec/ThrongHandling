@@ -2,6 +2,7 @@
 
     python tools/run_all.py            full run (Release, AC power required)
     python tools/run_all.py --quick    short run to check the pipeline; its numbers are not results
+    python tools/run_all.py --steps 1  only some steps (comma-separated)
 
 Outputs:
     results/raw/                       per-tick CSVs (not versioned)
@@ -78,14 +79,13 @@ def build_and_test() -> None:
 
 
 # --------------------------------------------------------------------------------------------
-# Step 0: bench pipeline on the drift placeholder.
+# Shared pieces: determinism checks, interleaved sweep, report.
 # --------------------------------------------------------------------------------------------
 
 
-def step0_determinism(raw: Path) -> list[dict]:
-    """Same seed twice -> same fingerprint at every tick; another seed -> a different state."""
-    checks = []
-    common = ["--impl", "drift", "--agents", 20000, "--warmup", 0, "--ticks", 1000, "--hash-every", 1]
+def determinism_checks(impl: str, agents: int, ticks: int, raw: Path) -> list[dict]:
+    """Same seed twice -> same fingerprint at every tick; another seed -> another state; compare mode agrees."""
+    common = ["--impl", impl, "--agents", agents, "--warmup", 0, "--ticks", ticks, "--hash-every", 1]
     a, b, c = raw / "det_seed1_a.csv", raw / "det_seed1_b.csv", raw / "det_seed2.csv"
     bench(*common, "--seed", 1, "--ticks-csv", a)
     bench(*common, "--seed", 1, "--ticks-csv", b)
@@ -93,37 +93,27 @@ def step0_determinism(raw: Path) -> list[dict]:
     _, fa = stats.read_tick_csv(a)
     _, fb = stats.read_tick_csv(b)
     _, fc = stats.read_tick_csv(c)
-    checks.append({
-        "check": "drift, 20000 agents, seed 1 run twice: fingerprint equal at every tick (1000 ticks)",
-        "passed": fa == fb and all(fa),
-        "detail": f"final {fa[-1]} / {fb[-1]}",
-    })
-    checks.append({
-        "check": "drift, 20000 agents, seed 1 vs seed 2: final fingerprints differ",
-        "passed": fa[-1] != fc[-1],
-        "detail": f"final {fa[-1]} / {fc[-1]}",
-    })
-    _, out = headless("--impl", "drift", "--compare-with", "drift", "--agents", 20000, "--warmup", 0, "--ticks", 1000)
-    checks.append({
-        "check": "compare mode, drift vs drift, every tick, field by field",
-        "passed": out.startswith("IDENTICAL"),
-        "detail": out,
-    })
-    return checks
+    _, out = headless("--impl", impl, "--compare-with", impl, "--agents", agents, "--warmup", 0, "--ticks", ticks)
+    return [
+        {"check": f"{impl}, {agents} agents, seed 1 run twice: fingerprint equal at every tick ({ticks} ticks)",
+         "passed": fa == fb and all(fa), "detail": f"final {fa[-1]} / {fb[-1]}"},
+        {"check": f"{impl}, {agents} agents, seed 1 vs seed 2: final fingerprints differ",
+         "passed": fa[-1] != fc[-1], "detail": f"final {fa[-1]} / {fc[-1]}"},
+        {"check": f"compare mode, {impl} vs {impl}, every tick, field by field",
+         "passed": out.startswith("IDENTICAL"), "detail": out},
+    ]
 
 
-def step0_sweep(raw: Path, quick: bool) -> list[dict]:
-    agents = [1000, 16000, 256000] if quick else [1000, 4000, 16000, 64000, 256000, 1024000, 4096000]
-    runs = 2 if quick else 5
-    ticks, warmup = (200, 60) if quick else (600, 120)
-
+def sweep(impl: str, agents: list[int], runs: int, ticks_for, raw: Path) -> list[dict]:
+    """Runs every agent count `runs` times and pools the ticks. `ticks_for(n)` gives (warmup, measured ticks)."""
     # Interleave: every run goes through all agent counts, in a rotated order, so that slow drift
     # of the machine (heat, background work) spreads over all points instead of hitting one.
     for r in range(runs):
         order = agents[r % len(agents):] + agents[: r % len(agents)]
         for n in order:
-            bench("--impl", "drift", "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks,
-                  "--ticks-csv", raw / f"drift_n{n}_r{r}.csv", "--summary-csv", raw / "runs.csv",
+            warmup, ticks = ticks_for(n)
+            bench("--impl", impl, "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks,
+                  "--ticks-csv", raw / f"{impl}_n{n}_r{r}.csv", "--summary-csv", raw / "runs.csv",
                   "--label", f"run{r}")
 
     per_run = list(csv.DictReader((raw / "runs.csv").open(newline="")))
@@ -131,17 +121,17 @@ def step0_sweep(raw: Path, quick: bool) -> list[dict]:
     for n in agents:
         pooled: list[int] = []
         for r in range(runs):
-            ns, _ = stats.read_tick_csv(raw / f"drift_n{n}_r{r}.csv")
+            ns, _ = stats.read_tick_csv(raw / f"{impl}_n{n}_r{r}.csv")
             pooled += ns
         s = stats.tick_stats(pooled)
-        mine = [row for row in per_run if int(row["agents"]) == n]
+        mine = [row for row in per_run if row["impl"] == impl and int(row["agents"]) == n]
         medians = [float(row["median_us"]) for row in mine]
         fps = {row["final_fingerprint"] for row in mine}
         rows.append({
-            "impl": "drift",
+            "impl": impl,
             "agents": n,
             "runs": runs,
-            "ticks_per_run": ticks,
+            "ticks_per_run": ticks_for(n)[1],
             "median_us": round(s.median_us, 3),
             "p95_us": round(s.p95_us, 3),
             "p99_us": round(s.p99_us, 3),
@@ -168,26 +158,27 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
-def step0(info: dict, quick: bool, valid: bool) -> bool:
-    raw = RAW / "step0"
+def fresh_dirs(step: str) -> tuple[Path, Path]:
+    raw = RAW / step
     shutil.rmtree(raw, ignore_errors=True)
     raw.mkdir(parents=True)
-    out_dir = RESULTS / "step0"
+    out_dir = RESULTS / step
     out_dir.mkdir(parents=True, exist_ok=True)
+    return raw, out_dir
 
-    checks = step0_determinism(raw)
-    rows = step0_sweep(raw, quick)
+
+def write_report(out_dir: Path, title: str, info: dict, valid: bool, checks: list[dict], rows: list[dict],
+                 notes: list[str]) -> tuple[int, float | None]:
     checks.append({
         "check": "sweep: same final fingerprint in every run of each agent count",
         "passed": all(r["final_fingerprint"] != "MISMATCH" for r in rows),
         "detail": f"{len(rows)} agent counts",
     })
-
     largest, crossing = stats.budget_crossing([(r["agents"], r["p99_us"]) for r in rows], BUDGET_US)
     write_csv(out_dir / "summary.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
-    lines = ["# Step 0: bench pipeline (drift placeholder)", ""]
+    lines = [f"# {title}", ""]
     if not valid:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Machine: {info['cpu']}, {info['logical_cpus']} logical CPUs, AC power: {info['on_ac_power']}, "
@@ -201,17 +192,79 @@ def step0(info: dict, quick: bool, valid: bool) -> bool:
               f"Largest measured agent count with p99 under {BUDGET_US / 1000:g} ms: {largest}. "
               + (f"Interpolated crossing (log-log): {crossing:,.0f} agents." if crossing else
                  "No measured point is over the budget."),
-              "", "The drift placeholder does no AI work; it only validates the pipeline.", ""]
-    (out_dir / "report.md").write_text("\n".join(lines))
+              "", *notes, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return largest, crossing
 
+
+NOT_A_RESULT = "\nNOT A RESULT: pipeline check (quick, battery or busy)"
+
+
+# --------------------------------------------------------------------------------------------
+# Step 0: bench pipeline on the drift placeholder.
+# --------------------------------------------------------------------------------------------
+
+
+def step0(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step0")
+    checks = determinism_checks("drift", 20000, 1000, raw)
+    agents = [1000, 16000, 256000] if quick else [1000, 4000, 16000, 64000, 256000, 1024000, 4096000]
+    runs = 2 if quick else 5
+    ticks = (60, 200) if quick else (120, 600)
+    rows = sweep("drift", agents, runs, lambda n: ticks, raw)
+    write_report(out_dir, "Step 0: bench pipeline (drift placeholder)", info, valid, checks, rows,
+                 ["The drift placeholder does no AI work; it only validates the pipeline."])
     plot.tick_time_vs_agents(
         rows, "drift", BUDGET_US,
         title="Step 0 · drift placeholder: tick time vs agents",
-        subtitle=f"1 thread on a P-core · {rows[0]['runs']} runs × {rows[0]['ticks_per_run']} ticks per point · "
-                 f"{short_cpu(info['cpu'])}" + ("" if valid else "\nNOT A RESULT: pipeline check (quick, battery or busy)"),
+        subtitle=f"1 thread on a P-core · {runs} runs × {ticks[1]} ticks per point · "
+                 f"{short_cpu(info['cpu'])}" + ("" if valid else NOT_A_RESULT),
         out=FIGURES / "step0_drift.png",
     )
     return all(c["passed"] for c in checks)
+
+
+# --------------------------------------------------------------------------------------------
+# Step 1: naive version (virtual update, O(n^2) neighbor search), the baseline.
+# --------------------------------------------------------------------------------------------
+
+# O(n^2): a tick at 12,800 agents takes about 0.4 s. Above FULL_TICKS_UP_TO agents the measured tick count
+# falls as 1/n^2 (constant work per run), never below MIN_TICKS. Fixed by rule, not by a time limit, so that
+# every machine runs the same ticks and gets the same final fingerprint.
+NAIVE_FULL_TICKS_UP_TO = 1600
+NAIVE_MIN_TICKS = 20
+
+
+def naive_ticks(n: int, full: int) -> tuple[int, int]:
+    ticks = full if n <= NAIVE_FULL_TICKS_UP_TO else max(NAIVE_MIN_TICKS, round(full * (NAIVE_FULL_TICKS_UP_TO / n) ** 2))
+    return max(2, ticks // 5), ticks
+
+
+def step1(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step1")
+    checks = determinism_checks("naive", 2000, 300, raw)
+    agents = [100, 800, 3200] if quick else [100, 200, 400, 800, 1600, 3200, 6400, 12800]
+    runs = 2 if quick else 5
+    full = 200 if quick else 600
+    rows = sweep("naive", agents, runs, lambda n: naive_ticks(n, full), raw)
+    write_report(out_dir, "Step 1: naive version (virtual update, O(n²) neighbors)", info, valid, checks, rows,
+                 [f"Measured ticks per run: {full} up to {NAIVE_FULL_TICKS_UP_TO} agents, then falling as 1/n² "
+                  f"(at least {NAIVE_MIN_TICKS}); the per-run tick count is in summary.csv. "
+                  "With few ticks per run, the p99 is close to the worst tick.",
+                  "Separation radius 2 m, density 0.25 agents/m²: about 3 neighbors per agent, but the naive "
+                  "version tests all n."])
+    plot.tick_time_vs_agents(
+        rows, "naive", BUDGET_US,
+        title="Step 1 · naive version: tick time vs agents",
+        subtitle=f"1 thread on a P-core · {runs} runs × {full} ticks per point "
+                 f"(fewer above {NAIVE_FULL_TICKS_UP_TO:,} agents) · {short_cpu(info['cpu'])}"
+                 + ("" if valid else NOT_A_RESULT),
+        out=FIGURES / "step1_naive.png",
+    )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1}
 
 
 def main() -> int:
@@ -220,6 +273,7 @@ def main() -> int:
     parser.add_argument("--skip-build", action="store_true", help="reuse the current Release build")
     parser.add_argument("--allow-battery", action="store_true", help="measure even on battery (not a result)")
     parser.add_argument("--allow-busy", action="store_true", help="measure even if the machine is busy (not a result)")
+    parser.add_argument("--steps", default=",".join(STEPS), help="comma-separated steps to run (default: all)")
     args = parser.parse_args()
 
     info = sysinfo.collect(str(ROOT))
@@ -239,7 +293,9 @@ def main() -> int:
 
     busy = load is not None and load > MAX_IDLE_LOAD
     valid = not args.quick and info["on_ac_power"] is not False and not busy
-    ok = step0(info, args.quick, valid)
+    ok = True
+    for step in args.steps.split(","):
+        ok = STEPS[step.strip()](info, args.quick, valid) and ok
     print("ALL CHECKS PASSED" if ok else "SOME CHECKS FAILED")
     return 0 if ok else 1
 
