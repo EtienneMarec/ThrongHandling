@@ -127,3 +127,37 @@ Quick runs on a busy machine (not a result): median 0.27 ms at 1,000 agents, 10 
 The work per agent is flat (about 10 tests) but the time per agent grows from 0.27 µs to 3 µs: candidates are
 reached through pointers to objects scattered in memory, and from about 100,000 agents those objects no longer fit
 in the 24 MB L3. To be confirmed on an idle machine; this is what step 3 (contiguous arrays sorted by cell) attacks.
+
+## 2026-12-20 — Step 3
+
+### Structure of arrays sorted by cell: design choices
+- One array per field (position, velocity, goal, wander, id) instead of one 80-byte heap object per agent, and
+  no virtual call. The id travels with the data: it orders the neighbor sum and keys the random streams.
+- Re-sorted every tick, not every k ticks: after the counting sort, every field is copied into cell order
+  (5 streaming passes, 36 bytes per agent). A periodic sort would save those copies but let the cells drift
+  apart in memory; the copies are linear and cheap next to the neighbor loop, so the simpler option was kept.
+  The update writes the next state at the same slot, so the arrays end each tick already in cell order.
+- The cells of one row of the 3×3 block are consecutive in cell order, so an agent reads 3 contiguous runs of
+  positions instead of 9 cells reached through pointers (`UniformGrid::forEachNearbyRow`).
+- The id-ordered sum moved to `sim/common/neighbor_sum.h`, shared by grid and SoA, so both run the same code.
+  SoA is identical to naive at every tick (2,000 agents, 1,000 ticks) and to grid (20,000 agents, 300 ticks), and
+  tests exactly the same candidates as grid.
+
+### Memory explanation
+The footprint is about the same in both versions (about 80 bytes per agent). The difference is the access
+pattern: in step 2, each of the ~10 candidates of an agent is a pointer to an object anywhere in the heap, one
+cache line each, and a miss once the objects outgrow the caches. In step 3 the candidates are three short runs of
+8-byte positions, mostly the same runs as for the previous agent in the array, so they are already in cache.
+
+Quick runs on a busy machine (not a result), median per agent per tick:
+
+| Agents | grid | soa |
+|---:|---:|---:|
+| 1,000 | 0.27 µs | 0.20 µs |
+| 16,000 | 0.63 µs | 0.25 µs |
+| 256,000 | 3.0 µs | 0.32 µs |
+
+The SoA cost per agent stays nearly flat while the grid cost grows tenfold, which fits the explanation. The
+p99 still crosses 4 ms at about 5,000 agents on that busy machine. The 100,000-agent target on one thread needs
+about 40 ns per agent: the idle-machine measurement comes first, then a profile of where the 200–300 ns go
+(integrate, random streams, the sort of the terms) before step 4 adds threads.
