@@ -30,7 +30,7 @@ int runViewer(const Options& o) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
     SetTargetFPS(60);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1280, 800, "ThrongHandeling");
+    InitWindow(1280, 800, "ThrongHandling");
 
     std::vector<AgentSnapshot> snap;
     double accumulator = 0.0;

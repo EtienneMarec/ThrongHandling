@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ThrongHandeling
+project(ThrongHandling
     VERSION 0.1.0
     DESCRIPTION "Thousands of autonomous agents at 60 Hz, measured layer by layer"
     LANGUAGES CXX C)

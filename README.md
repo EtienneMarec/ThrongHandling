@@ -1,4 +1,4 @@
-# ThrongHandeling
+# ThrongHandling
 
 **How many autonomous agents can live at 60 ticks per second on one laptop, and what does each behavior layer
 cost?**

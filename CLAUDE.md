@@ -1,4 +1,4 @@
-# ThrongHandeling — working rules
+# ThrongHandling — working rules
 
 Research project: how many autonomous agents fit in a fixed AI budget per tick at 60 Hz, and what each behavior
 layer costs. Detailed plan: `3_Milliers_IA.md` (French, local only, ignored by git). Tried, measured and dropped
