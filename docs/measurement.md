@@ -6,6 +6,8 @@ Every number in this repository comes from `python tools/run_all.py` and follows
 
 - Release build, same compiler flags for every version (`cmake/ThrongCompilerFlags.cmake`).
 - Laptop on AC power, Windows power mode "best performance". `run_all.py` refuses to run on battery.
+- The bench process is pinned to the performance cores (highest efficiency class, mask recorded in
+  `machine.json`). Left free, Windows ran it on an efficient core in most runs, 2.3× slower.
 - Idle machine: `run_all.py` measures the whole-machine CPU load for 2 s before starting and refuses above 10 %.
   Other programs share the L3 cache and the memory bus with the bench; on a busy machine the p99 of a trivial
   loop rose to 4× its median (see the journal, 2026-12-20).

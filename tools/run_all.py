@@ -40,9 +40,34 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run([str(c) for c in cmd], check=True, cwd=ROOT, **kw)
 
 
+AFFINITY = sysinfo.performance_cpu_mask()
+
+
+def headless(*args: str | int) -> tuple[int, str]:
+    """Runs the bench pinned to the performance cores (see sysinfo.performance_cpu_mask)."""
+    cmd = [str(c) for c in (EXE, "--headless", *args)]
+    print("$", " ".join(cmd), flush=True)
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if AFFINITY is not None and sys.platform == "win32":
+        # Set right after start: the scenario build and the warm-up ticks come before any timed tick.
+        import ctypes
+
+        handle = ctypes.windll.kernel32.OpenProcess(0x0200 | 0x0400, False, proc.pid)  # SET_INFORMATION | QUERY
+        ok = handle and ctypes.windll.kernel32.SetProcessAffinityMask(handle, ctypes.c_size_t(AFFINITY))
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+        if not ok:
+            proc.kill()
+            raise RuntimeError("could not pin the bench to the performance cores")
+    out, _ = proc.communicate()
+    return proc.returncode, out.strip()
+
+
 def bench(*args: str | int) -> str:
-    out = run([EXE, "--headless", *args], capture_output=True, text=True).stdout.strip()
+    code, out = headless(*args)
     print("  ", out, flush=True)
+    if code != 0:
+        raise RuntimeError(f"bench failed with exit code {code}")
     return out
 
 
@@ -78,8 +103,7 @@ def step0_determinism(raw: Path) -> list[dict]:
         "passed": fa[-1] != fc[-1],
         "detail": f"final {fa[-1]} / {fc[-1]}",
     })
-    out = run([EXE, "--headless", "--impl", "drift", "--compare-with", "drift", "--agents", 20000, "--warmup", 0,
-               "--ticks", 1000], capture_output=True, text=True).stdout.strip()
+    _, out = headless("--impl", "drift", "--compare-with", "drift", "--agents", 20000, "--warmup", 0, "--ticks", 1000)
     checks.append({
         "check": "compare mode, drift vs drift, every tick, field by field",
         "passed": out.startswith("IDENTICAL"),
@@ -168,6 +192,7 @@ def step0(info: dict, quick: bool, valid: bool) -> bool:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Machine: {info['cpu']}, {info['logical_cpus']} logical CPUs, AC power: {info['on_ac_power']}, "
               f"CPU load before measuring: {info['cpu_load_before_percent']}%, "
+              f"bench pinned to CPUs {info['bench_affinity_mask']} (performance cores), "
               f"power mode on AC: {info['power_mode_on_ac']}, commit {info['git_commit']}"
               f"{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
               "## Determinism", "", "| Check | Result | Detail |", "|---|---|---|"]
@@ -182,7 +207,7 @@ def step0(info: dict, quick: bool, valid: bool) -> bool:
     plot.tick_time_vs_agents(
         rows, "drift", BUDGET_US,
         title="Step 0 · drift placeholder: tick time vs agents",
-        subtitle=f"1 thread · {rows[0]['runs']} runs × {rows[0]['ticks_per_run']} ticks per point · "
+        subtitle=f"1 thread on a P-core · {rows[0]['runs']} runs × {rows[0]['ticks_per_run']} ticks per point · "
                  f"{short_cpu(info['cpu'])}" + ("" if valid else "\nNOT A RESULT: pipeline check (quick, battery or busy)"),
         out=FIGURES / "step0_drift.png",
     )

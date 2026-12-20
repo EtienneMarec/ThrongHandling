@@ -35,3 +35,24 @@ First quick sweep of the drift placeholder (1 thread, 256,000 agents, 4 MB of st
 Kept: `run_all.py` measures the CPU load before measuring and refuses above 10 % unless `--allow-busy`, and
 results produced with that flag are marked "not a result". Still to do: redo the sweep on an idle machine and
 check that the p99/median ratio drops.
+
+### Unpinned runs landed on efficient cores (bench now pinned to performance cores)
+With the other project's computation paused (whole-machine load down to about 15 %), the first full sweep was
+still unreliable in a new way: the median changed by 2× from one run to the next (1.1 vs 2.4 µs at 1,000 agents,
+323 vs 706 µs at 256,000). Eight runs per configuration, median / p99 in µs:
+
+| Agents | Free | Pinned to P-cores (0–11) | Pinned to E-cores (12–19) |
+|---|---|---|---|
+| 4,000 | median 4.6–10.9, p99 17–24 | median 4.1–4.6, p99 4.5–15 | median 9.5–11.3, p99 10–15 |
+| 256,000 | median 346–725, p99 1,040–1,342 | median 316–354, p99 683–1,418 | median 693–760, p99 1,011–1,850 |
+
+Left free, Windows ran the bench on an efficient core in 6 runs out of 8 at 4,000 agents and in 7 out of 8 at
+256,000. An E-core is about 2.3× slower on this loop. Kept: `run_all.py` pins the bench process to the CPUs of the
+highest efficiency class, read from `GetSystemCpuSetInformation` (mask `0xfff` on the reference machine), and
+records the mask in `machine.json`. The code lives in `tools/`, not in the simulation.
+
+Pinned sweep, still on a machine at 14–20 % load (not a result): run medians are tight from 256,000 agents up
+(322–340 µs), but one run out of five at 4,000 and 16,000 agents was still about 2× slower, and p95 stays near
+2× the median. Probable cause, not verified: another process spinning on a P-core, whose hyperthread sibling the
+bench sometimes shares. To check on an idle machine. For step 4 (6 threads on 12 P-core logical CPUs), the choice
+between one thread per physical core and using both siblings will need its own measurement.
