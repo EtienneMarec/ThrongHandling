@@ -56,3 +56,25 @@ Pinned sweep, still on a machine at 14–20 % load (not a result): run medians a
 2× the median. Probable cause, not verified: another process spinning on a P-core, whose hyperthread sibling the
 bench sometimes shares. To check on an idle machine. For step 4 (6 threads on 12 P-core logical CPUs), the choice
 between one thread per physical core and using both siblings will need its own measurement.
+
+### First valid step 0 sweep (idle machine, pinned to P-cores)
+After closing the browser (one tab used about 0.8 core), the whole-machine load was 7–10 % and `run_all.py`
+accepted to measure (`results/step0/report.md`, commit 0704392). 1 thread, 5 runs × 600 ticks per point.
+
+| Agents | State size | Median | p99 | p99 / median | Run medians | ns per agent |
+|---|---|---|---|---|---|---|
+| 16,000 | 256 KB | 17.8 µs | 24.7 µs | 1.39 | 15.3–18.8 µs | 1.11 |
+| 256,000 | 4 MB | 303 µs | 388 µs | 1.28 | 293–306 µs | 1.19 |
+| 1,024,000 | 16 MB | 1.24 ms | 1.82 ms | 1.47 | 1.20–1.27 ms | 1.21 |
+| 4,096,000 | 64 MB | 5.79 ms | 7.70 ms | 1.33 | 5.58–6.11 ms | 1.41 |
+
+- The p99 at 256,000 agents went from 3.3–4.3 ms (busy machine, unpinned) to 0.39 ms. Run medians now agree
+  within about 10 % from 64,000 agents up; one run out of five is no longer 2× slower, which fits the hyperthread
+  sibling hypothesis without proving it.
+- Cost per agent steps up when the state leaves a cache level: about 1.0 ns while it fits in L2, 1.2 ns in L3
+  (16 MB still fits the 24 MB L3), 1.4 ns at 64 MB, served from RAM. The loop is a trivial stream; real behaviors
+  will be dominated by neighbor queries, not by this.
+- Final fingerprints are identical to those of the earlier runs on the busy, unpinned machine: timing conditions
+  do not leak into the state.
+- The drift placeholder fits up to 1,024,000 agents within 4 ms at p99 (crossing near 2.2 million). It does no AI
+  work: this only shows the floor of the pipeline.
