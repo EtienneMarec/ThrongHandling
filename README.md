@@ -28,7 +28,10 @@ A 60 Hz frame lasts 16.7 ms. A game gives its AI only a share of it; this projec
 - A windowed demo reaches the target set at step 1: thousands of agents in a city with obstacles, finding their
   way and avoiding each other, never through walls.
 
-**Target:** set after the naive baseline (step 1), before any optimization.
+**Target** (fixed after the naive baseline, before any optimization): with the step 1 behaviors (arrive, wander,
+separation), **100,000 agents on 1 thread and 400,000 agents on 6 threads**, p99 ≤ 4 ms, on the reference machine.
+The naive baseline fits about 1,400 agents (provisional: quick runs on a busy machine, to be confirmed on an idle
+one).
 
 ## Steps
 
