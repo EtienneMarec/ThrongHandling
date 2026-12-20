@@ -1,0 +1,86 @@
+# ThrongHandeling
+
+**How many autonomous agents can live at 60 ticks per second on one laptop, and what does each behavior layer
+cost?**
+
+A from-scratch C++20 research project: thousands of agents in a top-down 2D city, built one layer at a time
+(moving, avoiding each other, finding paths, then deciding and talking), with every version measured against a
+fixed AI budget and checked for bit-identical results.
+
+## Budget
+
+A 60 Hz frame lasts 16.7 ms. A game gives its AI only a share of it; this project fixes that share at
+**4 ms of wall time per tick for all AI layers**, rendering excluded.
+
+- Every number is given for **1 thread** and for **6 threads** (the performance-core count of the reference
+  machine; the other cores are assumed busy with rendering, physics, audio and gameplay).
+- An agent count **fits the budget** when the **p99** tick time is at most 4 ms: a frame cannot afford a spike,
+  so the median is not enough.
+- The world keeps a constant density (0.25 agents/m²): it grows with the agent count, so each agent has the same
+  amount of work at every scale.
+
+## Done when (part A)
+
+- One command rebuilds, tests, measures and redraws everything: `python tools/run_all.py`.
+- Every optimized version produces exactly the same state as the naive version on the same scenario (same
+  fingerprint at every tick), whatever the thread count.
+- One chart shows, for each version, how many agents fit in the budget.
+- A windowed demo reaches the target set at step 1: thousands of agents in a city with obstacles, finding their
+  way and avoiding each other, never through walls.
+
+**Target:** set after the naive baseline (step 1), before any optimization.
+
+## Steps
+
+| Step | Content | Proof | Status |
+|---|---|---|---|
+| 0 | Skeleton, headless bench, fingerprint, viewer | tests pass, CSV, same fingerprint for the same seed | done |
+| 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | |
+| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | |
+| 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | |
+| 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | |
+| 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | |
+| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | |
+| 7 | AI level of detail by distance | cost saved and error measured | |
+| 8 | One-page summary, 30-second video | | |
+
+What was tried and dropped, with numbers: [docs/journal.md](docs/journal.md). How things are measured:
+[docs/measurement.md](docs/measurement.md).
+
+## Determinism
+
+Floats are allowed, but the order of operations is fixed, so that versions can be compared bit for bit:
+
+- The fingerprint hashes the raw bits of every agent field, in agent-id order, at every tick.
+- Random numbers are a pure function of (seed, agent id, tick, stream): no generator state, so update order,
+  memory layout and thread count cannot change them.
+- Neighbor contributions are summed in ascending id order; all versions share one math header.
+- No `/fp:fast`, no FMA contraction, no time-based budgets (budgets count work units).
+- `throng --headless --impl A --compare-with B` runs two versions in lock-step and reports the first tick, agent
+  and field where they differ.
+
+## Build and run
+
+Requires CMake ≥ 3.25, Visual Studio 2022 (MSVC) and Python 3 with matplotlib. The simulation library has no
+OS-specific code.
+
+```
+cmake --preset vs2022
+cmake --build --preset release
+ctest --preset release
+
+build/vs2022/bin/Release/throng --agents 10000                       # viewer
+build/vs2022/bin/Release/throng --headless --agents 10000 --ticks 600  # bench, prints median/p95/p99/max
+python tools/run_all.py                                              # everything, on an idle plugged-in machine
+```
+
+## Reference machine
+
+Intel Core i7-13650HX laptop (6 performance + 8 efficient cores, 20 threads, 24 MB L3), 16 GB RAM, Windows 11,
+MSVC 19.44, on AC power, Windows power mode "best performance". Each result folder records the machine state
+of its run.
+
+## License
+
+MIT. Dependencies: [raylib](https://github.com/raysan5/raylib) 6.2 (zlib, viewer only) and
+[doctest](https://github.com/doctest/doctest) 2.5.3 (MIT, tests only). No third-party AI library is used.

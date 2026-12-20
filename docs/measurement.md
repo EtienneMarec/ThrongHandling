@@ -1,0 +1,45 @@
+# Measurement protocol
+
+Every number in this repository comes from `python tools/run_all.py` and follows these rules.
+
+## Machine state
+
+- Release build, same compiler flags for every version (`cmake/ThrongCompilerFlags.cmake`).
+- Laptop on AC power, Windows power mode "best performance". `run_all.py` refuses to run on battery.
+- Idle machine: `run_all.py` measures the whole-machine CPU load for 2 s before starting and refuses above 10 %.
+  Other programs share the L3 cache and the memory bus with the bench; on a busy machine the p99 of a trivial
+  loop rose to 4× its median (see the journal, 2026-12-20).
+- Each result folder stores `machine.json`: CPU, power state, CPU load before measuring, git commit, date.
+
+## What is timed
+
+- Only `Simulation::step()`. Building the scenario, rendering, snapshots and fingerprints are outside the timed
+  region.
+- Clock: `std::chrono::steady_clock` (QueryPerformanceCounter on MSVC; 100 ns resolution on the reference
+  machine).
+- Timing runs compute the fingerprint of the final state only (`--hash-every 0`). Hashing between ticks walks the
+  whole state and changes what is in the caches for the next tick. Determinism runs hash every tick and are not
+  used for timing.
+
+## Runs and statistics
+
+- Warm-up: 120 unrecorded ticks, then 600 measured ticks (10 s of simulated time).
+- 5 runs per point. Runs are interleaved: each run goes through every agent count (and later every version) in a
+  rotated order, so a slow drift of the machine (heat, background work) spreads over all points.
+- Statistics pool every measured tick of every run of a point. Percentiles use the nearest-rank method (rank
+  `ceil(p/100 · n)`), in both `src/core/stats.cpp` and `tools/stats.py`. The spread of the per-run medians is
+  reported too.
+- Reported: median, p95, p99, maximum. The maximum is kept as information; it mostly measures the OS.
+
+## Budget
+
+- 4 ms of wall time per tick for all AI layers.
+- An agent count fits when its pooled p99 is at most 4 ms. The reported capacity is the largest measured count
+  that fits, plus a crossing interpolated linearly in log-log space between the last point under the budget and
+  the first point over it.
+- Given for 1 thread and for 6 threads (from step 4 on).
+
+## Scenario
+
+- Constant density of 0.25 agents/m²: a square world of side `sqrt(N / 0.25)`.
+- Same seed (1) for every version, so curves compare the same scenario.
