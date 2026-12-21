@@ -1,0 +1,4 @@
+impl_a,impl_b,agents,seed,warmup,ticks,median_us_a,median_us_b,p99_us_a,p99_us_b,ns_per_agent_a,ns_per_agent_b,pair_ratio_median,same_fingerprint,label
+soa,simd,16000,1,60,600,1762.600,529.100,1899.000,603.900,110.162,33.069,0.301,1,
+soa,simd,100000,1,60,96,11080.300,3577.100,11709.800,4096.500,110.803,35.771,0.323,1,
+soa,simd,256000,1,60,38,28789.200,9328.800,29803.900,10274.900,112.458,36.441,0.326,1,
