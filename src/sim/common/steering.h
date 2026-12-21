@@ -47,6 +47,7 @@ enum Stream : std::uint32_t {
     kWanderY = 11,
     kGoalBase = 1000,  // kGoalBase + 2*attempt (+1 for y), drawn at the tick the goal is reached
     kSpawnDirBase = 3000, // kSpawnDirBase + 2*attempt (+1 for y), initial wander vector
+    kCityBase = 5000,     // city generation (sim/nav/city.cpp): kCityBase + 0..99, drawn per block at tick 0
 };
 
 // Separation term of one neighbor: (p_i - p_j) / d^2, so the push grows as 1/d. Returns false, and leaves
