@@ -30,17 +30,25 @@ A 60 Hz frame lasts 16.7 ms. A game gives its AI only a share of it; this projec
 
 **Target** (fixed after the naive baseline, before any optimization): with the step 1 behaviors (arrive, wander,
 separation), **100,000 agents on 1 thread and 400,000 agents on 6 threads**, p99 ≤ 4 ms, on the reference machine.
-The naive baseline fits about 1,400 agents (provisional: quick runs on a busy machine, to be confirmed on an idle
-one).
+The naive baseline fits about 1,575 agents (idle machine, 1 thread, interpolated p99 crossing); the structure of
+arrays of step 3 fits about 32,000 at 108 ns per agent, against about 37 ns needed for the 1-thread target.
+
+| Version (1 thread) | Agents with p99 ≤ 4 ms (interpolated) | Median ns per agent per tick |
+|---|---:|---|
+| 1. naive | 1,575 | 2,190 at 1,600 agents (grows with n) |
+| 2. uniform grid | 20,223 | 169 at 16,000 agents, 492 at 1,024,000 |
+| 3. structure of arrays | 32,479 | 108 at 16,000 agents, 123 at 1,024,000 |
+
+Reports, CSV and figures: `results/step0` to `results/step3`, `results/figures`.
 
 ## Steps
 
 | Step | Content | Proof | Status |
 |---|---|---|---|
 | 0 | Skeleton, headless bench, fingerprint, viewer | tests pass, CSV, same fingerprint for the same seed | done |
-| 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | code and tests done; idle-machine measurement pending |
-| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | code and tests done (identical to naive every tick); idle-machine measurement pending |
-| 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | code and tests done (identical to naive every tick); idle-machine measurement pending |
+| 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | done |
+| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | done (identical to naive every tick) |
+| 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | done (identical to naive every tick) |
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | |
 | 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | |
