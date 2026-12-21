@@ -548,7 +548,7 @@ variant gets the depth under 14 cm in any scene, nor more than 13 % of the agent
 ### Results (5 seeds, `results/step6/report.md`)
 - **RVO fails the three criteria**: overlap depth p99 up to 33 cm on the worst seed, 86.5 % finished in the crossing on
   the worst seed, and the door both ways is shut (1.3 % finished).
-- It overlaps less often than ORCA but far deeper: ORCA keeps bodies in contact to the millimeter, RVO leaves gaps, then
+- It overlaps less often than ORCA but far deeper: ORCA packs bodies in contact within a centimeter or two (p99), RVO leaves gaps, then
   misses.
 - **The guess that RVO is more restless holds**: mean acceleration of 0.43–0.65 m/s² against 0.34–0.44 for ORCA. The
   separation is the most restless of all, 0.7–1.2 m/s².
