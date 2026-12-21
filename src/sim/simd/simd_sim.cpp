@@ -6,6 +6,7 @@
 #error "the simd version needs AVX2 (see cmake/ThrongCompilerFlags.cmake)"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <span>
 
@@ -137,25 +138,25 @@ __m256 uniformMinusOneToOne(__m256i bitsLo, __m256i bitsHi) {
     return add(splat(-1.0f), mul(splat(1.0f - (-1.0f)), u));
 }
 
-void gather(const std::vector<float>& from, std::span<const std::uint32_t> order, std::vector<float>& to) {
-    for (std::size_t k = 0; k < order.size(); ++k) to[k] = from[order[k]];
+template <typename T>
+void gather(const std::vector<T>& from, const std::uint32_t* order, std::size_t begin, std::size_t end,
+            std::vector<T>& to) {
+    for (std::size_t k = begin; k < end; ++k) to[k] = from[order[k]];
 }
 
-void gather(const std::vector<std::uint32_t>& from, std::span<const std::uint32_t> order,
-            std::vector<std::uint32_t>& to) {
-    for (std::size_t k = 0; k < order.size(); ++k) to[k] = from[order[k]];
-}
+// Slots per update task: a multiple of 8 (whole blocks) and of 16 (a task's stores start on a 64-byte boundary
+// of the arrays, give or take their allocation), large enough that claiming a task costs nothing.
+constexpr std::size_t kUpdateChunk = 1024;
 
 } // namespace
 
-SimdSimulation::SimdSimulation(const ScenarioConfig& scenario)
+SimdSimulation::SimdSimulation(const ScenarioConfig& scenario, std::uint32_t threads)
     : count_(scenario.agentCount), side_(scenario.worldSide()), seed_(scenario.seed),
       seedHash_(rng::splitmix64(scenario.seed)) {
     cur_.resize(count_);
     sorted_.resize(count_);
-    termId_.assign(count_ + SimdArrays::kPad, 0);
-    termX_.assign(count_ + SimdArrays::kPad, 0.0f);
-    termY_.assign(count_ + SimdArrays::kPad, 0.0f);
+    if (threads > 1) jobs_ = std::make_unique<JobSystem>(threads);
+    scratch_.resize(threads);
     grid_.configure(side_, steer::kNeighborRadius);
     for (std::uint32_t id = 0; id < count_; ++id) {
         const steer::AgentState s = steer::spawn(side_, seed_, id);
@@ -176,30 +177,52 @@ std::uint32_t SimdSimulation::packCell(Vec2 p) const { return grid_.cellCoord(p.
 
 void SimdSimulation::step() {
     const std::size_t n = count_;
-    grid_.buildFromCells(std::span<const std::uint32_t>(cur_.cell.data(), n));
-    const std::span<const std::uint32_t> order = grid_.items();
-    gather(cur_.px, order, sorted_.px);
-    gather(cur_.py, order, sorted_.py);
-    gather(cur_.vx, order, sorted_.vx);
-    gather(cur_.vy, order, sorted_.vy);
-    gather(cur_.gx, order, sorted_.gx);
-    gather(cur_.gy, order, sorted_.gy);
-    gather(cur_.wx, order, sorted_.wx);
-    gather(cur_.wy, order, sorted_.wy);
-    gather(cur_.id, order, sorted_.id);
-    gather(cur_.cell, order, sorted_.cell);
+    const std::span<const std::uint32_t> cells(cur_.cell.data(), n);
+    if (!jobs_) {
+        grid_.buildFromCells(cells);
+        gatherRange(0, n);
+        updateRange(0, n, scratch_[0]);
+    } else {
+        grid_.buildFromCellsParallel(cells, *jobs_, [&](std::size_t begin, std::size_t end) { gatherRange(begin, end); });
+        const auto tasks = static_cast<std::uint32_t>((n + kUpdateChunk - 1) / kUpdateChunk);
+        jobs_->run(tasks, [&](std::uint32_t task, std::uint32_t worker) {
+            const std::size_t begin = task * kUpdateChunk;
+            updateRange(begin, std::min(n, begin + kUpdateChunk), scratch_[worker]);
+        });
+    }
+    for (Scratch& s : scratch_) {
+        neighborTests_ += s.tested;
+        s.tested = 0;
+    }
+    ++tick_;
+}
 
+void SimdSimulation::gatherRange(std::size_t begin, std::size_t end) {
+    const std::uint32_t* order = grid_.items().data();
+    gather(cur_.px, order, begin, end, sorted_.px);
+    gather(cur_.py, order, begin, end, sorted_.py);
+    gather(cur_.vx, order, begin, end, sorted_.vx);
+    gather(cur_.vy, order, begin, end, sorted_.vy);
+    gather(cur_.gx, order, begin, end, sorted_.gx);
+    gather(cur_.gy, order, begin, end, sorted_.gy);
+    gather(cur_.wx, order, begin, end, sorted_.wx);
+    gather(cur_.wy, order, begin, end, sorted_.wy);
+    gather(cur_.id, order, begin, end, sorted_.id);
+    gather(cur_.cell, order, begin, end, sorted_.cell);
+}
+
+void SimdSimulation::updateRange(std::size_t begin, std::size_t end, Scratch& scratch) {
     // Update in cell order, 8 agents at a time: the sorted terms of each, then the 8 sums at once, then one
     // 8-wide integrate.
     std::uint64_t tested = 0;
     alignas(32) float tileX[8][8], tileY[8][8];
     alignas(32) float sepX[8], sepY[8];
-    std::size_t i = 0;
-    for (; i + 8 <= n; i += 8) {
+    std::size_t i = begin;
+    for (; i + 8 <= end; i += 8) {
         for (std::size_t lane = 0; lane < 8; ++lane) {
             if (!sortedTerms(i + lane, tested, tileX[lane], tileY[lane])) {
                 // More than 8 terms: the scalar sum, as the row {sum, 0, ..., 0}, which sums to the same bits.
-                const Vec2 s = separationScalar(i + lane);
+                const Vec2 s = separationScalar(i + lane, scratch);
                 for (std::size_t l = 0; l < 8; ++l) tileX[lane][l] = tileY[lane][l] = 0.0f;
                 tileX[lane][0] = s.x;
                 tileY[lane][0] = s.y;
@@ -209,18 +232,17 @@ void SimdSimulation::step() {
         sumRowsInOrder(tileY, sepY);
         integrate8(i, sepX, sepY);
     }
-    for (; i < n; ++i) {
+    for (; i < end; ++i) {
         alignas(32) float termX[8], termY[8];
         Vec2 sum{0.0f, 0.0f};
         if (sortedTerms(i, tested, termX, termY)) {
             for (std::size_t l = 0; l < 8; ++l) sum = sum + Vec2{termX[l], termY[l]};
         } else {
-            sum = separationScalar(i);
+            sum = separationScalar(i, scratch);
         }
         integrate1(i, sum);
     }
-    neighborTests_ += tested;
-    ++tick_;
+    scratch.tested += tested;
 }
 
 bool SimdSimulation::sortedTerms(std::size_t i, std::uint64_t& tested, float* termX, float* termY) {
@@ -290,14 +312,21 @@ bool SimdSimulation::sortedTerms(std::size_t i, std::uint64_t& tested, float* te
     return true;
 }
 
-Vec2 SimdSimulation::separationScalar(std::size_t i) {
+Vec2 SimdSimulation::separationScalar(std::size_t i, Scratch& scratch) {
     const float* px = sorted_.px.data();
     const float* py = sorted_.py.data();
     const std::uint32_t* ids = sorted_.id.data();
-    std::uint32_t* outId = termId_.data();
-    float* outX = termX_.data();
-    float* outY = termY_.data();
     const Vec2 self{px[i], py[i]};
+    std::size_t candidates = 0;
+    grid_.forEachNearbyRow(self, [&](std::uint32_t begin, std::uint32_t end) { candidates += end - begin; });
+    if (scratch.termId.size() < candidates) {
+        scratch.termId.resize(candidates);
+        scratch.termX.resize(candidates);
+        scratch.termY.resize(candidates);
+    }
+    std::uint32_t* outId = scratch.termId.data();
+    float* outX = scratch.termX.data();
+    float* outY = scratch.termY.data();
     std::uint32_t k = 0;
     grid_.forEachNearbyRow(self, [&](std::uint32_t begin, std::uint32_t end) {
         for (std::uint32_t j = begin; j < end; ++j) {

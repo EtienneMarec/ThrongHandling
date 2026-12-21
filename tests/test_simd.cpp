@@ -88,6 +88,6 @@ TEST_CASE("simd: identical to soa on a larger world, and tests the same candidat
     CHECK(simd->neighborTests() == soa->neighborTests());
 }
 
-TEST_CASE("simd: single thread only") {
-    CHECK(makeSimulation("simd", {}, RunOptions{6}) == nullptr);
+TEST_CASE("simd: runs on several threads (step 4, tests in test_threads.cpp)") {
+    CHECK(makeSimulation("simd", {}, RunOptions{6}) != nullptr);
 }

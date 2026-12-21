@@ -1,9 +1,11 @@
 #pragma once
 
+#include "sim/common/job_system.h"
 #include "sim/common/steering.h"
 #include "sim/common/uniform_grid.h"
 #include "sim/simulation.h"
 
+#include <memory>
 #include <vector>
 
 // Step 3b: the structure of arrays of step 3, optimized on one thread with AVX2.
@@ -20,6 +22,13 @@
 //     computes the grid cell of the new position, so the next counting sort and neighbor search read it.
 // Square roots and divisions are correctly rounded in AVX2 as in scalar code, and no FMA is used, so each lane
 // computes the same bits as steer::integrate. Rejection sampling (new goals) keeps its scalar loop.
+//
+// Step 4: the same code on several threads (RunOptions::threads > 1). A tick is three phases with a barrier
+// between them: the counting sort (UniformGrid::buildFromCellsParallel), the copy into cell order (each band of
+// the sort copies its own slots), and the update, in chunks of slots. Each agent is computed by one thread, which
+// reads only `sorted_` and writes only its own slots of `cur_` (double buffering: no shared write), with the same
+// code as on one thread; the result does not depend on the thread count. With one thread, no job system: the
+// step-3b code path, unchanged.
 
 namespace throng {
 
@@ -40,7 +49,7 @@ struct SimdArrays {
 
 class SimdSimulation final : public Simulation {
 public:
-    explicit SimdSimulation(const ScenarioConfig& scenario);
+    SimdSimulation(const ScenarioConfig& scenario, std::uint32_t threads);
 
     std::string_view name() const override { return "simd"; }
     void step() override;
@@ -51,12 +60,25 @@ public:
     std::uint64_t neighborTests() const override { return neighborTests_; }
 
 private:
+    // Per-thread memory: the scalar path's terms (grown when an agent has more terms than ever before) and the
+    // neighbor test count. One cache line apart, so threads never write the same line.
+    struct alignas(64) Scratch {
+        std::vector<std::uint32_t> termId;
+        std::vector<float> termX, termY;
+        std::uint64_t tested = 0;
+    };
+
+    // Copies the state of slots [begin, end) of this tick's cell order from cur_ to sorted_.
+    void gatherRange(std::size_t begin, std::size_t end);
+    // Next state of sorted slots [begin, end), written to cur_; begin is a multiple of 8.
+    void updateRange(std::size_t begin, std::size_t end, Scratch& scratch);
+
     // Separation terms of sorted slot i in ascending id order, written to termX/termY (8 floats each, 32-byte
     // aligned), +0.0f past the last term. Adds the candidates tested to `tested`. Returns false, writing nothing,
     // if the agent has more than 8 terms.
     bool sortedTerms(std::size_t i, std::uint64_t& tested, float* termX, float* termY);
     // Same sum, scalar, for an agent with more than 8 terms (dense crowds only).
-    Vec2 separationScalar(std::size_t i);
+    Vec2 separationScalar(std::size_t i, Scratch& scratch);
     // Next state of the 8 sorted slots [i, i + 8), written to cur_ at the same slots.
     void integrate8(std::size_t i, const float* sepX, const float* sepY);
     // Same for one slot, with steer::integrate (tail of the array).
@@ -69,9 +91,8 @@ private:
     SimdArrays cur_;    // state at the start of the tick, in the cell order of the previous tick
     SimdArrays sorted_; // the same state copied into this tick's cell order; read-only during the update
     UniformGrid grid_;
-    // One agent's terms for the scalar path: ids and term components, sized for the worst case.
-    std::vector<std::uint32_t> termId_;
-    std::vector<float> termX_, termY_;
+    std::unique_ptr<JobSystem> jobs_; // null with one thread
+    std::vector<Scratch> scratch_;    // one per thread
     float side_ = 0.0f;
     std::uint64_t seed_ = 0;
     std::uint64_t seedHash_ = 0; // rng::splitmix64(seed_), the first step of every draw

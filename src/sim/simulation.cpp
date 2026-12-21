@@ -35,8 +35,8 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         return std::make_unique<SoaSimulation>(scenario);
     }
     if (impl == "simd") {
-        if (options.threads != 1 || scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
-        return std::make_unique<SimdSimulation>(scenario);
+        if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
+        return std::make_unique<SimdSimulation>(scenario, options.threads);
     }
     return nullptr;
 }
