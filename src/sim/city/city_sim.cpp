@@ -5,8 +5,9 @@
 
 namespace throng {
 
-CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method)
-    : method_(method), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
+CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method,
+                               CityAvoidance avoidance)
+    : method_(method), avoidance_(avoidance), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     // The grid covers whole cells, so the world is the grid.
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
     routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget);
@@ -29,30 +30,47 @@ void CitySimulation::step() {
     // Routes first, so a route found this tick is walked this tick.
     routes_->serve(agents_, tick_);
 
-    neighbors_.build(positions_, side_, kNeighborRadius);
+    const bool bodies = avoidance_ == CityAvoidance::Orca;
+    struct ById {
+        const CitySimulation& sim;
+        Vec2 position(std::uint32_t j) const { return sim.positions_[j]; }
+        Vec2 velocity(std::uint32_t j) const { return sim.velocity_[j]; }
+        std::uint32_t id(std::uint32_t j) const { return j; }
+    };
+    neighbors_.build(positions_, side_, bodies ? orca::kNeighborRadius : kNeighborRadius);
     std::uint64_t tested = 0;
     for (std::uint32_t id = 0; id < n; ++id) {
         Route& a = agents_[id];
         const Vec2 self = a.position;
-        terms_.clear();
-        neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
-            tested += cell.size();
-            for (const std::uint32_t j : cell) {
-                Vec2 term;
-                if (separationTerm(self, positions_[j], term)) terms_.push_back({j, term});
-            }
-        });
-        const Vec2 separation = sumInIdOrder(terms_);
-
         bool lost = false;
         const Vec2 desired = a.waiting() ? Vec2{0.0f, 0.0f} : routes_->desiredVelocity(a, self, lost);
         if (lost) routes_->replan(id, a, tick_);
-        Vec2 velocity = steerVelocity(velocity_[id], desired, keepRight(separation, desired));
+        Vec2 velocity;
+        if (bodies) {
+            const orca::Body body{self, velocity_[id], id};
+            orca::findBodies(body, ById{*this}, [&](auto&& f) {
+                neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
+                    for (const std::uint32_t j : cell) f(j);
+                });
+            }, body_);
+            velocity = orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, body_));
+        } else {
+            terms_.clear();
+            neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
+                tested += cell.size();
+                for (const std::uint32_t j : cell) {
+                    Vec2 term;
+                    if (separationTerm(self, positions_[j], term)) terms_.push_back({j, term});
+                }
+            });
+            velocity = steerVelocity(velocity_[id], desired, keepRight(sumInIdOrder(terms_), desired));
+        }
         const Vec2 position = routes_->moveWithWalls(self, self + velocity * kDt, velocity);
         nextPosition_[id] = position;
         nextVelocity_[id] = velocity;
     }
-    neighborTests_ += tested;
+    neighborTests_ += tested + body_.tested;
+    body_.tested = 0;
 
     ++tick_;
     for (std::uint32_t id = 0; id < n; ++id) {

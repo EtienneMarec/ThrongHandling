@@ -35,50 +35,29 @@ Vec2 AvoidSimulation::separationVelocity(std::size_t k, Vec2 desired) {
 }
 
 Vec2 AvoidSimulation::bodyVelocity(std::size_t k, Vec2 desired, const NavGrid& walls) {
-    const Vec2 self = presentPosition_[k];
-    // The nearest neighbors, nearest first; at the same distance, the smallest id first.
-    Near nearest[kMaxNeighbors];
-    std::uint32_t count = 0;
-    neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
-        neighborTests_ += cell.size();
-        for (const std::uint32_t j : cell) {
-            if (j == k) continue;
-            const Near n{lengthSquared(presentPosition_[j] - self), j};
-            const auto before = [](const Near& a, const Near& b) {
-                return a.distance2 != b.distance2 ? a.distance2 < b.distance2 : a.index < b.index;
-            };
-            if (!(n.distance2 < kBodyNeighborRadius * kBodyNeighborRadius)) continue;
-            if (count == kMaxNeighbors && !before(n, nearest[count - 1])) continue;
-            std::uint32_t at = count < kMaxNeighbors ? count++ : count - 1;
-            for (; at > 0 && before(n, nearest[at - 1]); --at) nearest[at] = nearest[at - 1];
-            nearest[at] = n;
-        }
-    });
-
-    bodies_.clear();
-    for (std::uint32_t i = 0; i < count; ++i) {
-        const std::uint32_t j = nearest[i].index;
-        bodies_.push_back({presentPosition_[j], presentVelocity_[j], present_[j]});
-    }
-    planes_.clear();
-    orca::addWallPlanes(walls, self, kAgentRadius, kWallHorizon, steer::kMaxSpeed, planes_);
-    const orca::Body body{self, presentVelocity_[k], present_[k]};
-    constexpr float reach = 2.0f * kAgentRadius;
+    // Agents are numbered by their place in present_.
+    struct Present {
+        const AvoidSimulation& sim;
+        Vec2 position(std::uint32_t j) const { return sim.presentPosition_[j]; }
+        Vec2 velocity(std::uint32_t j) const { return sim.presentVelocity_[j]; }
+        std::uint32_t id(std::uint32_t j) const { return sim.present_[j]; }
+    };
+    const orca::Body body{presentPosition_[k], presentVelocity_[k], present_[k]};
+    orca::findBodies(body, Present{*this}, [&](auto&& f) {
+        neighbors_.forEachNearbyCell(body.position, [&](std::span<const std::uint32_t> cell) {
+            for (const std::uint32_t j : cell) f(j);
+        });
+    }, body_);
 
     Vec2 chosen;
     if (method_ == AvoidMethod::Orca) {
-        const std::size_t wallPlanes = planes_.size();
-        for (const orca::Body& other : bodies_) {
-            planes_.push_back(orca::agentPlane(body, other, reach, kAgentHorizon, kDt));
-        }
-        const orca::Solution s = orca::solve(planes_, wallPlanes, desired, steer::kMaxSpeed, scratch_);
-        infeasible_ += !s.feasible;
-        chosen = s.velocity;
+        chosen = orca::chooseVelocity(walls, body, desired, body_);
     } else {
-        chosen = rvo::choose(body, bodies_, planes_, desired, reach, steer::kMaxSpeed, seed_, tick_);
+        body_.planes.clear();
+        orca::addWallPlanes(walls, body.position, kAgentRadius, orca::kWallHorizon, steer::kMaxSpeed, body_.planes);
+        chosen = rvo::choose(body, body_.bodies, body_.planes, desired, 2.0f * kAgentRadius, steer::kMaxSpeed, seed_, tick_);
     }
-    // Same acceleration limit as the steering: at most kMaxForce.
-    return body.velocity + steer::truncate(chosen - body.velocity, steer::kMaxForce * kDt);
+    return orca::turnTowards(body.velocity, chosen);
 }
 
 void AvoidSimulation::step() {
@@ -89,7 +68,7 @@ void AvoidSimulation::step() {
         presentVelocity_[k] = velocity_[present_[k]];
     }
     scene_.updateGate(gate_, tick_, present_, presentPosition_);
-    neighbors_.build(presentPosition_, side_, method_ == AvoidMethod::Separation ? steer::kNeighborRadius : kBodyNeighborRadius);
+    neighbors_.build(presentPosition_, side_, method_ == AvoidMethod::Separation ? steer::kNeighborRadius : orca::kNeighborRadius);
 
     ++tick_;
     std::size_t kept = 0;

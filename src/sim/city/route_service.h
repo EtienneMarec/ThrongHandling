@@ -22,6 +22,7 @@
 namespace throng {
 
 enum class NavMethod { AStar, Hpa, Flow };
+enum class CityAvoidance { Separation, Orca }; // how the agents of the city keep apart
 
 inline constexpr float kPlaceRadius = 4.0f;  // m; a destination is a place: reached anywhere inside this distance
 inline constexpr std::uint32_t kProgressTicks = 300; // progress check period (5 s), counted from the route's start

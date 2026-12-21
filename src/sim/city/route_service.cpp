@@ -78,6 +78,7 @@ void RouteService::arrive(std::uint32_t id, Route& a, std::uint32_t tick) {
 
 void RouteService::giveUp(std::uint32_t id, Route& a, std::uint32_t tick) {
     ++stats_.stuck;
+    stats_.stuckCells.push_back(grid_.cellAt(a.position));
     chooseDestination(id, a, tick);
 }
 

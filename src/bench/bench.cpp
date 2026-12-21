@@ -4,6 +4,7 @@
 #include "core/fingerprint.h"
 #include "core/stats.h"
 #include "sim/common/job_system.h"
+#include "sim/nav/city.h"
 #include "sim/soa/soa_sim.h"
 
 #include <algorithm>
@@ -98,7 +99,8 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     const std::uint64_t testsBefore = sim->neighborTests();
     const NavStats* nav = sim->navStats();
     const NavStats navBefore = nav ? NavStats{nav->requests, nav->served, nav->work, nav->arrivals, nav->stuck, nav->replans, nav->setupWork,
-                                   nav->queued, {}} : NavStats{};
+                                   nav->queued, {}, {}} : NavStats{};
+    const std::size_t stuckCellsBefore = nav ? nav->stuckCells.size() : 0;
     const std::size_t waitsBefore = nav ? nav->waits.size() : 0;
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
@@ -128,7 +130,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     const TickStats s = computeStats(tickNs);
 
     // Step 5: the path service over the measured ticks. Waits of the routes served in that window, in ticks.
-    std::string navCsv = ",,,,,,,,,,";
+    std::string navCsv = ",,,,,,,,,,,";
     std::string navText;
     if (nav) {
         std::vector<std::uint32_t> waits(nav->waits.begin() + static_cast<std::ptrdiff_t>(waitsBefore),
@@ -138,17 +140,27 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
             if (waits.empty()) return 0;
             return waits[static_cast<std::size_t>(q * static_cast<double>(waits.size() - 1) + 0.5)];
         };
+        // Routes given up near a door, which is where opposite flows meet in a narrow place.
+        constexpr float kNearDoor = 5.0f; // m
+        const std::vector<Vec2> doors = city::doorCenters(*sim->navGrid());
+        const auto nearDoor = std::count_if(
+            nav->stuckCells.begin() + static_cast<std::ptrdiff_t>(stuckCellsBefore), nav->stuckCells.end(), [&](std::uint32_t cell) {
+                const Vec2 p = sim->navGrid()->center(cell);
+                return std::any_of(doors.begin(), doors.end(),
+                                   [&](Vec2 d) { return lengthSquared(d - p) < kNearDoor * kNearDoor; });
+            });
         std::ostringstream c, t;
         c << ',' << (nav->requests - navBefore.requests) << ',' << (nav->served - navBefore.served) << ','
           << static_cast<double>(nav->work - navBefore.work) / o.ticks << ',' << pct(0.5) << ',' << pct(0.99) << ','
           << (waits.empty() ? 0 : waits.back()) << ',' << nav->queued << ',' << (nav->stuck - navBefore.stuck) << ','
-          << (nav->replans - navBefore.replans) << ',' << nav->setupWork << ',' << (nav->arrivals - navBefore.arrivals);
+          << (nav->replans - navBefore.replans) << ',' << nav->setupWork << ',' << (nav->arrivals - navBefore.arrivals) << ','
+          << nearDoor;
         t << " path_requests=" << (nav->requests - navBefore.requests) << " served=" << (nav->served - navBefore.served)
           << " work_per_tick=" << static_cast<double>(nav->work - navBefore.work) / o.ticks
           << " wait_ticks_p50=" << pct(0.5) << " p99=" << pct(0.99) << " max=" << (waits.empty() ? 0 : waits.back())
           << " queued=" << nav->queued << " stuck=" << (nav->stuck - navBefore.stuck)
           << " replans=" << (nav->replans - navBefore.replans) << " setup_work=" << nav->setupWork
-          << " arrivals=" << (nav->arrivals - navBefore.arrivals);
+          << " arrivals=" << (nav->arrivals - navBefore.arrivals) << " stuck_near_door=" << nearDoor;
         navCsv = c.str();
         navText = t.str();
     }
@@ -182,7 +194,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
                  "final_tick,final_fingerprint,label,tests_per_agent_tick,path_requests,path_served,"
-                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals\n";
+                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals,stuck_near_door\n";
         }
         std::string label = o.label;
         for (char& c : label) {

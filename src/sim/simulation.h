@@ -37,6 +37,7 @@ struct NavStats {
     std::uint64_t setupWork = 0; // HPA*: cells settled to build the abstract graph, once, before the first tick
     std::uint32_t queued = 0;   // requests waiting now (agents for A*, fields for flow fields)
     std::vector<std::uint32_t> waits; // ticks from request to route, one per served request, in serving order
+    std::vector<std::uint32_t> stuckCells; // cell where each route was given up, in order
 };
 
 class Simulation {

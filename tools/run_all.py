@@ -1090,7 +1090,86 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6}
+# --------------------------------------------------------------------------------------------
+# Step 6d: separation or ORCA in the city. Counts only: they depend on the seed, not on the machine or its threads.
+# --------------------------------------------------------------------------------------------
+
+CITY_AVOID_METHODS = [("city-flow-simd", "separation"), ("city-flow-orca-simd", "ORCA")]
+CITY_AVOID_CASES = [(20000, 0.25), (5000, 0.25), (5000, 0.1), (5000, 0.05)]  # agents, agents per square meter
+CITY_AVOID_WARMUP = CITY_AVOID_TICKS = 3600  # 60 s
+
+
+def step6d(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step6d")
+    seeds = range(1, (2 if quick else SCENE_SEEDS) + 1)
+    cases = CITY_AVOID_CASES[1:] if quick else CITY_AVOID_CASES
+
+    def path(impl: str, n: int, density: float, seed: int) -> Path:
+        return raw / f"{impl}_{n}_{density}_{seed}.csv"
+
+    def run_city(job: tuple[str, int, float, int]) -> None:
+        impl, n, density, seed = job
+        bench("--impl", impl, "--agents", n, "--density", density, "--seed", seed, "--threads", 4, "--warmup",
+              CITY_AVOID_WARMUP, "--ticks", CITY_AVOID_TICKS, "--hash-every", 0, "--summary-csv", path(*job))
+
+    # Longest first, so that no long run is left alone at the end.
+    jobs = [(impl, n, d, seed) for impl, _ in reversed(CITY_AVOID_METHODS) for n, d in cases for seed in seeds]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(run_city, jobs))
+
+    rows = []
+    for n, density in cases:
+        for impl, name in CITY_AVOID_METHODS:
+            runs = [next(csv.DictReader(path(impl, n, density, seed).open(newline=""))) for seed in seeds]
+
+            def rate(key: str) -> list[float]:  # per agent and per minute, by seed
+                return [float(r[key]) / n / (CITY_AVOID_TICKS / 3600) for r in runs]
+
+            given_up, door, arrivals = rate("stuck"), rate("stuck_near_door"), rate("arrivals")
+            rows.append({
+                "agents": n, "density": density, "method": name, "seeds": len(runs),
+                "given_up_per_agent_min": round(median_of(given_up), 4), "given_up_worst_seed": round(max(given_up), 4),
+                "given_up_near_door": round(median_of(door), 4),
+                "arrivals_per_agent_min": round(median_of(arrivals), 4), "arrivals_worst_seed": round(min(arrivals), 4),
+            })
+    write_csv(out_dir / "summary.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    lines = ["# Step 6d: separation or ORCA in the city", ""]
+    if quick:
+        lines += ["**Not a result: quick run, fewer seeds. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}. Flow fields, 10 "
+              f"destinations, medians over {len(list(seeds))} seeds, {CITY_AVOID_TICKS // 60} s counted after "
+              f"{CITY_AVOID_WARMUP // 60} s. No time is measured here: these counts depend on the seed only. Same bits as the "
+              "scalar version for 1, 2 and 6 threads: checked by ctest (test_city_sim).", "",
+              "| Agents | Agents per m² | Method | Given up per agent per min (worst seed) | of which near a door | "
+              "Arrivals per agent per min (worst seed) |", "|---:|---:|---|---:|---:|---:|"]
+    lines += [f"| {r['agents']:,} | {r['density']} | {r['method']} | {r['given_up_per_agent_min']:.3f} "
+              f"({r['given_up_worst_seed']:.3f}) | {r['given_up_near_door']:.3f} | {r['arrivals_per_agent_min']:.3f} "
+              f"({r['arrivals_worst_seed']:.3f}) |" for r in rows]
+    lines += ["", "Given up: less than 1 m of progress in 5 s, the agent draws another destination. Near a door: within 5 m "
+              "of its middle.", "", "## Criteria", "",
+              "Fixed before measuring, for 20,000 agents at 0.25 per m². The other rows were added after, to see where ORCA "
+              "starts to jam.", "", "| Criterion | Result | Measured |", "|---|---|---|"]
+    by = {(r["agents"], r["density"], r["method"]): r for r in rows}
+    main_case = cases[0]
+    sep, orca = by[(*main_case, "separation")], by[(*main_case, "ORCA")]
+    for text, passed, key in (
+        ("ORCA: at most half the routes given up with separation",
+         orca["given_up_per_agent_min"] <= sep["given_up_per_agent_min"] / 2, "given_up_per_agent_min"),
+        ("ORCA: at least as many arrivals", orca["arrivals_per_agent_min"] >= sep["arrivals_per_agent_min"],
+         "arrivals_per_agent_min"),
+        ("ORCA: at most half the routes given up near a door (otherwise the doors need a rule)",
+         orca["given_up_near_door"] <= sep["given_up_near_door"] / 2, "given_up_near_door"),
+    ):
+        lines.append(f"| {text} | {'PASS' if passed else 'FAIL'} | {orca[key]:.3f} against {sep[key]:.3f} |")
+    lines.append("")
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return True
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
+         "6d": step6d}
 
 
 def main() -> int:

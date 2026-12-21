@@ -12,6 +12,7 @@ namespace {
 
 // Agents per update task. Smaller than in the simd version: following a route costs more than the rest.
 constexpr std::size_t kUpdateChunk = 256;
+constexpr std::size_t kOrcaChunk = 64; // an agent costs several times more
 
 } // namespace
 
@@ -21,11 +22,12 @@ void CitySimdSimulation::Agents::resize(std::size_t n) {
     cell.assign(n + kPad, 0);
 }
 
-CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method)
-    : method_(method), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
+CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method,
+                                       CityAvoidance avoidance)
+    : method_(method), avoidance_(avoidance), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
     routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget);
-    neighbors_.configure(side_, steer::kNeighborRadius);
+    neighbors_.configure(side_, avoidance == CityAvoidance::Orca ? orca::kNeighborRadius : steer::kNeighborRadius);
     if (options.threads > 1) jobs_ = std::make_unique<JobSystem>(options.threads);
     workers_.resize(options.threads);
 
@@ -53,10 +55,11 @@ void CitySimdSimulation::step() {
     } else {
         neighbors_.buildFromCellsParallel(cells, *jobs_,
                                           [&](std::size_t begin, std::size_t end) { gatherRange(begin, end); });
-        const auto tasks = static_cast<std::uint32_t>((n + kUpdateChunk - 1) / kUpdateChunk);
+        const std::size_t chunk = avoidance_ == CityAvoidance::Orca ? kOrcaChunk : kUpdateChunk;
+        const auto tasks = static_cast<std::uint32_t>((n + chunk - 1) / chunk);
         jobs_->run(tasks, [&](std::uint32_t task, std::uint32_t worker) {
-            const std::size_t begin = task * kUpdateChunk;
-            updateRange(begin, std::min(n, begin + kUpdateChunk), workers_[worker]);
+            const std::size_t begin = task * chunk;
+            updateRange(begin, std::min(n, begin + chunk), workers_[worker]);
         });
     }
     applyEvents();
@@ -75,22 +78,74 @@ void CitySimdSimulation::gatherRange(std::size_t begin, std::size_t end) {
     copy(cur_.cell, sorted_.cell);
 }
 
-void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker& worker) {
+void CitySimdSimulation::steerSeparation(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY,
+                                         Worker& worker, __m256& outX, __m256& outY) const {
     using namespace steer;
     const SeparationInput in{sorted_.px.data(), sorted_.py.data(), sorted_.id.data(), sorted_.cell.data(), &neighbors_};
+    alignas(32) float sepX[8], sepY[8];
+    std::uint64_t tested = 0;
+    separation8(in, i, lanes, worker.separation, tested, sepX, sepY);
+    worker.separation.tested += tested;
+
+    // The arithmetic of CitySimulation::step, operation for operation.
     const __m256 zero = _mm256_setzero_ps();
     const __m256 signBit = splat(-0.0f);
+    const __m256 vx = load(&sorted_.vx[i]), vy = load(&sorted_.vy[i]);
+    const __m256 dx = load(desiredX), dy = load(desiredY);
+    __m256 pushX = load(sepX), pushY = load(sepY);
+    const __m256 desired2 = lengthSquared(dx, dy);
+    const __m256 against = add(mul(pushX, dx), mul(pushY, dy));
+    const __m256 turn = _mm256_and_ps(greater(desired2, zero), less(against, zero));
+    const __m256 share = div(_mm256_xor_ps(against, signBit), desired2);
+    pushX = select(turn, add(pushX, mul(mul(dy, share), splat(kKeepRight))), pushX);
+    pushY = select(turn, add(pushY, mul(mul(_mm256_xor_ps(dx, signBit), share), splat(kKeepRight))), pushY);
+    __m256 fx = add(mul(sub(dx, vx), splat(kWeightArrive)), mul(pushX, splat(kWeightSeparation)));
+    __m256 fy = add(mul(sub(dy, vy), splat(kWeightArrive)), mul(pushY, splat(kWeightSeparation)));
+    truncate(fx, fy, kMaxForce);
+    outX = add(vx, mul(fx, splat(kDt)));
+    outY = add(vy, mul(fy, splat(kDt)));
+    truncate(outX, outY, kMaxSpeed);
+}
+
+void CitySimdSimulation::steerOrca(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY,
+                                   Worker& worker, __m256& outX, __m256& outY) const {
+    // Agents are numbered by slot.
+    struct Slots {
+        const Agents& a;
+        Vec2 position(std::uint32_t j) const { return {a.px[j], a.py[j]}; }
+        Vec2 velocity(std::uint32_t j) const { return {a.vx[j], a.vy[j]}; }
+        std::uint32_t id(std::uint32_t j) const { return a.id[j]; }
+    };
+    const Slots slots{sorted_};
+    alignas(32) float x[8] = {}, y[8] = {};
+    for (std::size_t l = 0; l < lanes; ++l) {
+        const auto k = static_cast<std::uint32_t>(i + l);
+        const orca::Body body{slots.position(k), slots.velocity(k), slots.id(k)};
+        orca::findBodies(body, slots, [&](auto&& f) {
+            neighbors_.forEachNearbyRow(body.position, [&](std::uint32_t begin, std::uint32_t end) {
+                for (std::uint32_t j = begin; j < end; ++j) f(j);
+            });
+        }, worker.body);
+        const Vec2 v = orca::turnTowards(body.velocity,
+                                         orca::chooseVelocity(grid_, body, {desiredX[l], desiredY[l]}, worker.body));
+        x[l] = v.x;
+        y[l] = v.y;
+    }
+    outX = load(x);
+    outY = load(y);
+}
+
+void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker& worker) {
+    using namespace steer;
+    const __m256 zero = _mm256_setzero_ps();
     const __m256 navCell = splat(grid_.cellSize);
     const __m256 invCell = splat(neighbors_.invCellSize());
     const __m256i lastCell = _mm256_set1_epi32(static_cast<int>(neighbors_.dim() - 1));
     const __m256i noCell = _mm256_setzero_si256();
-    std::uint64_t tested = 0;
 
     for (std::size_t i = begin; i < end; i += 8) {
         const std::size_t lanes = std::min<std::size_t>(8, end - i);
         const unsigned laneMask = (1u << lanes) - 1u;
-        alignas(32) float sepX[8], sepY[8];
-        separation8(in, i, lanes, worker.separation, tested, sepX, sepY);
 
         // Desired velocities, one agent at a time: each follows its own route.
         alignas(32) float desiredX[8] = {}, desiredY[8] = {}, goalX[8] = {}, goalY[8] = {};
@@ -112,23 +167,10 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
             goalY[l] = goal.y;
         }
 
-        // The arithmetic of CitySimulation::step, operation for operation.
         const __m256 px = load(&sorted_.px[i]), py = load(&sorted_.py[i]);
-        const __m256 vx = load(&sorted_.vx[i]), vy = load(&sorted_.vy[i]);
-        const __m256 dx = load(desiredX), dy = load(desiredY);
-        __m256 pushX = load(sepX), pushY = load(sepY);
-        const __m256 desired2 = lengthSquared(dx, dy);
-        const __m256 against = add(mul(pushX, dx), mul(pushY, dy));
-        const __m256 turn = _mm256_and_ps(greater(desired2, zero), less(against, zero));
-        const __m256 share = div(_mm256_xor_ps(against, signBit), desired2);
-        pushX = select(turn, add(pushX, mul(mul(dy, share), splat(kKeepRight))), pushX);
-        pushY = select(turn, add(pushY, mul(mul(_mm256_xor_ps(dx, signBit), share), splat(kKeepRight))), pushY);
-        __m256 fx = add(mul(sub(dx, vx), splat(kWeightArrive)), mul(pushX, splat(kWeightSeparation)));
-        __m256 fy = add(mul(sub(dy, vy), splat(kWeightArrive)), mul(pushY, splat(kWeightSeparation)));
-        truncate(fx, fy, kMaxForce);
-        __m256 nvx = add(vx, mul(fx, splat(kDt)));
-        __m256 nvy = add(vy, mul(fy, splat(kDt)));
-        truncate(nvx, nvy, kMaxSpeed);
+        __m256 nvx, nvy;
+        if (avoidance_ == CityAvoidance::Orca) steerOrca(i, lanes, desiredX, desiredY, worker, nvx, nvy);
+        else steerSeparation(i, lanes, desiredX, desiredY, worker, nvx, nvy);
         const __m256 npx = add(px, mul(nvx, splat(kDt)));
         const __m256 npy = add(py, mul(nvy, splat(kDt)));
 
@@ -183,14 +225,13 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
             }
         }
     }
-    worker.separation.tested += tested;
 }
 
 void CitySimdSimulation::applyEvents() {
     events_.clear();
     for (Worker& w : workers_) {
-        neighborTests_ += w.separation.tested;
-        w.separation.tested = 0;
+        neighborTests_ += w.separation.tested + w.body.tested;
+        w.separation.tested = w.body.tested = 0;
         events_.insert(events_.end(), w.events.begin(), w.events.end());
         w.events.clear();
     }

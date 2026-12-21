@@ -12,6 +12,8 @@
 // Same seed and side, same city, on any machine: the only randomness comes from core/rng.h (streams
 // steer::kCityBase + ..., per block).
 
+#include <vector>
+
 namespace throng::city {
 
 inline constexpr float kCellSize = 1.0f;       // m
@@ -34,5 +36,8 @@ inline bool isStreet(std::uint32_t width, std::uint32_t x, std::uint32_t y) {
     const std::uint32_t end = kStreet + (width - kStreet) / period * period; // past the last block
     return x % period < kStreet || y % period < kStreet || x >= end || y >= end;
 }
+
+// Middle of every door: a gap of kDoor cells in a wall, open on both sides of the wall.
+std::vector<Vec2> doorCenters(const NavGrid& grid);
 
 } // namespace throng::city

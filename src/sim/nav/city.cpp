@@ -80,6 +80,22 @@ void markWallClearance(NavGrid& g) {
 
 } // namespace
 
+std::vector<Vec2> doorCenters(const NavGrid& g) {
+    static_assert(kDoor == 2);
+    std::vector<Vec2> out;
+    for (std::int64_t y = 1; y + 1 < g.height; ++y) {
+        for (std::int64_t x = 1; x + 1 < g.width; ++x) {
+            if (!g.walkable(x, y)) continue;
+            const float cx = static_cast<float>(x), cy = static_cast<float>(y);
+            const bool alongX = !g.walkable(x - 1, y) && g.walkable(x + 1, y) && !g.walkable(x + 2, y);
+            const bool alongY = !g.walkable(x, y - 1) && g.walkable(x, y + 1) && !g.walkable(x, y + 2);
+            if (alongX && g.walkable(x, y - 1) && g.walkable(x, y + 1)) out.push_back(Vec2{cx + 1.0f, cy + 0.5f} * g.cellSize);
+            if (alongY && g.walkable(x - 1, y) && g.walkable(x + 1, y)) out.push_back(Vec2{cx + 0.5f, cy + 1.0f} * g.cellSize);
+        }
+    }
+    return out;
+}
+
 NavGrid generate(float side, std::uint64_t seed) {
     NavGrid g;
     const auto cells = static_cast<std::uint32_t>(std::ceil(side / kCellSize));

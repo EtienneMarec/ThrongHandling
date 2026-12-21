@@ -1,5 +1,6 @@
 #include "sim/city/city_sim.h"
 #include "sim/nav/astar.h"
+#include "sim/nav/city.h"
 
 #include <doctest/doctest.h>
 
@@ -74,6 +75,31 @@ TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner 
     }
 }
 
+TEST_CASE("city sim: with ORCA, agents never stand in a wall, arrive, and every route given up has its cell") {
+    CitySimulation sim(cityScenario(3000, 0.25f, 10), RunOptions{}, NavMethod::Flow, CityAvoidance::Orca);
+    const NavGrid& g = *sim.navGrid();
+    std::vector<AgentSnapshot> snap;
+    std::uint32_t inWall = 0;
+    for (std::uint32_t t = 0; t < 1500; ++t) {
+        sim.step();
+        sim.snapshot(snap);
+        for (const AgentSnapshot& a : snap) inWall += !g.walkable(g.cellAt(a.position));
+    }
+    CHECK(inWall == 0);
+    CHECK(sim.navStats()->arrivals > 0);
+    CHECK(sim.navStats()->stuckCells.size() == sim.navStats()->stuck);
+}
+
+TEST_CASE("city: doorCenters finds the gaps of two cells in a wall, and nothing else") {
+    NavGrid g;
+    g.reset(12, 9, 1.0f);
+    for (std::uint32_t x = 0; x < 12; ++x) g.blocked[g.index(x, 4)] = 1; // a wall across, with three gaps
+    for (const std::uint32_t x : {2u, 3u, 5u, 7u, 8u, 9u}) g.blocked[g.index(x, 4)] = 0; // 2, 1 and 3 cells wide
+    const std::vector<Vec2> doors = city::doorCenters(g);
+    REQUIRE(doors.size() == 1);
+    CHECK(doors[0] == Vec2{3.0f, 4.5f});
+}
+
 TEST_CASE("city sim: same seed and budget, same run; the path budget changes the run") {
     const ScenarioConfig s = cityScenario(1500, 0.25f, 10);
     for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa, NavMethod::Flow}) {
@@ -138,7 +164,7 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
     };
     // Sparse, crowded (more than 8 neighbors: scalar separation), and an agent count that is not a multiple of 8.
     for (const Case c : {Case{1500, 0.25f, 10}, Case{1203, 1.5f, 3}, Case{5, 0.01f, 1}}) {
-        for (const std::string base : {"city-astar", "city-hpa", "city-flow"}) {
+        for (const std::string base : {"city-astar", "city-hpa", "city-flow", "city-flow-orca"}) {
             const ScenarioConfig s = cityScenario(c.agents, c.density, c.destinations);
             constexpr std::uint32_t kTicks = 700; // past two progress checks
             std::vector<AgentSnapshot> snap;

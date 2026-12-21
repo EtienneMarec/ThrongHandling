@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scenario.h"
+#include "sim/avoid/orca_agent.h"
 #include "sim/nav/nav_grid.h"
 
 #include <cstdint>
@@ -23,7 +24,7 @@
 
 namespace throng {
 
-inline constexpr float kAgentRadius = 0.25f; // m; an agent is a disk
+inline constexpr float kAgentRadius = orca::kBodyRadius; // m; an agent is a disk
 
 struct SceneAgent {
     Vec2 start;

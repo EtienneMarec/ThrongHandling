@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sim/avoid/orca_agent.h"
 #include "sim/city/route_service.h"
 #include "sim/common/job_system.h"
 #include "sim/simd/separation8.h"
@@ -18,14 +19,19 @@
 //   3. the update, in chunks of slots, in parallel. Following a route is scalar (it walks the agent's own path), the
 //      rest is 8-wide. An agent that asks for a route (lost, arrived, given up) only leaves an event;
 //   4. the events, on one thread, in the order the reference handles them: ascending id, lost agents first.
+//
+// With CityAvoidance::Orca the storage, the threads and the rest of the tick are the same, but each agent's velocity comes
+// from sim/avoid/orca_agent.h, one agent at a time.
 
 namespace throng {
 
 class CitySimdSimulation final : public Simulation {
 public:
-    CitySimdSimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method);
+    CitySimdSimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method,
+                       CityAvoidance avoidance = CityAvoidance::Separation);
 
     std::string_view name() const override {
+        if (avoidance_ == CityAvoidance::Orca) return "city-flow-orca-simd";
         return method_ == NavMethod::AStar ? "city-astar-simd"
                : method_ == NavMethod::Hpa ? "city-hpa-simd"
                                            : "city-flow-simd";
@@ -56,16 +62,23 @@ private:
     };
     struct alignas(64) Worker {
         SeparationScratch separation;
+        orca::AgentScratch body;
         std::vector<Event> events;
     };
 
     void gatherRange(std::size_t begin, std::size_t end);
     // Next state of slots [begin, end); begin is a multiple of 8.
     void updateRange(std::size_t begin, std::size_t end, Worker& worker);
+    // New velocities of slots [i, i + lanes) from the ones they want: separation and forces, or ORCA.
+    void steerSeparation(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
+                         __m256& outX, __m256& outY) const;
+    void steerOrca(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
+                   __m256& outX, __m256& outY) const;
     void applyEvents();
     std::uint32_t packCell(Vec2 p) const { return neighbors_.cellCoord(p.x) | neighbors_.cellCoord(p.y) << 16; }
 
     NavMethod method_;
+    CityAvoidance avoidance_;
     std::uint32_t count_ = 0;
     float side_ = 0.0f;
     std::uint32_t tick_ = 0;
