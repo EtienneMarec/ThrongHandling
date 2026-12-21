@@ -37,6 +37,11 @@ PATH_SERIES = {
 MEDIAN_DASH = (0, (5, 3))  # median drawn dashed in the series color, p99 solid: color stays the version's
 
 
+def _agents_value(n: float) -> str:
+    """Data label for a measured agent count: 3 significant digits ('333,684' -> '334k')."""
+    return _agents_label(float(f"{n:.3g}"))
+
+
 def _agents_label(n: float, _pos=None) -> str:
     if n >= 1_000_000:
         return f"{n / 1_000_000:g}M"
@@ -212,13 +217,13 @@ def versus_threads(
     color = SERIES["parallel"]
     ax.plot(t, v, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white", markeredgewidth=1.5)
     for x, y in zip(t, v):
-        text = _agents_label(y) if yfmt == "agents" else f"{y:.2f}×"
+        text = _agents_value(y) if yfmt == "agents" else f"{y:.2f}×"
         ax.annotate(text, (x, y), xytext=(0, -14), textcoords="offset points", ha="center", color=TEXT_PRIMARY,
                     fontsize=8, bbox=label_box)
     for x, y, name in extra:
         ax.plot([x], [y], linestyle="none", marker="o", markersize=7, markerfacecolor="white", markeredgecolor=color,
                 markeredgewidth=2)
-        value = _agents_label(y) if yfmt == "agents" else f"{y:.2f}×"
+        value = _agents_value(y) if yfmt == "agents" else f"{y:.2f}×"
         ax.annotate(f"{value}: {name}", (x, y), xytext=(0, -16), textcoords="offset points", ha="center",
                     color=TEXT_PRIMARY, fontsize=8, bbox=label_box)
 
