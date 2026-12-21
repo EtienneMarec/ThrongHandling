@@ -479,3 +479,40 @@ they hold on a busy machine; the cost per agent waits for an idle one. Full tabl
   and 39 % both ways. The difference between the two doors, and the share that finishes, say more than the number alone.
 - At 3 agents per second, 300 agents need about 100 s for the door: "95 % finished in 120 s" leaves a method little room to be
   slower than separation.
+
+## 2026-12-21 — Step 6b: ORCA
+
+`avoid-orca` (`src/sim/avoid/orca.h`), written from the paper: one half-plane per neighbor (10 nearest, 2 s horizon) and
+per wall face or corner nearby (0.5 s), then a 2D linear program; without a solution, the velocity with the smallest
+worst violation, walls kept if possible. The agent follows the result within the acceleration limit of the other
+methods, 3 m/s².
+
+### Exact checks (tests/test_orca.cpp)
+The program matches an exhaustive search on a 1 cm/s grid, 600 random cases, about a third without a solution. Two agents that
+each do the least their half-plane asks never touch within the horizon. A flat wall does not slow an agent walking
+along it: the corners between two wall cells in line must be ignored.
+
+### Results (5 seeds, `results/step6/report.md`; cost to be measured on an idle machine)
+- **Bodies stay apart**: overlap depth p99 of 0.3–1.9 cm (median seed) against 7–49 cm with separation. It is not zero:
+  the acceleration limit delays the answer, and in the crowds 20–50 % of the agent-ticks have no allowed velocity. The
+  deepest overlap is still 37 cm, in the middle of the circle.
+- **One way through the door ORCA is faster**: 5.4 agents per second against 3.0. The guess of step 6a (fewer, because
+  they cannot overlap) was wrong.
+- **Both ways it jams**: 53 % finished in 120 s against 96 %, 92 % of the agents stuck at least once against 39 %. The
+  criterion (half as many stuck as separation) **fails**. Each crowd forms an arch on its side and nobody gives way:
+  ORCA has no notion of lanes or priority. Separation passes only because its agents walk through each other.
+- The two other criteria pass on every seed: depth p99 under 5 cm, and 95 % finished in the other three scenes.
+
+### Parameters tried (3 seeds, busy machine, four runs at once: the ns only compare)
+
+| Variant | Both ways: finished | Circle: travel p50 | Crossing: ns per agent per tick |
+|---|---:|---:|---:|
+| neighbors within 6.5 m | 68 % | 1.57 | 3,112 |
+| within 4 m (kept) | 62 % | 1.57 | 2,141 |
+| within 3 m | 84 % | 1.57 | 1,791 |
+| horizon 1 s, within 3.5 m | 36 % | 1.83 | 1,809 |
+
+4 m gives the same medians as 6.5 m in the crossing, the one-way door and the circle. 3 m is slower in the crossing (1.33 times
+the shortest against 1.23). Both ways, the finished share goes from 34 % to 86 % over the 12 runs, and by up to 27
+points between seeds of one variant: a jam that breaks or not by chance. 3 m does better there on 2 seeds of 3, too few to tell; to look
+at again if the jam itself is worked on. None of the variants was tested against the failed criterion with 5 seeds.

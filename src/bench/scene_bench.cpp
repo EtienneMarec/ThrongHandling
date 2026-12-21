@@ -45,6 +45,7 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
 
     const SceneReport r = metrics.report();
     const double nsPerAgentTick = static_cast<double>(ns) / static_cast<double>(agentTicks);
+    const double infeasibleShare = static_cast<double>(sim->infeasible()) / static_cast<double>(agentTicks);
     if (!o.summaryCsv.empty()) {
         const auto parent = std::filesystem::path(o.summaryCsv).parent_path();
         if (!parent.empty()) std::filesystem::create_directories(parent);
@@ -57,12 +58,13 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "scene,impl,agents,seed,ticks,finished_share,time_ratio_p50,time_ratio_p95,overlaps_per_agent_tick,"
                  "depth_p99_m,depth_max_m,door_flow_per_s,door_passages,stuck_events,stuck_share,ns_per_agent_tick,"
-                 "final_fingerprint\n";
+                 "infeasible_share,final_fingerprint\n";
         }
         f << sceneName(o.scenario.scene) << ',' << o.impl << ',' << o.scenario.agentCount << ',' << o.scenario.seed
           << ',' << sim->tick() << ',' << r.finishedShare << ',' << r.timeRatioP50 << ',' << r.timeRatioP95 << ','
           << r.overlapsPerAgentTick << ',' << r.depthP99 << ',' << r.depthMax << ',' << r.doorFlow << ','
-          << r.doorPassages << ',' << r.stuckEvents << ',' << r.stuckShare << ',' << nsPerAgentTick << ',' << std::hex
+          << r.doorPassages << ',' << r.stuckEvents << ',' << r.stuckShare << ',' << nsPerAgentTick << ','
+          << infeasibleShare << ',' << std::hex
           << std::setw(16) << std::setfill('0') << fingerprint(a) << '\n';
     }
     out << sceneName(o.scenario.scene) << ' ' << o.impl << " agents=" << o.scenario.agentCount
@@ -71,7 +73,7 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
         << " overlaps_per_agent_tick=" << r.overlapsPerAgentTick << " depth_p99_m=" << r.depthP99
         << " max=" << r.depthMax << " door_flow=" << r.doorFlow << "/s passages=" << r.doorPassages
         << " stuck_events=" << r.stuckEvents << " stuck_share=" << r.stuckShare
-        << " ns_per_agent_tick=" << nsPerAgentTick << '\n';
+        << " ns_per_agent_tick=" << nsPerAgentTick << " infeasible=" << infeasibleShare << '\n';
     return 0;
 }
 

@@ -25,6 +25,32 @@ struct Case {
 };
 const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200}};
 
+const AvoidMethod kMethods[] = {AvoidMethod::Separation, AvoidMethod::Orca};
+
+// Long enough for the first agents to leave every scene.
+void checkRun(AvoidMethod method) {
+    for (const Case c : kCases) {
+        INFO(sceneName(c.kind));
+        AvoidSimulation a(sceneScenario(c.kind, c.agents), method), b(sceneScenario(c.kind, c.agents), method);
+        std::vector<AgentSnapshot> sa, sb;
+        std::uint32_t inWall = 0, different = 0, back = 0, before = a.presentCount();
+        for (std::uint32_t t = 0; t < 2400; ++t) {
+            a.step();
+            b.step();
+            a.snapshot(sa);
+            b.snapshot(sb);
+            different += fingerprint(sa) != fingerprint(sb);
+            for (const AgentSnapshot& s : sa) inWall += !isOpen(a.scene().grid, s.position);
+            back += a.presentCount() > before;
+            before = a.presentCount();
+        }
+        CHECK(different == 0);
+        CHECK(inWall == 0);
+        CHECK(back == 0);
+        CHECK(a.presentCount() < c.agents);
+    }
+}
+
 } // namespace
 
 TEST_CASE("scenes: agents start on open ground, apart from each other, and depend on the seed") {
@@ -47,10 +73,11 @@ TEST_CASE("scenes: agents start on open ground, apart from each other, and depen
 }
 
 TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest way") {
+    for (const AvoidMethod method : kMethods)
     for (const Case c : kCases) {
         INFO(sceneName(c.kind));
         for (std::uint64_t seed = 1; seed <= 20; ++seed) {
-            AvoidSimulation sim(sceneScenario(c.kind, 1, seed));
+            AvoidSimulation sim(sceneScenario(c.kind, 1, seed), method);
             SceneMetrics m(sim.scene());
             while (sim.tick() < 7200 && sim.presentCount() > 0) {
                 sim.step();
@@ -66,27 +93,12 @@ TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest
     }
 }
 
-TEST_CASE("avoid sim: same seed, same run; never inside a wall; whoever leaves stays out") {
-    for (const Case c : kCases) {
-        INFO(sceneName(c.kind));
-        AvoidSimulation a(sceneScenario(c.kind, c.agents)), b(sceneScenario(c.kind, c.agents));
-        std::vector<AgentSnapshot> sa, sb;
-        std::uint32_t inWall = 0, different = 0, back = 0, before = a.presentCount();
-        for (std::uint32_t t = 0; t < 2400; ++t) {
-            a.step();
-            b.step();
-            a.snapshot(sa);
-            b.snapshot(sb);
-            different += fingerprint(sa) != fingerprint(sb);
-            for (const AgentSnapshot& s : sa) inWall += !isOpen(a.scene().grid, s.position);
-            back += a.presentCount() > before;
-            before = a.presentCount();
-        }
-        CHECK(different == 0);
-        CHECK(inWall == 0);
-        CHECK(back == 0);
-        CHECK(a.presentCount() < c.agents);
-    }
+TEST_CASE("avoid sim (separation): same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Separation);
+}
+
+TEST_CASE("avoid sim (ORCA): same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Orca);
 }
 
 TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on hand-made positions") {

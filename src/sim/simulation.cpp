@@ -15,20 +15,21 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 12> kNames = {
+constexpr std::array<std::string_view, 13> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
     "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd",
-    "avoid-separation"};
+    "avoid-separation", "avoid-orca"};
 
 } // namespace
 
 std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const ScenarioConfig& scenario,
                                            const RunOptions& options) {
-    const bool avoid = impl == "avoid-separation";
+    const bool avoid = impl == "avoid-separation" || impl == "avoid-orca";
     if (avoid != (scenario.scene != SceneKind::None)) return nullptr; // scenes are for step 6 versions only
     if (avoid) {
         if (options.threads != 1 || scenario.agentCount > sceneCapacity(scenario.scene)) return nullptr;
-        return std::make_unique<AvoidSimulation>(scenario);
+        return std::make_unique<AvoidSimulation>(scenario, impl == "avoid-orca" ? AvoidMethod::Orca
+                                                                               : AvoidMethod::Separation);
     }
     if (impl == "drift") {
         if (options.threads != 1) return nullptr;
