@@ -47,8 +47,10 @@ public:
     std::uint64_t neighborTests() const override { return neighborTests_; }
 
 private:
-    // Separation sum of sorted slot i, in ascending id order. Adds the candidates tested to `tested`.
-    Vec2 separation(std::size_t i, std::uint64_t& tested);
+    // Separation terms of sorted slot i in ascending id order, written to termX/termY (8 floats each, 32-byte
+    // aligned), +0.0f past the last term. Adds the candidates tested to `tested`. Returns false, writing nothing,
+    // if the agent has more than 8 terms.
+    bool sortedTerms(std::size_t i, std::uint64_t& tested, float* termX, float* termY);
     // Same sum, scalar, for an agent with more than 8 terms (dense crowds only).
     Vec2 separationScalar(std::size_t i);
     // Next state of the 8 sorted slots [i, i + 8), written to cur_ at the same slots.

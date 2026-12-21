@@ -76,6 +76,40 @@ __m256i sortNetwork8(__m256i v) {
     return v;
 }
 
+// out[a] = 0 + rows[a][0] + rows[a][1] + ... + rows[a][7], added in that order, for the 8 rows at once: an 8x8
+// transpose, then 8 vector adds. This is sumInIdOrder on each row: the rows hold the terms in id order, then
+// +0.0f lanes, which leave the sum unchanged (it starts at +0.0f, and a round-to-nearest sum is -0.0f only when
+// both operands are, so it is never -0.0f, and s + 0 = s).
+void sumRowsInOrder(const float (*rows)[8], float* out) {
+    const __m256 t0 = _mm256_unpacklo_ps(load(rows[0]), load(rows[1]));
+    const __m256 t1 = _mm256_unpackhi_ps(load(rows[0]), load(rows[1]));
+    const __m256 t2 = _mm256_unpacklo_ps(load(rows[2]), load(rows[3]));
+    const __m256 t3 = _mm256_unpackhi_ps(load(rows[2]), load(rows[3]));
+    const __m256 t4 = _mm256_unpacklo_ps(load(rows[4]), load(rows[5]));
+    const __m256 t5 = _mm256_unpackhi_ps(load(rows[4]), load(rows[5]));
+    const __m256 t6 = _mm256_unpacklo_ps(load(rows[6]), load(rows[7]));
+    const __m256 t7 = _mm256_unpackhi_ps(load(rows[6]), load(rows[7]));
+    const __m256 u0 = _mm256_shuffle_ps(t0, t2, 0x44);
+    const __m256 u1 = _mm256_shuffle_ps(t0, t2, 0xEE);
+    const __m256 u2 = _mm256_shuffle_ps(t1, t3, 0x44);
+    const __m256 u3 = _mm256_shuffle_ps(t1, t3, 0xEE);
+    const __m256 u4 = _mm256_shuffle_ps(t4, t6, 0x44);
+    const __m256 u5 = _mm256_shuffle_ps(t4, t6, 0xEE);
+    const __m256 u6 = _mm256_shuffle_ps(t5, t7, 0x44);
+    const __m256 u7 = _mm256_shuffle_ps(t5, t7, 0xEE);
+    // Column l holds element l of every row.
+    __m256 sum = _mm256_setzero_ps();
+    sum = add(sum, _mm256_permute2f128_ps(u0, u4, 0x20));
+    sum = add(sum, _mm256_permute2f128_ps(u1, u5, 0x20));
+    sum = add(sum, _mm256_permute2f128_ps(u2, u6, 0x20));
+    sum = add(sum, _mm256_permute2f128_ps(u3, u7, 0x20));
+    sum = add(sum, _mm256_permute2f128_ps(u0, u4, 0x31));
+    sum = add(sum, _mm256_permute2f128_ps(u1, u5, 0x31));
+    sum = add(sum, _mm256_permute2f128_ps(u2, u6, 0x31));
+    sum = add(sum, _mm256_permute2f128_ps(u3, u7, 0x31));
+    store(out, sum);
+}
+
 void gather(const std::vector<float>& from, std::span<const std::uint32_t> order, std::vector<float>& to) {
     for (std::size_t k = 0; k < order.size(); ++k) to[k] = from[order[k]];
 }
@@ -123,24 +157,41 @@ void SimdSimulation::step() {
     gather(cur_.wy, order, sorted_.wy);
     gather(cur_.id, order, sorted_.id);
 
-    // Update in cell order, 8 agents at a time: their separation sums one by one, then one 8-wide integrate.
+    // Update in cell order, 8 agents at a time: the sorted terms of each, then the 8 sums at once, then one
+    // 8-wide integrate.
     std::uint64_t tested = 0;
+    alignas(32) float tileX[8][8], tileY[8][8];
     alignas(32) float sepX[8], sepY[8];
     std::size_t i = 0;
     for (; i + 8 <= n; i += 8) {
         for (std::size_t lane = 0; lane < 8; ++lane) {
-            const Vec2 s = separation(i + lane, tested);
-            sepX[lane] = s.x;
-            sepY[lane] = s.y;
+            if (!sortedTerms(i + lane, tested, tileX[lane], tileY[lane])) {
+                // More than 8 terms: the scalar sum, as the row {sum, 0, ..., 0}, which sums to the same bits.
+                const Vec2 s = separationScalar(i + lane);
+                for (std::size_t l = 0; l < 8; ++l) tileX[lane][l] = tileY[lane][l] = 0.0f;
+                tileX[lane][0] = s.x;
+                tileY[lane][0] = s.y;
+            }
         }
+        sumRowsInOrder(tileX, sepX);
+        sumRowsInOrder(tileY, sepY);
         integrate8(i, sepX, sepY);
     }
-    for (; i < n; ++i) integrate1(i, separation(i, tested));
+    for (; i < n; ++i) {
+        alignas(32) float termX[8], termY[8];
+        Vec2 sum{0.0f, 0.0f};
+        if (sortedTerms(i, tested, termX, termY)) {
+            for (std::size_t l = 0; l < 8; ++l) sum = sum + Vec2{termX[l], termY[l]};
+        } else {
+            sum = separationScalar(i);
+        }
+        integrate1(i, sum);
+    }
     neighborTests_ += tested;
     ++tick_;
 }
 
-Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
+bool SimdSimulation::sortedTerms(std::size_t i, std::uint64_t& tested, float* termX, float* termY) {
     const float* px = sorted_.px.data();
     const float* py = sorted_.py.data();
     const std::uint32_t* ids = sorted_.id.data();
@@ -193,7 +244,7 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
         testEight(rowBegin[r], rowEnd[r]);
         for (std::uint32_t j = rowBegin[r] + 8; j < rowEnd[r]; j += 8) testEight(j, rowEnd[r]);
     }
-    if (k > 8) return separationScalar(i);
+    if (k > 8) return false;
 
     // Ascending id order: sort the keys (id << 3 | lane) with a fixed network, then move the terms by their lane.
     // Lanes past k get the largest key, so they end up past k, and their terms are set to +0.0f.
@@ -201,15 +252,9 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
     __m256i key = _mm256_or_si256(_mm256_slli_epi32(accId, 3), laneIndex);
     key = _mm256_or_si256(key, _mm256_andnot_si256(valid, _mm256_set1_epi32(-1)));
     const __m256i from = _mm256_and_si256(sortNetwork8(key), seven);
-    alignas(32) float termX[8], termY[8];
     _mm256_store_ps(termX, _mm256_and_ps(_mm256_permutevar8x32_ps(accX, from), _mm256_castsi256_ps(valid)));
     _mm256_store_ps(termY, _mm256_and_ps(_mm256_permutevar8x32_ps(accY, from), _mm256_castsi256_ps(valid)));
-
-    // The sum in that order, as sumInIdOrder. The +0.0f lanes past k leave it unchanged: it starts at +0.0f and
-    // a round-to-nearest sum is -0.0f only when both operands are, so it is never -0.0f, and s + 0 = s.
-    Vec2 sum{0.0f, 0.0f};
-    for (std::size_t lane = 0; lane < 8; ++lane) sum = sum + Vec2{termX[lane], termY[lane]};
-    return sum;
+    return true;
 }
 
 Vec2 SimdSimulation::separationScalar(std::size_t i) {
