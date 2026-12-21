@@ -44,7 +44,7 @@ std::vector<std::uint64_t> run(const ScenarioConfig& s, NavMethod m, std::uint32
 } // namespace
 
 TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner") {
-    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa, NavMethod::Flow}) {
         CitySimulation sim(cityScenario(3000, 0.25f, 10), RunOptions{}, m);
         const NavGrid& g = *sim.navGrid();
         std::vector<AgentSnapshot> before, after;
@@ -66,14 +66,14 @@ TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner"
 
 TEST_CASE("city sim: same seed and budget, same run; the path budget changes the run") {
     const ScenarioConfig s = cityScenario(1500, 0.25f, 10);
-    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa, NavMethod::Flow}) {
         CHECK(run(s, m, 400) == run(s, m, 400));
         CHECK(run(s, m, 400) != run(s, m, 400, RunOptions{1, 500}));
     }
 }
 
 TEST_CASE("city sim: every route asked for is served, waits are counted, agents arrive") {
-    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa, NavMethod::Flow}) {
         for (const std::uint32_t destinations : {1u, 10u, 100u}) {
             CitySimulation sim(cityScenario(1000, 0.1f, destinations), RunOptions{1, 5000}, m);
             for (std::uint32_t t = 0; t < 3000; ++t) sim.step();
@@ -105,14 +105,17 @@ TEST_CASE("city sim: flow fields are built once per destination, within the budg
     CHECK(sim.navStats()->work == 7 * cells); // connected city: each field settles every walkable cell once
 }
 
-TEST_CASE("city sim: A* never spends more than the budget per tick") {
+TEST_CASE("city sim: A* and HPA* never spend more than the budget per tick") {
     const std::uint32_t budget = 3000;
-    CitySimulation sim(cityScenario(800, 0.1f, 10), RunOptions{1, budget}, NavMethod::AStar);
-    std::uint64_t last = 0;
-    for (std::uint32_t t = 0; t < 1500; ++t) {
-        sim.step();
-        CHECK(sim.navStats()->work - last <= budget);
-        last = sim.navStats()->work;
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa}) {
+        CitySimulation sim(cityScenario(800, 0.1f, 10), RunOptions{1, budget}, m);
+        std::uint64_t last = 0;
+        for (std::uint32_t t = 0; t < 1500; ++t) {
+            sim.step();
+            CHECK(sim.navStats()->work - last <= budget);
+            last = sim.navStats()->work;
+        }
+        CHECK(sim.navStats()->served > 800);
+        CHECK((sim.navStats()->setupWork > 0) == (m == NavMethod::Hpa));
     }
-    CHECK(sim.navStats()->served > 800);
 }

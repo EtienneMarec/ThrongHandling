@@ -55,6 +55,10 @@ CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions&
 
     if (method_ == NavMethod::AStar) {
         search_ = std::make_unique<nav::AStar>(grid_);
+    } else if (method_ == NavMethod::Hpa) {
+        hpaGraph_ = std::make_unique<nav::HpaGraph>(grid_, kHpaCluster);
+        hpa_ = std::make_unique<nav::HpaSearch>(*hpaGraph_);
+        stats_.setupWork = hpaGraph_->buildWork();
     } else {
         fields_.resize(destinationCount);
         builder_ = std::make_unique<nav::FlowFieldBuilder>(grid_);
@@ -99,10 +103,16 @@ void CitySimulation::requestRoute(std::uint32_t id, std::uint32_t tick) {
         routeServed(a, tick);
         return;
     }
-    if (method_ == NavMethod::AStar) queue_.push_back(id);
+    if (method_ != NavMethod::Flow) queue_.push_back(id);
 }
 
-void CitySimulation::serveAStar() {
+void CitySimulation::servePaths() {
+    if (hpa_) servePathsWith(*hpa_);
+    else servePathsWith(*search_);
+}
+
+template <typename Search>
+void CitySimulation::servePathsWith(Search& search) {
     std::uint32_t left = budget_;
     while (left > 0) {
         if (active_ == kNotWaiting) {
@@ -110,16 +120,16 @@ void CitySimulation::serveAStar() {
             active_ = queue_.front();
             queue_.pop_front();
             const Agent& a = agents_[active_];
-            search_->begin(grid_.cellAt(a.position), destinations_[a.destination]);
+            search.begin(grid_.cellAt(a.position), destinations_[a.destination]);
         }
         std::uint64_t used = 0;
-        const nav::AStar::Status status = search_->run(left, used);
+        const typename Search::Status status = search.run(left, used);
         left -= static_cast<std::uint32_t>(used);
         stats_.work += used;
-        if (status == nav::AStar::Status::Running) break; // budget spent: the search goes on next tick
+        if (status == Search::Status::Running) break; // budget spent: the search goes on next tick
         Agent& a = agents_[active_];
-        if (status == nav::AStar::Status::Found) {
-            search_->path(a.path);
+        if (status == Search::Status::Found) {
+            search.path(a.path);
             a.waypoint = a.path.size() > 1 ? 1 : 0;
             routeServed(a, tick_);
         } else {
@@ -182,7 +192,7 @@ Vec2 CitySimulation::desiredVelocity(std::uint32_t id, Agent& a) {
     const Vec2 goal = grid_.center(destinations_[a.destination]);
     Vec2 target = goal;
     bool last = true;
-    if (method_ == NavMethod::AStar) {
+    if (method_ != NavMethod::Flow) {
         if (a.path.empty()) return {0.0f, 0.0f};
         // Next waypoint when the agent is near the current one, or already past it: closer to the following
         // waypoint than the current one is. The second test keeps an agent that misses a waypoint from circling it.
@@ -260,8 +270,8 @@ void CitySimulation::step() {
     const auto n = static_cast<std::uint32_t>(agents_.size());
 
     // Routes first, so a route found this tick is walked this tick.
-    if (method_ == NavMethod::AStar) {
-        serveAStar();
+    if (method_ != NavMethod::Flow) {
+        servePaths();
     } else {
         serveFlow();
         for (std::uint32_t id = 0; id < n; ++id) {

@@ -4,6 +4,7 @@
 #include "sim/common/uniform_grid.h"
 #include "sim/nav/astar.h"
 #include "sim/nav/flow_field.h"
+#include "sim/nav/hpa.h"
 #include "sim/simulation.h"
 
 #include <deque>
@@ -17,6 +18,8 @@
 // route comes from a path service with a budget of work per tick (RunOptions::pathBudget):
 //   - A*: one search per route, from the agent's cell to the destination's. Requests wait in a first-in first-out
 //     queue; a search too long for what is left of a tick's budget goes on at the next tick (time slicing).
+//   - HPA*: the same queue and budget, searches on the abstract graph of sim/nav/hpa.h (clusters of kHpaCluster
+//     cells, built once at the start; its work is NavStats::setupWork, not counted in the budget).
 //   - Flow fields: one field per destination, built once, in destination order, with the same budget. An agent
 //     whose field is not complete yet waits.
 // A waiting agent stands (desired velocity zero); separation still pushes it. Moving: arrive at the next waypoint
@@ -29,13 +32,15 @@
 
 namespace throng {
 
-enum class NavMethod { AStar, Flow };
+enum class NavMethod { AStar, Hpa, Flow };
 
 class CitySimulation final : public Simulation {
 public:
     CitySimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method);
 
-    std::string_view name() const override { return method_ == NavMethod::AStar ? "city-astar" : "city-flow"; }
+    std::string_view name() const override {
+        return method_ == NavMethod::AStar ? "city-astar" : method_ == NavMethod::Hpa ? "city-hpa" : "city-flow";
+    }
     void step() override;
     std::uint32_t tick() const override { return tick_; }
     std::uint32_t agentCount() const override { return static_cast<std::uint32_t>(agents_.size()); }
@@ -62,7 +67,11 @@ private:
         std::vector<std::uint32_t> path;        // A*: cells from where it asked to the destination
     };
 
-    void serveAStar();
+    static constexpr std::uint32_t kHpaCluster = 16;
+
+    void servePaths();
+    template <typename Search>
+    void servePathsWith(Search& search);
     void serveFlow();
     Vec2 desiredVelocity(std::uint32_t id, Agent& a);
     // True if the segment crosses walkable cells only (a corner between two walls blocks it). Up to 64 cells.
@@ -95,6 +104,8 @@ private:
     // Path service.
     NavStats stats_;
     std::unique_ptr<nav::AStar> search_;
+    std::unique_ptr<nav::HpaGraph> hpaGraph_;
+    std::unique_ptr<nav::HpaSearch> hpa_;
     std::deque<std::uint32_t> queue_;            // A*: agents waiting for a search, oldest first
     std::uint32_t active_ = kNotWaiting;         // A*: agent whose search is running
     std::vector<nav::FlowField> fields_;         // flow: one per destination

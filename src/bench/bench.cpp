@@ -56,7 +56,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     std::vector<AgentSnapshot> snap;
     const std::uint64_t testsBefore = sim->neighborTests();
     const NavStats* nav = sim->navStats();
-    const NavStats navBefore = nav ? NavStats{nav->requests, nav->served, nav->work, nav->stuck, nav->replans, nav->queued, {}} : NavStats{};
+    const NavStats navBefore = nav ? NavStats{nav->requests, nav->served, nav->work, nav->stuck, nav->replans, nav->setupWork, nav->queued, {}} : NavStats{};
     const std::size_t waitsBefore = nav ? nav->waits.size() : 0;
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
@@ -82,7 +82,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     const TickStats s = computeStats(tickNs);
 
     // Step 5: the path service over the measured ticks. Waits of the routes served in that window, in ticks.
-    std::string navCsv = ",,,,,,,,";
+    std::string navCsv = ",,,,,,,,,";
     std::string navText;
     if (nav) {
         std::vector<std::uint32_t> waits(nav->waits.begin() + static_cast<std::ptrdiff_t>(waitsBefore),
@@ -96,12 +96,12 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         c << ',' << (nav->requests - navBefore.requests) << ',' << (nav->served - navBefore.served) << ','
           << static_cast<double>(nav->work - navBefore.work) / o.ticks << ',' << pct(0.5) << ',' << pct(0.99) << ','
           << (waits.empty() ? 0 : waits.back()) << ',' << nav->queued << ',' << (nav->stuck - navBefore.stuck) << ','
-          << (nav->replans - navBefore.replans);
+          << (nav->replans - navBefore.replans) << ',' << nav->setupWork;
         t << " path_requests=" << (nav->requests - navBefore.requests) << " served=" << (nav->served - navBefore.served)
           << " work_per_tick=" << static_cast<double>(nav->work - navBefore.work) / o.ticks
           << " wait_ticks_p50=" << pct(0.5) << " p99=" << pct(0.99) << " max=" << (waits.empty() ? 0 : waits.back())
           << " queued=" << nav->queued << " stuck=" << (nav->stuck - navBefore.stuck)
-          << " replans=" << (nav->replans - navBefore.replans);
+          << " replans=" << (nav->replans - navBefore.replans) << " setup_work=" << nav->setupWork;
         navCsv = c.str();
         navText = t.str();
     }
@@ -130,7 +130,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
                  "final_tick,final_fingerprint,label,tests_per_agent_tick,path_requests,path_served,"
-                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans\n";
+                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work\n";
         }
         std::string label = o.label;
         for (char& c : label) {

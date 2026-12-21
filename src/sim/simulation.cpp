@@ -13,7 +13,7 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 7> kNames = {"drift", "naive", "grid", "soa", "simd", "city-astar", "city-flow"};
+constexpr std::array<std::string_view, 8> kNames = {"drift", "naive", "grid", "soa", "simd", "city-astar", "city-hpa", "city-flow"};
 
 } // namespace
 
@@ -39,10 +39,10 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
         return std::make_unique<SimdSimulation>(scenario, options.threads);
     }
-    if (impl == "city-astar" || impl == "city-flow") {
+    if (impl == "city-astar" || impl == "city-hpa" || impl == "city-flow") {
         if (options.threads != 1) return nullptr;
-        return std::make_unique<CitySimulation>(scenario, options,
-                                                impl == "city-astar" ? NavMethod::AStar : NavMethod::Flow);
+        const NavMethod m = impl == "city-astar" ? NavMethod::AStar : impl == "city-hpa" ? NavMethod::Hpa : NavMethod::Flow;
+        return std::make_unique<CitySimulation>(scenario, options, m);
     }
     return nullptr;
 }
