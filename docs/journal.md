@@ -250,7 +250,7 @@ by timing-only builds with a part removed (wrong state, never committed).
 | x and y in separate arrays; distance tests on 8 candidates of a row at once, kept lanes packed through a permutation table and appended to memory; insertion sort by id; integrate on 8 agents at once (blends instead of branches, scalar random draws and new goals) | 0.499 / 0.522 | 52 |
 | — of which the search alone (same build with the scalar integrate) | 0.703 | 77 |
 | Terms kept in registers instead of memory, put in id order by a sorting network on (id << 3 \| lane) keys (Batcher, 19 comparators, 6 layers, checked on every 0-1 input); more than 8 terms: scalar path | 0.450 / 0.467 | 48 |
-| Row loop written out: one pass of 8 per row whatever its length, a loop only for longer rows (the lambda of `forEachNearbyRow` cost about 10 %) | 0.399 / 0.420 | 43 |
+| Row loop written out: one pass of 8 per row whatever its length, a loop only for longer rows (lambda of `forEachNearbyRow` gone too; the two were not measured apart) | 0.399 / 0.420 | 43 |
 | The sums of 8 agents at once: 8×8 transpose, then 8 vector adds (each lane still adds in id order; +0.0f padding is exact because the sum is never -0.0f) | 0.368 / 0.388 | 40 |
 | Grid cell of the new position computed in integrate (8 at once), so the counting sort and the row lookup no longer convert floats | 0.319 / 0.343 | 34 |
 | Wander draws vectorized: splitmix64 on 4 lanes with a 64-bit multiply built from three 32-bit ones; the (seed, agent, tick) hash shared by both draws | 0.309 / 0.328 | 34 |
