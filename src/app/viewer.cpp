@@ -34,6 +34,19 @@ int runViewer(const Options& o) {
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1280, 800, "ThrongHandling");
 
+    // Step 5 versions: the walls, one texel per cell, drawn under the agents.
+    Texture2D walls{};
+    if (const NavGrid* grid = sim->navGrid()) {
+        Image img = GenImageColor(static_cast<int>(grid->width), static_cast<int>(grid->height), BLANK);
+        for (std::uint32_t y = 0; y < grid->height; ++y)
+            for (std::uint32_t x = 0; x < grid->width; ++x)
+                if (!grid->walkable(grid->index(x, y)))
+                    ImageDrawPixel(&img, static_cast<int>(x), static_cast<int>(y), Color{70, 76, 92, 255});
+        walls = LoadTextureFromImage(img);
+        UnloadImage(img);
+        SetTextureFilter(walls, TEXTURE_FILTER_POINT);
+    }
+
     std::vector<AgentSnapshot> snap;
     double accumulator = 0.0;
     double tickMsAverage = 0.0;
@@ -66,6 +79,11 @@ int runViewer(const Options& o) {
         BeginDrawing();
         ClearBackground(Color{24, 26, 30, 255});
         BeginMode2D(camera);
+        if (const NavGrid* grid = sim->navGrid()) {
+            const auto gw = static_cast<float>(grid->width), gh = static_cast<float>(grid->height);
+            DrawTexturePro(walls, {0.0f, 0.0f, gw, gh}, {0.0f, 0.0f, gw * grid->cellSize, gh * grid->cellSize}, {0.0f, 0.0f},
+                           0.0f, WHITE);
+        }
         DrawRectangleLinesEx({0.0f, 0.0f, side, side}, 2.0f / camera.zoom, Color{90, 96, 110, 255});
         for (const AgentSnapshot& a : snap) {
             DrawCircleV({a.position.x, a.position.y}, kAgentRadius, Color{240, 180, 60, 255});
@@ -77,6 +95,15 @@ int runViewer(const Options& o) {
                       o.impl.c_str(), sim->agentCount(), sim->tick(), tickMsAverage, GetFPS());
         DrawRectangle(0, 0, static_cast<int>(w), 30, Color{0, 0, 0, 170});
         DrawText(hud, 10, 6, 20, RAYWHITE);
+        if (const NavStats* nav = sim->navStats()) {
+            char line[256];
+            std::snprintf(line, sizeof line, "routes asked %llu  served %llu  waiting %llu  given up %llu",
+                          static_cast<unsigned long long>(nav->requests), static_cast<unsigned long long>(nav->served),
+                          static_cast<unsigned long long>(nav->requests - nav->served),
+                          static_cast<unsigned long long>(nav->stuck));
+            DrawRectangle(0, 30, static_cast<int>(w), 26, Color{0, 0, 0, 170});
+            DrawText(line, 10, 34, 18, RAYWHITE);
+        }
         EndDrawing();
 
         ++frame;
@@ -90,6 +117,7 @@ int runViewer(const Options& o) {
         }
     }
 
+    if (walls.id != 0) UnloadTexture(walls);
     CloseWindow();
     return 0;
 }
