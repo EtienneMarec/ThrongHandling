@@ -110,6 +110,33 @@ void sumRowsInOrder(const float (*rows)[8], float* out) {
     store(out, sum);
 }
 
+// Low 64 bits of a * b in each 64-bit lane (AVX2 has no 64-bit multiply): the three 32 x 32 products that reach
+// the low half.
+__m256i mul64(__m256i a, std::uint64_t b) {
+    const __m256i bLo = _mm256_set1_epi64x(static_cast<long long>(b & 0xFFFFFFFFu));
+    const __m256i bHi = _mm256_set1_epi64x(static_cast<long long>(b >> 32));
+    const __m256i cross = _mm256_add_epi64(_mm256_mul_epu32(_mm256_srli_epi64(a, 32), bLo), _mm256_mul_epu32(a, bHi));
+    return _mm256_add_epi64(_mm256_mul_epu32(a, bLo), _mm256_slli_epi64(cross, 32));
+}
+
+// rng::splitmix64 on 4 lanes.
+__m256i splitmix64(__m256i x) {
+    x = _mm256_add_epi64(x, _mm256_set1_epi64x(static_cast<long long>(0x9E3779B97F4A7C15ull)));
+    x = mul64(_mm256_xor_si256(x, _mm256_srli_epi64(x, 30)), 0xBF58476D1CE4E5B9ull);
+    x = mul64(_mm256_xor_si256(x, _mm256_srli_epi64(x, 27)), 0x94D049BB133111EBull);
+    return _mm256_xor_si256(x, _mm256_srli_epi64(x, 31));
+}
+
+// rng::uniform(-1, 1, ...) from the bits of 8 draws (two vectors of 4): top 24 bits, exactly converted, scaled by
+// 2^-24, then lo + (hi - lo) * u, as the scalar function computes it.
+__m256 uniformMinusOneToOne(__m256i bitsLo, __m256i bitsHi) {
+    const __m256i pickLow32 = _mm256_setr_epi32(0, 2, 4, 6, 0, 2, 4, 6);
+    const __m256i lo = _mm256_permutevar8x32_epi32(_mm256_srli_epi64(bitsLo, 40), pickLow32);
+    const __m256i hi = _mm256_permutevar8x32_epi32(_mm256_srli_epi64(bitsHi, 40), pickLow32);
+    const __m256 u = mul(_mm256_cvtepi32_ps(_mm256_permute2x128_si256(lo, hi, 0x20)), splat(1.0f / 16777216.0f));
+    return add(splat(-1.0f), mul(splat(1.0f - (-1.0f)), u));
+}
+
 void gather(const std::vector<float>& from, std::span<const std::uint32_t> order, std::vector<float>& to) {
     for (std::size_t k = 0; k < order.size(); ++k) to[k] = from[order[k]];
 }
@@ -122,7 +149,8 @@ void gather(const std::vector<std::uint32_t>& from, std::span<const std::uint32_
 } // namespace
 
 SimdSimulation::SimdSimulation(const ScenarioConfig& scenario)
-    : count_(scenario.agentCount), side_(scenario.worldSide()), seed_(scenario.seed) {
+    : count_(scenario.agentCount), side_(scenario.worldSide()), seed_(scenario.seed),
+      seedHash_(rng::splitmix64(scenario.seed)) {
     cur_.resize(count_);
     sorted_.resize(count_);
     termId_.assign(count_ + SimdArrays::kPad, 0);
@@ -305,13 +333,20 @@ void SimdSimulation::integrate8(std::size_t i, const float* sepXs, const float* 
     using namespace steer;
     const SimdArrays& s = sorted_;
 
-    // The two wander draws stay scalar (64-bit multiplies), with the same calls as steer::integrate.
-    alignas(32) float drawX[8], drawY[8];
-    for (std::size_t lane = 0; lane < 8; ++lane) {
-        const std::uint32_t id = s.id[i + lane];
-        drawX[lane] = rng::uniform(-1.0f, 1.0f, seed_, id, tick_, kWanderX);
-        drawY[lane] = rng::uniform(-1.0f, 1.0f, seed_, id, tick_, kWanderY);
-    }
+    // The two wander draws, as rng::bits computes them: splitmix64(seed), then the (agent, tick) word, then the
+    // stream. The first two steps are the same for both draws, so they are done once.
+    const __m256i tick = _mm256_set1_epi64x(tick_);
+    const __m128i* ids = reinterpret_cast<const __m128i*>(&s.id[i]);
+    const __m256i agentTickLo = _mm256_or_si256(_mm256_slli_epi64(_mm256_cvtepu32_epi64(_mm_loadu_si128(ids)), 32), tick);
+    const __m256i agentTickHi = _mm256_or_si256(_mm256_slli_epi64(_mm256_cvtepu32_epi64(_mm_loadu_si128(ids + 1)), 32), tick);
+    const __m256i seedHash = _mm256_set1_epi64x(static_cast<long long>(seedHash_));
+    const __m256i hLo = splitmix64(_mm256_xor_si256(seedHash, agentTickLo));
+    const __m256i hHi = splitmix64(_mm256_xor_si256(seedHash, agentTickHi));
+    const __m256i streamX = _mm256_set1_epi64x(kWanderX), streamY = _mm256_set1_epi64x(kWanderY);
+    const __m256 drawX = uniformMinusOneToOne(splitmix64(_mm256_xor_si256(hLo, streamX)),
+                                              splitmix64(_mm256_xor_si256(hHi, streamX)));
+    const __m256 drawY = uniformMinusOneToOne(splitmix64(_mm256_xor_si256(hLo, streamY)),
+                                              splitmix64(_mm256_xor_si256(hHi, streamY)));
 
     const __m256 zero = _mm256_setzero_ps();
     const __m256 px = load(&s.px[i]), py = load(&s.py[i]);
@@ -331,8 +366,8 @@ void SimdSimulation::integrate8(std::size_t i, const float* sepXs, const float* 
     const __m256 arriveY = sub(_mm256_and_ps(moving, mul(toGoalY, scale)), vy);
 
     // Wander.
-    __m256 newWx = add(wx, mul(load(drawX), splat(kWanderJitter)));
-    __m256 newWy = add(wy, mul(load(drawY), splat(kWanderJitter)));
+    __m256 newWx = add(wx, mul(drawX, splat(kWanderJitter)));
+    __m256 newWy = add(wy, mul(drawY, splat(kWanderJitter)));
     const __m256 w2 = lengthSquared(newWx, newWy);
     const __m256 wInv = div(splat(1.0f), sqrt(w2));
     const __m256 wOk = greater(w2, zero);

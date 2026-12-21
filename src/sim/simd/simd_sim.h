@@ -15,7 +15,8 @@
 //     (permutation table) and appended to the agent's terms, which stay in registers.
 //   - The terms are put in id order by a fixed sorting network on (id << 3 | lane) keys, so ids must stay below
 //     2^29; an agent with more than 8 terms (dense crowds only) takes a scalar path.
-//   - integrate runs on 8 agents at once; the rare goal change and the random draws stay scalar. It also
+//   - integrate runs on 8 agents at once, random draws included (64-bit multiplies built from 32-bit ones); the
+//     rare goal change stays scalar (rejection sampling). It also
 //     computes the grid cell of the new position, so the next counting sort and neighbor search read it.
 // Square roots and divisions are correctly rounded in AVX2 as in scalar code, and no FMA is used, so each lane
 // computes the same bits as steer::integrate. Rejection sampling (new goals) keeps its scalar loop.
@@ -73,6 +74,7 @@ private:
     std::vector<float> termX_, termY_;
     float side_ = 0.0f;
     std::uint64_t seed_ = 0;
+    std::uint64_t seedHash_ = 0; // rng::splitmix64(seed_), the first step of every draw
     std::uint32_t tick_ = 0;
 };
 
