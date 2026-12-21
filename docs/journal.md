@@ -192,3 +192,44 @@ Busy machine (88 % load, pinned to the P-cores; not a result), ns per agent per 
   both the search and integrate must get several times cheaper (branch-free search, work over several agents at
   once). These are changes of 10–30 % each, too small to measure at 88 % load with a busy hyperthread sibling:
   the next decisions need the idle-machine numbers.
+
+## 2026-12-21 — Idle-machine batch (steps 0–3)
+
+### First valid results for steps 1–3
+`python tools/run_all.py`, whole-machine load 9.3 % before measuring (the 10 % gate refused five starts at
+10–22 % a few minutes after a reboot), AC power, pinned to the P-cores, commit c64769d. All determinism checks
+passed. 1 thread, p99 under 4 ms:
+
+| Version | Largest measured count under budget | Interpolated crossing | Median ns per agent per tick |
+|---|---:|---:|---|
+| naive (step 1) | 800 | 1,575 | grows as n (147 at 100 agents) |
+| grid (step 2) | 16,000 | 20,223 | 139 at 1,000, 168 at 16,000, 302 at 256,000, 492 at 1,024,000 |
+| soa (step 3) | 16,000 | 32,479 | 107 at 1,000, 108 at 16,000, 110 at 256,000, 123 at 1,024,000 |
+
+- The naive crossing moved from about 1,400 (busy machine) to 1,575: the target fixed after step 1 (100,000
+  agents on 1 thread, 400,000 on 6) is kept.
+- The grid cost per agent grows 3.5x from 1,000 to 1,024,000 agents; the SoA cost grows 15 %. The memory
+  explanation of step 3 holds on the idle machine.
+- p99 / median stays close to 1.1 for SoA up to 64,000 agents (7.59 ms / 6.97 ms).
+- Distance to the target: about 37 ns per agent median (so that the p99 stays under 4 ms at 100,000 agents)
+  against 108 ns now, a factor of about 3 on one thread.
+
+### Phase profile on the idle machine
+The busy-machine shares of the previous entry were close but not exact. Idle, ns per agent per tick (share of
+the split tick), 16,000 / 256,000 agents:
+
+| Phase | 16,000 agents | 256,000 agents |
+|---|---:|---:|
+| fused tick (real `step()`) | 109 | 113 |
+| sort | 4 (3 %) | 4 (3 %) |
+| gather | 2 (2 %) | 4 (3 %) |
+| search | 68 (58 %) | 66 (56 %) |
+| — of which distance tests alone (probe) | 34 (29 %) | 33 (28 %) |
+| sum | 15 (13 %) | 15 (13 %) |
+| integrate | 28 (24 %) | 28 (24 %) |
+| — of which the 2 wander draws (probe) | 3 (3 %) | 3 (3 %) |
+
+- The search is more than half of the tick (not half): about 3.4 ns per candidate for the distance test alone
+  (about 10 candidates per agent), then as much again to keep the terms. The busy machine had doubled both.
+- To reach about 37 ns: the search must go from 66 to about 20, integrate from 28 to about 10, and the sum
+  from 15 to a few. No single phase is enough, as expected.
