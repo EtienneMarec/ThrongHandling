@@ -562,3 +562,33 @@ variant gets the depth under 14 cm in any scene, nor more than 13 % of the agent
 | Circle | 153 | 1,103 | 3,080 |
 
 ORCA costs 5 to 7 times the separation (guess of the plan: 3 to 10), RVO 2.4 to 2.8 times ORCA.
+
+## 2026-12-21 — Step 6: keeping right does not clear the door
+
+Rule tried on the door used both ways: each group keeps to its right (`door-lanes`). It only changes the velocity the agents
+want, so every method can use it and it costs next to nothing. Two criteria fixed before: at most half the stuck agents of the
+separation without the rule, and 95 % finished in 120 s on the worst seed.
+
+### Variants, ORCA, seeds 101–103
+
+| Variant | Finished, by seed |
+|---|---|
+| No rule | 30, 27, 100 % |
+| Each group aims at its half of the door | 39, 38, 65 % |
+| ... and queues on its side of the axis, joined 3 m from the wall (kept) | 77, 74, 79 % |
+| ... joined 6 m from the wall | 59, 50, 56 % |
+| Kept variant, and those who come out step 2 m aside | 87, 80, 58 % |
+| ... 4 m aside | 64, 51, 54 % |
+
+Aiming at half of the door is not enough: the queue spreads along the whole wall and closes the way out of the others.
+
+### Result, seeds 1–5 (`results/step6/report.md`)
+**Both criteria fail.** ORCA: 54 % finished against 53 % without the rule (median), 47 % on the worst seed; 84 % stuck at
+least once against 92 %. RVO goes from 1 % to 21 %. Separation loses a little (94 % against 96 %).
+
+- **The gain on seeds 101–103 did not carry over.** Six variants compared on three seeds, for a jam that breaks or not
+  by chance: the best of them was partly luck. More seeds are needed to choose anything in this scene.
+- **The "stuck" criterion could not be met by any rule.** Through the same door one way, with nobody in front, ORCA already
+  has 46 % of the agents stuck at least once: they queue. The bar was 19 %. It is reported as failed, and needs to be
+  replaced (finished share and flow measure the jam; the stuck share measures the queue).
+- Next idea: let the door pass one group at a time.
