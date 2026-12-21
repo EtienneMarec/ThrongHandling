@@ -269,3 +269,11 @@ Counting sort about 4.5 ns per agent, copy into cell order 2.5 ns (5 ns at 256,0
 the row passes are the largest part. Lane use is low: about 9.6 candidates per agent spread over 3 passes of 8
 lanes. Ideas not tried yet: agents of one cell share their rows; the pair term is exactly antisymmetric
 (term(j, i) = -term(i, j) in IEEE arithmetic), so half of the distance tests could serve two agents.
+
+## 2026-12-21 — Step 3b on an idle machine
+
+`python tools/run_all.py --steps 3b`, load before measuring 7.2 %, commit 5193c45, 5 runs per point, all checks
+passed. simd: 1,000 agents 33 µs median; 16,000: 521 µs (32.5 ns/agent); 64,000: 2.13 ms / p99 2.39 ms;
+**100,000: 3.31 ms median, 3.73 ms p99**; 128,000: 4.30 / 4.82 ms; 1,024,000: 38.8 ms (37.9 ns/agent). Interpolated
+p99 crossing: 106,872 agents. Interleaved against soa: 0.301 at 16,000, 0.323 at 100,000, 0.326 at 256,000 (soa
+110–112 ns/agent in the same runs). The 1-thread target (100,000 agents, p99 ≤ 4 ms) is met, with about 7 % margin.
