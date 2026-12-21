@@ -20,11 +20,14 @@ std::string usage() {
     return "usage: throng [--headless] [options]\n"
            "\n"
            "Scenario:\n"
-           "  --impl NAME           simulation version: drift, naive, grid, soa, simd (default naive)\n"
+           "  --impl NAME           simulation version: drift, naive, grid, soa, simd, city-astar,\n"
+           "                        city-flow (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
            "  --threads K           worker threads (default 1)\n"
+           "  --destinations D      step 5: shared destinations (default 10)\n"
+           "  --path-budget N       step 5: path work per tick, node expansions or settled cells (default 20000)\n"
            "  --threads-b K         worker threads of the --compare-with or --interleave version (default 1)\n"
            "\n"
            "Headless bench (--headless):\n"
@@ -82,6 +85,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--density") ok = number(o.scenario.density);
         else if (a == "--threads") ok = number(o.run.threads);
         else if (a == "--threads-b") ok = number(o.runB.threads);
+        else if (a == "--destinations") ok = number(o.scenario.destinations);
+        else if (a == "--path-budget") ok = number(o.run.pathBudget);
         else if (a == "--ticks") ok = number(o.ticks);
         else if (a == "--warmup") ok = number(o.warmup);
         else if (a == "--hash-every") ok = number(o.hashEvery);
@@ -101,8 +106,10 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         if (!ok) return r;
     }
 
+    o.runB.pathBudget = o.run.pathBudget; // the compared version gets the same path budget
     if (o.scenario.agentCount == 0) r.error = "--agents must be at least 1";
     else if (!(o.scenario.density > 0.0f)) r.error = "--density must be positive";
+    else if (o.scenario.destinations == 0) r.error = "--destinations must be at least 1";
     else if (o.run.threads == 0 || o.runB.threads == 0) r.error = "--threads and --threads-b must be at least 1";
     else if (o.headless && o.ticks == 0) r.error = "--ticks must be at least 1";
     else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";

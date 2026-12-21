@@ -2,6 +2,7 @@
 
 #include "core/fingerprint.h"
 #include "core/scenario.h"
+#include "sim/nav/nav_grid.h"
 
 #include <cstdint>
 #include <memory>
@@ -18,6 +19,20 @@ namespace throng {
 
 struct RunOptions {
     std::uint32_t threads = 1;
+    // Step 5: path work allowed per tick, in node expansions (A*) or settled cells (flow fields). A count of work,
+    // not a time, so a run does the same work on any machine.
+    std::uint32_t pathBudget = 20000;
+};
+
+// Step 5: what the path service did since construction.
+struct NavStats {
+    std::uint64_t requests = 0; // routes asked for
+    std::uint64_t served = 0;   // routes delivered
+    std::uint64_t work = 0;     // node expansions (A*) or settled cells (flow fields)
+    std::uint64_t stuck = 0;    // routes given up because the agent stopped making progress
+    std::uint64_t replans = 0;  // A*: new routes to the same destination after being pushed off the path
+    std::uint32_t queued = 0;   // requests waiting now (agents for A*, fields for flow fields)
+    std::vector<std::uint32_t> waits; // ticks from request to route, one per served request, in serving order
 };
 
 class Simulation {
@@ -36,6 +51,10 @@ public:
     // Candidate neighbor pairs tested for separation since construction (distance computed), counted per agent:
     // the work the neighbor search leaves to do. 0 for versions without neighbors.
     virtual std::uint64_t neighborTests() const { return 0; }
+
+    // Step 5 versions: the walls, and the path service counters. nullptr for the others.
+    virtual const NavGrid* navGrid() const { return nullptr; }
+    virtual const NavStats* navStats() const { return nullptr; }
 };
 
 // Returns nullptr if `impl` is unknown or does not support the requested options.

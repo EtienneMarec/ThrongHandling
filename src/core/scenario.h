@@ -16,6 +16,7 @@ struct ScenarioConfig {
     std::uint64_t seed = 1;
     std::uint32_t agentCount = 1000;
     float density = 0.25f; // agents per square meter
+    std::uint32_t destinations = 10; // step 5: shared destinations the agents walk between
 
     float worldSide() const { return std::sqrt(static_cast<float>(agentCount) / density); }
 };

@@ -8,6 +8,7 @@ target_link_libraries(throng_core PUBLIC throng_flags)
 # throng_sim : every simulation version. Never links raylib, never includes OS headers.
 add_library(throng_sim STATIC
     sim/simulation.cpp
+    sim/city/city_sim.cpp
     sim/common/job_system.cpp
     sim/common/uniform_grid.cpp
     sim/nav/astar.cpp

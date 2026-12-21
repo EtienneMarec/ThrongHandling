@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iomanip>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,9 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     std::vector<bool> hashed(o.ticks, false);
     std::vector<AgentSnapshot> snap;
     const std::uint64_t testsBefore = sim->neighborTests();
+    const NavStats* nav = sim->navStats();
+    const NavStats navBefore = nav ? NavStats{nav->requests, nav->served, nav->work, nav->stuck, nav->replans, nav->queued, {}} : NavStats{};
+    const std::size_t waitsBefore = nav ? nav->waits.size() : 0;
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
         const std::int64_t start = nowNs();
@@ -76,6 +80,31 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     sim->snapshot(snap);
     const std::uint64_t finalHash = fingerprint(snap);
     const TickStats s = computeStats(tickNs);
+
+    // Step 5: the path service over the measured ticks. Waits of the routes served in that window, in ticks.
+    std::string navCsv = ",,,,,,,,";
+    std::string navText;
+    if (nav) {
+        std::vector<std::uint32_t> waits(nav->waits.begin() + static_cast<std::ptrdiff_t>(waitsBefore),
+                                         nav->waits.end());
+        std::sort(waits.begin(), waits.end());
+        auto pct = [&](double q) -> std::uint32_t {
+            if (waits.empty()) return 0;
+            return waits[static_cast<std::size_t>(q * static_cast<double>(waits.size() - 1) + 0.5)];
+        };
+        std::ostringstream c, t;
+        c << ',' << (nav->requests - navBefore.requests) << ',' << (nav->served - navBefore.served) << ','
+          << static_cast<double>(nav->work - navBefore.work) / o.ticks << ',' << pct(0.5) << ',' << pct(0.99) << ','
+          << (waits.empty() ? 0 : waits.back()) << ',' << nav->queued << ',' << (nav->stuck - navBefore.stuck) << ','
+          << (nav->replans - navBefore.replans);
+        t << " path_requests=" << (nav->requests - navBefore.requests) << " served=" << (nav->served - navBefore.served)
+          << " work_per_tick=" << static_cast<double>(nav->work - navBefore.work) / o.ticks
+          << " wait_ticks_p50=" << pct(0.5) << " p99=" << pct(0.99) << " max=" << (waits.empty() ? 0 : waits.back())
+          << " queued=" << nav->queued << " stuck=" << (nav->stuck - navBefore.stuck)
+          << " replans=" << (nav->replans - navBefore.replans);
+        navCsv = c.str();
+        navText = t.str();
+    }
 
     if (!o.ticksCsv.empty()) {
         ensureParentDir(o.ticksCsv);
@@ -100,7 +129,8 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         }
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
-                 "final_tick,final_fingerprint,label,tests_per_agent_tick\n";
+                 "final_tick,final_fingerprint,label,tests_per_agent_tick,path_requests,path_served,"
+                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans\n";
         }
         std::string label = o.label;
         for (char& c : label) {
@@ -110,14 +140,14 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         f << o.impl << ',' << o.scenario.agentCount << ',' << o.run.threads << ',' << o.scenario.seed << ','
           << o.scenario.density << ',' << o.warmup << ',' << o.ticks << ',' << s.medianUs << ',' << s.p95Us << ','
           << s.p99Us << ',' << s.maxUs << ',' << s.meanUs << ',' << sim->tick() << ',' << hex64(finalHash) << ','
-          << label << ',' << testsPerAgentTick << '\n';
+          << label << ',' << testsPerAgentTick << navCsv << '\n';
     }
 
     out << o.impl << " agents=" << o.scenario.agentCount << " threads=" << o.run.threads
         << " seed=" << o.scenario.seed << " ticks=" << o.ticks << " median_us=" << s.medianUs
         << " p95_us=" << s.p95Us << " p99_us=" << s.p99Us << " max_us=" << s.maxUs
         << " tests_per_agent=" << testsPerAgentTick << " final_tick=" << sim->tick()
-        << " fingerprint=" << hex64(finalHash) << '\n';
+        << " fingerprint=" << hex64(finalHash) << navText << '\n';
     return 0;
 }
 

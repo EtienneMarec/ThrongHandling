@@ -1,0 +1,118 @@
+#include "sim/city/city_sim.h"
+#include "sim/nav/astar.h"
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+using namespace throng;
+
+namespace {
+
+ScenarioConfig cityScenario(std::uint32_t agents, float density, std::uint32_t destinations) {
+    ScenarioConfig s;
+    s.agentCount = agents;
+    s.density = density;
+    s.destinations = destinations;
+    s.seed = 3;
+    return s;
+}
+
+// A move from cell a to cell b in one tick is legal if it stays, goes to a side neighbor, or goes to a corner
+// neighbor with at least one of the two cells beside the corner open (never between two walls that touch).
+bool legalMove(const NavGrid& g, std::uint32_t a, std::uint32_t b) {
+    const auto ax = static_cast<std::int64_t>(g.cellX(a)), ay = static_cast<std::int64_t>(g.cellY(a));
+    const auto bx = static_cast<std::int64_t>(g.cellX(b)), by = static_cast<std::int64_t>(g.cellY(b));
+    const std::int64_t dx = bx - ax, dy = by - ay;
+    if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return false;
+    if (dx == 0 || dy == 0) return true;
+    return g.walkable(ax + dx, ay) || g.walkable(ax, ay + dy);
+}
+
+std::vector<std::uint64_t> run(const ScenarioConfig& s, NavMethod m, std::uint32_t ticks, RunOptions o = {}) {
+    CitySimulation sim(s, o, m);
+    std::vector<std::uint64_t> out;
+    std::vector<AgentSnapshot> snap;
+    for (std::uint32_t t = 0; t < ticks; ++t) {
+        sim.step();
+        sim.snapshot(snap);
+        out.push_back(fingerprint(snap));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner") {
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+        CitySimulation sim(cityScenario(3000, 0.25f, 10), RunOptions{}, m);
+        const NavGrid& g = *sim.navGrid();
+        std::vector<AgentSnapshot> before, after;
+        sim.snapshot(before);
+        for (const AgentSnapshot& a : before) REQUIRE(g.walkable(g.cellAt(a.position)));
+        std::uint32_t bad = 0;
+        for (std::uint32_t t = 0; t < 1500; ++t) {
+            sim.step();
+            sim.snapshot(after);
+            for (std::size_t i = 0; i < after.size(); ++i) {
+                const std::uint32_t c = g.cellAt(after[i].position);
+                if (!g.walkable(c) || !legalMove(g, g.cellAt(before[i].position), c)) ++bad;
+            }
+            std::swap(before, after);
+        }
+        CHECK(bad == 0);
+    }
+}
+
+TEST_CASE("city sim: same seed and budget, same run; the path budget changes the run") {
+    const ScenarioConfig s = cityScenario(1500, 0.25f, 10);
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+        CHECK(run(s, m, 400) == run(s, m, 400));
+        CHECK(run(s, m, 400) != run(s, m, 400, RunOptions{1, 500}));
+    }
+}
+
+TEST_CASE("city sim: every route asked for is served, waits are counted, agents arrive") {
+    for (const NavMethod m : {NavMethod::AStar, NavMethod::Flow}) {
+        for (const std::uint32_t destinations : {1u, 10u, 100u}) {
+            CitySimulation sim(cityScenario(1000, 0.1f, destinations), RunOptions{1, 5000}, m);
+            for (std::uint32_t t = 0; t < 3000; ++t) sim.step();
+            const NavStats& st = *sim.navStats();
+            INFO("method " << static_cast<int>(m) << ", destinations " << destinations);
+            CHECK(st.served == st.waits.size());
+            CHECK(st.requests >= st.served);
+            // Requests still open: one per agent at most, and no more than the queue holds (A*) or the agents
+            // waiting for a field.
+            CHECK(st.requests - st.served <= 1000);
+            CHECK(st.work > 0);
+            // Each agent asked once at the start; more requests mean agents reached a destination or gave up.
+            CHECK(st.requests > 1000 + st.stuck);
+            if (m == NavMethod::Flow) CHECK(st.queued == 0); // every field built
+        }
+    }
+}
+
+TEST_CASE("city sim: flow fields are built once per destination, within the budget per tick") {
+    const std::uint32_t budget = 2000;
+    CitySimulation sim(cityScenario(500, 0.05f, 7), RunOptions{1, budget}, NavMethod::Flow);
+    const std::uint64_t cells = sim.navGrid()->walkableCount();
+    std::uint64_t last = 0;
+    for (std::uint32_t t = 0; t < 2000; ++t) {
+        sim.step();
+        CHECK(sim.navStats()->work - last <= budget);
+        last = sim.navStats()->work;
+    }
+    CHECK(sim.navStats()->work == 7 * cells); // connected city: each field settles every walkable cell once
+}
+
+TEST_CASE("city sim: A* never spends more than the budget per tick") {
+    const std::uint32_t budget = 3000;
+    CitySimulation sim(cityScenario(800, 0.1f, 10), RunOptions{1, budget}, NavMethod::AStar);
+    std::uint64_t last = 0;
+    for (std::uint32_t t = 0; t < 1500; ++t) {
+        sim.step();
+        CHECK(sim.navStats()->work - last <= budget);
+        last = sim.navStats()->work;
+    }
+    CHECK(sim.navStats()->served > 800);
+}
