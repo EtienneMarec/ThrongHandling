@@ -3,6 +3,7 @@
 #include "sim/common/job_system.h"
 #include "sim/common/steering.h"
 #include "sim/common/uniform_grid.h"
+#include "sim/simd/separation8.h"
 #include "sim/simulation.h"
 
 #include <memory>
@@ -61,25 +62,16 @@ public:
     JobSystem* jobSystem() override { return jobs_.get(); }
 
 private:
-    // Per-thread memory: the scalar path's terms (grown when an agent has more terms than ever before) and the
-    // neighbor test count. One cache line apart, so threads never write the same line.
-    struct alignas(64) Scratch {
-        std::vector<std::uint32_t> termId;
-        std::vector<float> termX, termY;
-        std::uint64_t tested = 0;
-    };
+    using Scratch = SeparationScratch;
 
     // Copies the state of slots [begin, end) of this tick's cell order from cur_ to sorted_.
     void gatherRange(std::size_t begin, std::size_t end);
     // Next state of sorted slots [begin, end), written to cur_; begin is a multiple of 8.
     void updateRange(std::size_t begin, std::size_t end, Scratch& scratch);
 
-    // Separation terms of sorted slot i in ascending id order, written to termX/termY (8 floats each, 32-byte
-    // aligned), +0.0f past the last term. Adds the candidates tested to `tested`. Returns false, writing nothing,
-    // if the agent has more than 8 terms.
-    bool sortedTerms(std::size_t i, std::uint64_t& tested, float* termX, float* termY);
-    // Same sum, scalar, for an agent with more than 8 terms (dense crowds only).
-    Vec2 separationScalar(std::size_t i, Scratch& scratch);
+    SeparationInput separationInput() const {
+        return {sorted_.px.data(), sorted_.py.data(), sorted_.id.data(), sorted_.cell.data(), &grid_};
+    }
     // Next state of the 8 sorted slots [i, i + 8), written to cur_ at the same slots.
     void integrate8(std::size_t i, const float* sepX, const float* sepY);
     // Same for one slot, with steer::integrate (tail of the array).
