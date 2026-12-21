@@ -25,9 +25,11 @@ SceneMetrics::SceneMetrics(const Scene& scene) : scene_(scene), depthBins_(kDept
     stuckPeriods_.assign(n, 0);
     finishTick_.assign(n, 0);
     doorTick_.assign(n, 0);
+    lastVelocity_.assign(n, {0.0f, 0.0f}); // agents start at rest
 }
 
-void SceneMetrics::add(std::uint32_t tick, std::span<const Vec2> positions, std::span<const std::uint32_t> finishTicks) {
+void SceneMetrics::add(std::uint32_t tick, std::span<const Vec2> positions, std::span<const Vec2> velocities,
+                       std::span<const std::uint32_t> finishTicks) {
     present_.clear();
     for (std::size_t id = 0; id < positions.size(); ++id) {
         const Vec2 p = positions[id];
@@ -40,6 +42,8 @@ void SceneMetrics::add(std::uint32_t tick, std::span<const Vec2> positions, std:
             continue;
         }
         present_.push_back(p);
+        speedChange_ += std::sqrt(static_cast<double>(lengthSquared(velocities[id] - lastVelocity_[id])));
+        lastVelocity_[id] = velocities[id];
         if (tick % kProgressTicks == 0) {
             if (lengthSquared(p - checkpoint_[id]) < kMinProgress * kMinProgress) ++stuckPeriods_[id];
             checkpoint_[id] = p;
@@ -75,6 +79,7 @@ SceneReport SceneMetrics::report() const {
         r.timeRatioP95 = percentile(ratios, 95.0);
     }
     if (agentTicks_ > 0) r.overlapsPerAgentTick = 2.0 * static_cast<double>(pairs_) / static_cast<double>(agentTicks_);
+    if (agentTicks_ > 0) r.meanAcceleration = speedChange_ / static_cast<double>(agentTicks_) * kTicksPerSecond;
     if (pairs_ > 0) {
         const auto rank = static_cast<std::uint64_t>(std::ceil(0.99 * static_cast<double>(pairs_)));
         std::uint64_t seen = 0;

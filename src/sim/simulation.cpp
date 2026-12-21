@@ -15,21 +15,23 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 13> kNames = {
+constexpr std::array<std::string_view, 14> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
     "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd",
-    "avoid-separation", "avoid-orca"};
+    "avoid-separation", "avoid-orca", "avoid-rvo"};
 
 } // namespace
 
 std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const ScenarioConfig& scenario,
                                            const RunOptions& options) {
-    const bool avoid = impl == "avoid-separation" || impl == "avoid-orca";
+    const bool avoid = impl == "avoid-separation" || impl == "avoid-orca" || impl == "avoid-rvo";
     if (avoid != (scenario.scene != SceneKind::None)) return nullptr; // scenes are for step 6 versions only
     if (avoid) {
         if (options.threads != 1 || scenario.agentCount > sceneCapacity(scenario.scene)) return nullptr;
-        return std::make_unique<AvoidSimulation>(scenario, impl == "avoid-orca" ? AvoidMethod::Orca
-                                                                               : AvoidMethod::Separation);
+        const AvoidMethod m = impl == "avoid-orca"  ? AvoidMethod::Orca
+                              : impl == "avoid-rvo" ? AvoidMethod::Rvo
+                                                    : AvoidMethod::Separation;
+        return std::make_unique<AvoidSimulation>(scenario, m);
     }
     if (impl == "drift") {
         if (options.threads != 1) return nullptr;

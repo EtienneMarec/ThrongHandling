@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <span>
 #include <vector>
 
 using namespace throng;
@@ -25,11 +26,11 @@ struct Case {
 };
 const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200}};
 
-const AvoidMethod kMethods[] = {AvoidMethod::Separation, AvoidMethod::Orca};
+const AvoidMethod kMethods[] = {AvoidMethod::Separation, AvoidMethod::Orca, AvoidMethod::Rvo};
 
 // Long enough for the first agents to leave every scene.
-void checkRun(AvoidMethod method) {
-    for (const Case c : kCases) {
+void checkRun(AvoidMethod method, std::span<const Case> cases) {
+    for (const Case c : cases) {
         INFO(sceneName(c.kind));
         AvoidSimulation a(sceneScenario(c.kind, c.agents), method), b(sceneScenario(c.kind, c.agents), method);
         std::vector<AgentSnapshot> sa, sb;
@@ -81,7 +82,7 @@ TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest
             SceneMetrics m(sim.scene());
             while (sim.tick() < 7200 && sim.presentCount() > 0) {
                 sim.step();
-                m.add(sim.tick(), sim.positions(), sim.finishTicks());
+                m.add(sim.tick(), sim.positions(), sim.velocities(), sim.finishTicks());
             }
             const SceneReport r = m.report();
             CHECK(r.finishedShare == 1.0);
@@ -94,11 +95,46 @@ TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest
 }
 
 TEST_CASE("avoid sim (separation): same seed, same run; never inside a wall; whoever leaves stays out") {
-    checkRun(AvoidMethod::Separation);
+    checkRun(AvoidMethod::Separation, kCases);
 }
 
 TEST_CASE("avoid sim (ORCA): same seed, same run; never inside a wall; whoever leaves stays out") {
-    checkRun(AvoidMethod::Orca);
+    checkRun(AvoidMethod::Orca, kCases);
+}
+
+// One test per scene: this method is slow, ctest runs them at the same time.
+TEST_CASE("avoid sim (RVO) crossing: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(0, 1));
+}
+
+TEST_CASE("avoid sim (RVO) door: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(1, 1));
+}
+
+TEST_CASE("avoid sim (RVO) both ways: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(2, 1));
+}
+
+TEST_CASE("avoid sim (RVO) circle: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(3, 1));
+}
+
+TEST_CASE("avoid: two agents that meet face to face pass without touching (ORCA, RVO)") {
+    for (const AvoidMethod method : {AvoidMethod::Orca, AvoidMethod::Rvo}) {
+        for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+            AvoidSimulation sim(sceneScenario(SceneKind::Circle, 2, seed), method);
+            SceneMetrics m(sim.scene());
+            while (sim.tick() < 7200 && sim.presentCount() > 0) {
+                sim.step();
+                m.add(sim.tick(), sim.positions(), sim.velocities(), sim.finishTicks());
+            }
+            const SceneReport r = m.report();
+            INFO(sim.name() << ", seed " << seed);
+            CHECK(r.depthMax < 0.001); // 1 mm
+            CHECK(r.finishedShare == 1.0);
+            CHECK(r.timeRatioP95 < 1.15);
+        }
+    }
 }
 
 TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on hand-made positions") {
@@ -116,6 +152,8 @@ TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on 
     SceneMetrics m(s);
     std::vector<Vec2> p;
     for (const SceneAgent& a : s.agents) p.push_back(a.start);
+    std::vector<Vec2> v(10, {0.0f, 0.0f});
+    v[0] = {0.3f, 0.4f}; // one change of 0.5 m/s, at the first tick
     std::vector<std::uint32_t> finish(10, AvoidSimulation::kNotFinished);
     for (std::uint32_t t = 1; t <= 900; ++t) {
         // From tick 330 on, agent i is through the door at tick 330 + 30 i; all leave at tick 900.
@@ -123,7 +161,7 @@ TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on 
             if (t == 330 + 30 * i) p[i].x = 25.0f;
             if (t == 900) finish[i] = 900;
         }
-        m.add(t, p, finish);
+        m.add(t, p, v, finish);
     }
     const SceneReport r = m.report();
     CHECK(r.finishedShare == 1.0);
@@ -132,6 +170,7 @@ TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on 
     CHECK(r.overlapsPerAgentTick == doctest::Approx(2.0 * 869 / (899.0 * 10)));
     CHECK(r.depthMax == doctest::Approx(0.1).epsilon(0.001));
     CHECK(r.depthP99 == doctest::Approx(0.1).epsilon(0.002));
+    CHECK(r.meanAcceleration == doctest::Approx(0.5 * 60 / (899.0 * 10)));
     CHECK(r.doorPassages == 10);
     CHECK(r.doorFlow == doctest::Approx(2.0)); // one every half second
     // Still during the first 5 s, through the door during the next: one period each.

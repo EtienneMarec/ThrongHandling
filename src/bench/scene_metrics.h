@@ -21,6 +21,7 @@ struct SceneReport {
     std::uint32_t doorPassages = 0;  // agents that went through
     std::uint32_t stuckEvents = 0;   // periods of 5 s in which a present agent moved less than 1 m
     double stuckShare = 0.0;         // agents with at least one such period
+    double meanAcceleration = 0.0;   // m/s2, per agent present and per tick: a restless agent keeps changing its mind
 };
 
 class SceneMetrics {
@@ -29,7 +30,8 @@ public:
 
     // After tick `tick` (1 for the first). finishTicks[id] is the tick the agent left at, or above `tick`. An agent
     // that leaves at this tick no longer counts for overlaps.
-    void add(std::uint32_t tick, std::span<const Vec2> positions, std::span<const std::uint32_t> finishTicks);
+    void add(std::uint32_t tick, std::span<const Vec2> positions, std::span<const Vec2> velocities,
+             std::span<const std::uint32_t> finishTicks);
     SceneReport report() const;
 
 private:
@@ -38,6 +40,8 @@ private:
     const Scene& scene_;
     std::uint64_t agentTicks_ = 0;
     std::uint64_t pairs_ = 0;
+    double speedChange_ = 0.0; // m/s, summed over agent-ticks
+    std::vector<Vec2> lastVelocity_;
     std::vector<std::uint64_t> depthBins_;
     float depthMax_ = 0.0f;
     std::vector<Vec2> checkpoint_;

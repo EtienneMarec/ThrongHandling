@@ -14,10 +14,11 @@
 // avoid-separation: the steering of step 5 (separation with "keep right"), which knows nothing of the agents' radius.
 // avoid-orca: sim/avoid/orca.h with the kMaxNeighbors nearest neighbors. The agent then turns its velocity into the one
 // ORCA gives as fast as its acceleration allows, so the paper's guarantee of no collision does not hold exactly.
+// avoid-rvo: sim/avoid/rvo.h, with the same neighbors, wall constraints and acceleration limit as avoid-orca.
 
 namespace throng {
 
-enum class AvoidMethod { Separation, Orca };
+enum class AvoidMethod { Separation, Orca, Rvo };
 
 class AvoidSimulation final : public Simulation {
 public:
@@ -28,12 +29,14 @@ public:
     static constexpr float kWallHorizon = 0.5f;         // s; also the shortest that braking at 3 m/s2 can follow
     // m. Two agents walking at each other can touch within kAgentHorizon from 6.5 m, but in a crowd the nearest
     // kMaxNeighbors are closer than 4 m anyway: same results on three scenes of four, for less (docs/journal.md).
-    static constexpr float kOrcaNeighborRadius = 4.0f;
+    static constexpr float kBodyNeighborRadius = 4.0f;
 
     AvoidSimulation(const ScenarioConfig& scenario, AvoidMethod method);
 
     std::string_view name() const override {
-        return method_ == AvoidMethod::Orca ? "avoid-orca" : "avoid-separation";
+        return method_ == AvoidMethod::Orca  ? "avoid-orca"
+               : method_ == AvoidMethod::Rvo ? "avoid-rvo"
+                                             : "avoid-separation";
     }
     void step() override;
     std::uint32_t tick() const override { return tick_; }
@@ -46,6 +49,7 @@ public:
 
     const Scene& scene() const { return scene_; }
     const std::vector<Vec2>& positions() const { return position_; }           // by id
+    const std::vector<Vec2>& velocities() const { return velocity_; }          // by id
     const std::vector<std::uint32_t>& finishTicks() const { return finishTick_; } // by id, or kNotFinished
     std::uint32_t presentCount() const { return static_cast<std::uint32_t>(present_.size()); }
     // ORCA: agent-ticks where no velocity satisfied every constraint, since construction.
@@ -59,9 +63,11 @@ private:
 
     // Next velocity of the k-th present agent, before the walls stop it.
     Vec2 separationVelocity(std::size_t k, Vec2 desired);
-    Vec2 orcaVelocity(std::size_t k, Vec2 desired);
+    // ORCA and RVO: fills bodies_ and planes_ (walls), picks a velocity, turns towards it.
+    Vec2 bodyVelocity(std::size_t k, Vec2 desired);
 
     AvoidMethod method_;
+    std::uint64_t seed_ = 0;
     Scene scene_;
     float side_ = 0.0f;
     std::uint32_t tick_ = 0;
@@ -74,6 +80,7 @@ private:
     UniformGrid neighbors_;                  // over presentPosition_
     std::vector<NeighborTerm> terms_;
     std::vector<orca::HalfPlane> planes_, scratch_;
+    std::vector<orca::Body> bodies_; // nearest neighbors, nearest first
 };
 
 } // namespace throng

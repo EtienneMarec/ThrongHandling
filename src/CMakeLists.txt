@@ -10,6 +10,7 @@ add_library(throng_sim STATIC
     sim/simulation.cpp
     sim/avoid/avoid_sim.cpp
     sim/avoid/orca.cpp
+    sim/avoid/rvo.cpp
     sim/avoid/scene.cpp
     sim/city/city_sim.cpp
     sim/city/city_simd.cpp

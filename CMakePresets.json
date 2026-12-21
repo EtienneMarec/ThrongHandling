@@ -28,14 +28,14 @@
       "configurePreset": "vs2022",
       "configuration": "Release",
       "output": { "outputOnFailure": true },
-      "execution": { "jobs": 4 }
+      "execution": { "jobs": 8 }
     },
     {
       "name": "debug",
       "configurePreset": "vs2022",
       "configuration": "Debug",
       "output": { "outputOnFailure": true },
-      "execution": { "jobs": 4 }
+      "execution": { "jobs": 8 }
     }
   ]
 }

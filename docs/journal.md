@@ -516,3 +516,49 @@ along it: the corners between two wall cells in line must be ignored.
 the shortest against 1.23). Both ways, the finished share goes from 34 % to 86 % over the 12 runs, and by up to 27
 points between seeds of one variant: a jam that breaks or not by chance. 3 m does better there on 2 seeds of 3, too few to tell; to look
 at again if the jam itself is worked on. None of the variants was tested against the failed criterion with 5 seeds.
+
+## 2026-12-21 — Step 6c: RVO by sampling
+
+`avoid-rvo` (`src/sim/avoid/rvo.h`), written from the ICRA 2008 paper: each agent tries the wanted velocity, its current
+one, zero and 64 random ones, and keeps the smallest penalty (distance to the wanted velocity + weight / time before
+the first collision, judged with the reciprocal relative velocity). Same neighbors, walls and acceleration limit as
+ORCA. Two choices are ours, not the paper's: what an overlap that already exists costs (nothing if the two bodies part
+within 0.25 s), and that walls rule out a candidate before any penalty.
+
+### Checks
+Time to collision against stepping the two disks (3,000 random pairs). Two agents face to face pass without touching,
+with ORCA and with RVO (20 seeds each, less than 1 mm). Leaving a candidate as soon as it is beaten halves the
+cost (crossing: 8,317 → 4,075 ns per agent per tick) and gives the same final fingerprint.
+
+### Weight and number of candidates
+Chosen on seeds 101–103, not on the seeds of the results. Medians in the crossing:
+
+| Weight | Candidates | Finished | Travel p50 | Overlaps per agent per tick | Depth p99 |
+|---:|---:|---:|---:|---:|---:|
+| 0.25 | 64 | 3 % | – | 0.371 | 17 cm |
+| 0.5 | 64 | 100 % | 2.35 | 0.159 | 19 cm |
+| 1 | 64 | 75 % | 2.95 | 0.088 | 21 cm |
+| 2 (kept) | 64 | 100 % | 2.72 | 0.045 | 17 cm |
+| 0.5 | 256 | 100 % | 1.87 | 0.049 | 17 cm |
+| 1 | 256 | 100 % | 2.32 | 0.043 | 17 cm |
+
+256 candidates cost 2.3 to 2.9 times as much and walk faster, but ORCA stays ahead (1.16 on its own seeds) for less. No
+variant gets the depth under 14 cm in any scene, nor more than 13 % of the agents through the door both ways.
+
+### Results (5 seeds, `results/step6/report.md`)
+- **RVO fails the three criteria**: overlap depth p99 up to 33 cm on the worst seed, 86.5 % finished in the crossing on
+  the worst seed, and the door both ways is shut (1.3 % finished).
+- It overlaps less often than ORCA but far deeper: ORCA keeps bodies in contact to the millimeter, RVO leaves gaps, then
+  misses.
+- **The guess that RVO is more restless holds**: mean acceleration of 0.43–0.65 m/s² against 0.34–0.44 for ORCA. The
+  separation is the most restless of all, 0.7–1.2 m/s².
+- **ORCA is the method for the city (step 6d)**, but not before something is done about two crowds meeting in a door.
+
+### Indicative cost (load 27 %, one run at a time in rotation, 4 runs, first 20 s; not results)
+
+| Scene | Separation | ORCA | RVO |
+|---|---:|---:|---:|
+| Crossing, ns per agent per tick | 343 | 1,568 | 3,780 |
+| Circle | 153 | 1,103 | 3,080 |
+
+ORCA costs 5 to 7 times the separation (guess of the plan: 3 to 10), RVO 2.4 to 2.8 times ORCA.

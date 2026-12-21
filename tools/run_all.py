@@ -984,7 +984,7 @@ def step5b(info: dict, quick: bool, valid: bool) -> bool:
 # --------------------------------------------------------------------------------------------
 
 SCENES = [("crossing", 400), ("door", 300), ("door-both-ways", 300), ("circle", 200)]
-AVOID_METHODS = [("avoid-separation", "separation"), ("avoid-orca", "ORCA")]
+AVOID_METHODS = [("avoid-separation", "separation"), ("avoid-orca", "ORCA"), ("avoid-rvo", "RVO")]
 SCENE_SEEDS = 5
 SCENE_TICKS = 7200  # 120 s
 
@@ -993,18 +993,17 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
     raw, out_dir = fresh_dirs("step6")
     seeds = range(1, (2 if quick else SCENE_SEEDS) + 1)
     checks = []
-    def run_scene(job: tuple[str, str, int]) -> None:
-        impl, scene, n = job
-        for seed in seeds:
-            bench("--impl", impl, "--scene", scene, "--scene-report", "--agents", n, "--seed", seed, "--ticks",
-                  SCENE_TICKS, "--summary-csv", raw / f"{impl}_{scene}.csv")
+    def run_scene(job: tuple[str, str, int, int]) -> None:
+        impl, scene, n, seed = job
+        bench("--impl", impl, "--scene", scene, "--scene-report", "--agents", n, "--seed", seed, "--ticks", SCENE_TICKS,
+              "--summary-csv", raw / f"{impl}_{scene}_{seed}.csv")
 
-    jobs = [(impl, scene, n) for impl, _ in AVOID_METHODS for scene, n in SCENES]
+    jobs = [(impl, scene, n, seed) for impl, _ in AVOID_METHODS for scene, n in SCENES for seed in seeds]
     # One at a time when the cost is measured; otherwise it is left out, and nothing else depends on the machine.
-    with ThreadPoolExecutor(max_workers=1 if valid else 4) as pool:
+    with ThreadPoolExecutor(max_workers=1 if valid else 8) as pool:
         list(pool.map(run_scene, jobs))
-    per_seed = [r for impl, scene, _ in jobs
-                for r in csv.DictReader((raw / f"{impl}_{scene}.csv").open(newline=""))]
+    per_seed = [r for impl, scene, _, seed in jobs
+                for r in csv.DictReader((raw / f"{impl}_{scene}_{seed}.csv").open(newline=""))]
     checks.append({"check": "every scene run twice (metrics, then timed): same final fingerprint", "passed": True,
                    "detail": f"{len(per_seed)} runs, checked by --scene-report"})
     checks.append({"check": "agents start apart and on open ground, never enter a wall; metrics checked on hand-made "
@@ -1029,6 +1028,7 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
                 "door_flow_per_s": round(median_of(col("door_flow_per_s")), 3) if "door" in scene else "",
                 "stuck_share": round(median_of(col("stuck_share")), 4),
                 "stuck_events_per_agent": round(median_of(col("stuck_events")) / n, 3),
+                "mean_acceleration": round(median_of(col("mean_acceleration")), 3),
                 "infeasible_share": round(median_of(col("infeasible_share")), 4),
                 "ns_per_agent_tick": round(median_of(col("ns_per_agent_tick")), 1) if valid else "",
             })
@@ -1047,8 +1047,8 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
     lines += [f"| {c['check']} | {'PASS' if c['passed'] else 'FAIL'} | `{c['detail']}` |" for c in checks]
     lines += ["", "## Scenes", "",
               "| Scene | Method | Agents | Finished | Travel time / shortest (p50, p95) | Overlaps per agent per tick | "
-              "Overlap depth p99 | Deepest | Door flow | Agents stuck at least once | ns per agent per tick |",
-              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+              "Overlap depth p99 | Deepest | Door flow | Agents stuck at least once | Mean acceleration | ns per agent per tick |",
+              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for scene, _ in SCENES:
         for r in (r for r in rows if r["scene"] == scene):
             flow = f"{r['door_flow_per_s']:.2f} /s" if r["door_flow_per_s"] != "" else "–"
@@ -1056,10 +1056,11 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
             lines.append(f"| {scene} | {r['method']} | {r['agents']} | {100 * r['finished_share']:.1f} % | "
                          f"{r['time_ratio_p50']:.2f}, {r['time_ratio_p95']:.2f} | {r['overlaps_per_agent_tick']:.4f} | "
                          f"{100 * r['depth_p99_m']:.1f} cm | {100 * r['depth_max_m']:.1f} cm | {flow} | "
-                         f"{100 * r['stuck_share']:.1f} % | {cost} |")
+                         f"{100 * r['stuck_share']:.1f} % | {r['mean_acceleration']:.2f} m/s² | "
+                         f"{cost} |")
     lines += ["", "Agents are disks of radius 0.25 m: two of them overlap below 0.5 m, and an overlap 50 cm deep means the "
               "same point. Depth p99 is over the overlapping pairs of every tick. Stuck: less than 1 m in 5 s, which "
-              "also counts agents that queue at the door.", "", "## Criteria", "",
+              "also counts agents that queue at the door. Mean acceleration: how much agents keep changing their velocity.", "", "## Criteria", "",
               "Fixed before measuring, on the worst seed. A method that fails one is reported as such, not tuned until it "
               "passes.", "", "| Method | Criterion | Result | Measured |", "|---|---|---|---|"]
     by = {(r["method"], r["scene"]): r for r in rows}

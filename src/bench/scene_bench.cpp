@@ -25,7 +25,7 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
     SceneMetrics metrics(sim->scene());
     while (sim->tick() < o.ticks && sim->presentCount() > 0) {
         sim->step();
-        metrics.add(sim->tick(), sim->positions(), sim->finishTicks());
+        metrics.add(sim->tick(), sim->positions(), sim->velocities(), sim->finishTicks());
     }
     std::uint64_t agentTicks = 0;
     std::int64_t ns = 0;
@@ -58,13 +58,13 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "scene,impl,agents,seed,ticks,finished_share,time_ratio_p50,time_ratio_p95,overlaps_per_agent_tick,"
                  "depth_p99_m,depth_max_m,door_flow_per_s,door_passages,stuck_events,stuck_share,ns_per_agent_tick,"
-                 "infeasible_share,final_fingerprint\n";
+                 "infeasible_share,mean_acceleration,final_fingerprint\n";
         }
         f << sceneName(o.scenario.scene) << ',' << o.impl << ',' << o.scenario.agentCount << ',' << o.scenario.seed
           << ',' << sim->tick() << ',' << r.finishedShare << ',' << r.timeRatioP50 << ',' << r.timeRatioP95 << ','
           << r.overlapsPerAgentTick << ',' << r.depthP99 << ',' << r.depthMax << ',' << r.doorFlow << ','
           << r.doorPassages << ',' << r.stuckEvents << ',' << r.stuckShare << ',' << nsPerAgentTick << ','
-          << infeasibleShare << ',' << std::hex
+          << infeasibleShare << ',' << r.meanAcceleration << ',' << std::hex
           << std::setw(16) << std::setfill('0') << fingerprint(a) << '\n';
     }
     out << sceneName(o.scenario.scene) << ' ' << o.impl << " agents=" << o.scenario.agentCount
@@ -73,7 +73,7 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
         << " overlaps_per_agent_tick=" << r.overlapsPerAgentTick << " depth_p99_m=" << r.depthP99
         << " max=" << r.depthMax << " door_flow=" << r.doorFlow << "/s passages=" << r.doorPassages
         << " stuck_events=" << r.stuckEvents << " stuck_share=" << r.stuckShare
-        << " ns_per_agent_tick=" << nsPerAgentTick << " infeasible=" << infeasibleShare << '\n';
+        << " ns_per_agent_tick=" << nsPerAgentTick << " infeasible=" << infeasibleShare << " mean_acceleration=" << r.meanAcceleration << '\n';
     return 0;
 }
 

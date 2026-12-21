@@ -23,7 +23,7 @@ std::string usage() {
            "  --impl NAME           simulation version: drift, naive, grid, soa, simd, city-astar,\n"
            "                        city-hpa, city-flow, city-astar-simd, city-hpa-simd,\n"
            "                        city-flow-simd, avoid-separation,\n"
-           "                        avoid-orca (default naive)\n"
+           "                        avoid-orca, avoid-rvo (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
