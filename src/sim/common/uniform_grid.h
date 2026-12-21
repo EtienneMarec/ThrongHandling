@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/vec2.h"
+#include "sim/common/job_system.h"
 
 #include <cstdint>
 #include <span>
@@ -25,6 +26,19 @@ public:
     // Same counting sort as build(), from cell coordinates already known per agent, packed as cx | cy << 16
     // (each as given by cellCoord), with the cells set by configure().
     void buildFromCells(std::span<const std::uint32_t> cellXY);
+
+    // The same items() and cells as buildFromCells, built by the threads of `jobs`, then afterBand(begin, end) is
+    // called for consecutive ranges of items() that together cover all of it, each as soon as its range is final
+    // (from any worker, concurrently). The result is the unique order by (cell, agent index), so it does not depend
+    // on the thread count:
+    //   1. agents are split into chunks of consecutive indices; each chunk counts its agents per band (a band is a
+    //      run of whole rows of cells);
+    //   2. a prefix sum over (band, chunk) gives each chunk where its agents of each band go;
+    //   3. each chunk moves its agents to their band, in index order;
+    //   4. each band sorts its own agents by cell with a counting sort (stable, so still in index order), then
+    //      calls afterBand.
+    template <typename AfterBand>
+    void buildFromCellsParallel(std::span<const std::uint32_t> cellXY, JobSystem& jobs, AfterBand&& afterBand);
 
     std::uint32_t dim() const { return dim_; }
     float cellSize() const { return cellSize_; }
@@ -80,6 +94,12 @@ public:
 private:
     template <typename CellOf>
     void buildFrom(std::size_t n, CellOf cellOf);
+    // Sizes the scratch memory of buildFromCellsParallel; allocates only when n or the thread count changes.
+    void prepareParallel(std::size_t n, std::uint32_t threads);
+    // Steps 1-3 of buildFromCellsParallel: band of each agent moved to bandItems_ / bandCells_.
+    void spreadToBands(std::span<const std::uint32_t> cellXY, JobSystem& jobs);
+    // Step 4 for band b: writes items_ and start_ of its cells, returns its range of items_.
+    void sortBand(std::uint32_t band, std::uint32_t worker, std::size_t& begin, std::size_t& end);
 
     std::uint32_t dim_ = 1;
     float cellSize_ = 1.0f;
@@ -88,6 +108,29 @@ private:
     std::vector<std::uint32_t> start_;  // per cell, plus one: items_[start_[c] .. start_[c+1]) are in cell c
     std::vector<std::uint32_t> items_;  // agent indices sorted by cell, ascending inside a cell
     std::vector<std::uint32_t> scratchCursor_;
+
+    // Parallel build.
+    std::size_t parallelN_ = 0;
+    std::uint32_t parallelThreads_ = 0;
+    std::uint32_t chunks_ = 0, chunkSize_ = 0;
+    std::uint32_t bands_ = 0, rowsPerBand_ = 0;
+    std::vector<std::uint32_t> chunkBand_;  // [chunk * bands_ + band]: count, then where the chunk's next one goes
+    std::vector<std::uint32_t> bandStart_;  // per band, plus one: first item of the band
+    std::vector<std::uint32_t> bandItems_;  // agent indices grouped by band, in index order inside a band
+    std::vector<std::uint32_t> bandCells_;  // their cells
+    std::vector<std::vector<std::uint32_t>> bandCursor_; // per worker, one counter per cell of a band
 };
+
+template <typename AfterBand>
+void UniformGrid::buildFromCellsParallel(std::span<const std::uint32_t> cellXY, JobSystem& jobs,
+                                         AfterBand&& afterBand) {
+    prepareParallel(cellXY.size(), jobs.threadCount());
+    spreadToBands(cellXY, jobs);
+    jobs.run(bands_, [&](std::uint32_t band, std::uint32_t worker) {
+        std::size_t begin = 0, end = 0;
+        sortBand(band, worker, begin, end);
+        if (begin < end) afterBand(begin, end);
+    });
+}
 
 } // namespace throng

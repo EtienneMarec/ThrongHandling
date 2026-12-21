@@ -9,7 +9,8 @@ add_library(throng_flags INTERFACE)
 
 if(MSVC)
     target_compile_options(throng_flags INTERFACE
-        /W4 /permissive- /utf-8 /fp:precise /arch:AVX2 /Zc:__cplusplus)
+        /W4 /permissive- /utf-8 /fp:precise /arch:AVX2 /Zc:__cplusplus
+        /wd4324) # "structure padded because of alignas": intended, it keeps per-thread data on separate cache lines
     target_compile_definitions(throng_flags INTERFACE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
     target_compile_options(throng_flags INTERFACE
