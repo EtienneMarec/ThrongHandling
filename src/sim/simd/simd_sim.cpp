@@ -159,33 +159,40 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
     __m256 accX = zero, accY = zero;
     __m256i accId = _mm256_setzero_si256();
     std::uint32_t k = 0; // terms so far; more than 8 sends the agent to the scalar path
-    grid_.forEachNearbyRow({px[i], py[i]}, [&](std::uint32_t begin, std::uint32_t end) {
-        tested += end - begin;
-        for (std::uint32_t j = begin; j < end; j += 8) {
-            const __m256 dx = sub(sx, load(px + j));
-            const __m256 dy = sub(sy, load(py + j));
-            const __m256 d2 = lengthSquared(dx, dy);
-            const __m256 inRow = _mm256_castsi256_ps(
-                _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(end - j)), laneIndex));
-            const __m256 keep = _mm256_and_ps(_mm256_and_ps(greater(d2, zero), less(d2, radius2)), inRow);
-            const unsigned mask = static_cast<unsigned>(_mm256_movemask_ps(keep));
-            const auto count = static_cast<std::uint32_t>(_mm_popcnt_u32(mask));
-            const __m256 inv = div(one, d2);
+    auto testEight = [&](std::uint32_t j, std::uint32_t end) {
+        const __m256 dx = sub(sx, load(px + j));
+        const __m256 dy = sub(sy, load(py + j));
+        const __m256 d2 = lengthSquared(dx, dy);
+        const __m256 inRow =
+            _mm256_castsi256_ps(_mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(end - j)), laneIndex));
+        const __m256 keep = _mm256_and_ps(_mm256_and_ps(greater(d2, zero), less(d2, radius2)), inRow);
+        const unsigned mask = static_cast<unsigned>(_mm256_movemask_ps(keep));
+        const auto count = static_cast<std::uint32_t>(_mm_popcnt_u32(mask));
+        const __m256 inv = div(one, d2);
 
-            // Lane l of the accumulators takes kept candidate number l - k: the packing permutation, shifted by k.
-            const __m256i kv = _mm256_set1_epi32(static_cast<int>(k));
-            const __m256i from =
-                _mm256_permutevar8x32_epi32(compressIndices(mask), _mm256_and_si256(_mm256_sub_epi32(laneIndex, kv), seven));
-            const __m256i placeI = _mm256_andnot_si256(_mm256_cmpgt_epi32(kv, laneIndex),
-                                                       _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(k + count)), laneIndex));
-            const __m256 place = _mm256_castsi256_ps(placeI);
-            accX = select(place, _mm256_permutevar8x32_ps(mul(dx, inv), from), accX);
-            accY = select(place, _mm256_permutevar8x32_ps(mul(dy, inv), from), accY);
-            const __m256i id8 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ids + j));
-            accId = _mm256_blendv_epi8(accId, _mm256_permutevar8x32_epi32(id8, from), placeI);
-            k += count;
-        }
-    });
+        // Lane l of the accumulators takes kept candidate number l - k: the packing permutation, shifted by k.
+        const __m256i kv = _mm256_set1_epi32(static_cast<int>(k));
+        const __m256i from = _mm256_permutevar8x32_epi32(compressIndices(mask),
+                                                         _mm256_and_si256(_mm256_sub_epi32(laneIndex, kv), seven));
+        const __m256i placeI =
+            _mm256_andnot_si256(_mm256_cmpgt_epi32(kv, laneIndex),
+                                _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(k + count)), laneIndex));
+        const __m256 place = _mm256_castsi256_ps(placeI);
+        accX = select(place, _mm256_permutevar8x32_ps(mul(dx, inv), from), accX);
+        accY = select(place, _mm256_permutevar8x32_ps(mul(dy, inv), from), accY);
+        const __m256i id8 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ids + j));
+        accId = _mm256_blendv_epi8(accId, _mm256_permutevar8x32_epi32(id8, from), placeI);
+        k += count;
+    };
+    // One pass of 8 per row whatever its length (an empty row keeps no lane); longer rows, rare at the reference
+    // density, loop.
+    std::uint32_t rowBegin[3], rowEnd[3];
+    const std::uint32_t rows = grid_.nearbyRows({px[i], py[i]}, rowBegin, rowEnd);
+    for (std::uint32_t r = 0; r < rows; ++r) {
+        tested += rowEnd[r] - rowBegin[r];
+        testEight(rowBegin[r], rowEnd[r]);
+        for (std::uint32_t j = rowBegin[r] + 8; j < rowEnd[r]; j += 8) testEight(j, rowEnd[r]);
+    }
     if (k > 8) return separationScalar(i);
 
     // Ascending id order: sort the keys (id << 3 | lane) with a fixed network, then move the terms by their lane.

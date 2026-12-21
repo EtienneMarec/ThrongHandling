@@ -48,6 +48,20 @@ public:
         for (std::uint32_t y = y0; y <= y1; ++y) f(start_[y * dim_ + x0], start_[y * dim_ + x1 + 1]);
     }
 
+    // The same rows as forEachNearbyRow, written to begin[r], end[r]; returns how many (1 to 3).
+    std::uint32_t nearbyRows(Vec2 p, std::uint32_t* begin, std::uint32_t* end) const {
+        const std::uint32_t cx = cellCoord(p.x);
+        const std::uint32_t cy = cellCoord(p.y);
+        const std::uint32_t x0 = cx == 0 ? 0 : cx - 1, x1 = cx + 1 < dim_ ? cx + 1 : cx;
+        const std::uint32_t y0 = cy == 0 ? 0 : cy - 1, y1 = cy + 1 < dim_ ? cy + 1 : cy;
+        std::uint32_t rows = 0;
+        for (std::uint32_t y = y0; y <= y1; ++y, ++rows) {
+            begin[rows] = start_[y * dim_ + x0];
+            end[rows] = start_[y * dim_ + x1 + 1];
+        }
+        return rows;
+    }
+
     // Calls f(span of agent indices) for each of the up to 9 cells around position p.
     template <typename F>
     void forEachNearbyCell(Vec2 p, F&& f) const {
