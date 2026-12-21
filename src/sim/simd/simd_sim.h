@@ -1,0 +1,68 @@
+#pragma once
+
+#include "sim/common/steering.h"
+#include "sim/common/uniform_grid.h"
+#include "sim/simulation.h"
+
+#include <vector>
+
+// Step 3b: the structure of arrays of step 3, optimized on one thread with AVX2.
+//
+// Same grid, same cell order, same arithmetic, so the state stays bit-identical to the naive version. What
+// changes is how the work is laid out for the CPU:
+//   - Positions (and every other field) are split into x and y arrays, so 8 candidates load in one instruction.
+//   - The neighbor search tests 8 candidates of a row at once, without a branch: the in-range lanes are packed
+//     to the front of the vectors (compress through a permutation table) and appended to the agent's terms.
+//   - integrate runs on 8 agents at once; the rare goal change and the random draws stay scalar.
+// Square roots and divisions are correctly rounded in AVX2 as in scalar code, and no FMA is used, so each lane
+// computes the same bits as steer::integrate. Rejection sampling (new goals) keeps its scalar loop.
+
+namespace throng {
+
+// One array per float field, plus the id. Index = slot, not id. Padded with kPad extra slots so that 8-wide
+// loads near the end of a row never read past the allocation.
+struct SimdArrays {
+    static constexpr std::size_t kPad = 8;
+    std::vector<float> px, py, vx, vy, gx, gy, wx, wy;
+    std::vector<std::uint32_t> id;
+
+    void resize(std::size_t n) {
+        for (auto* v : {&px, &py, &vx, &vy, &gx, &gy, &wx, &wy}) v->assign(n + kPad, 0.0f);
+        id.assign(n + kPad, 0);
+    }
+};
+
+class SimdSimulation final : public Simulation {
+public:
+    explicit SimdSimulation(const ScenarioConfig& scenario);
+
+    std::string_view name() const override { return "simd"; }
+    void step() override;
+    std::uint32_t tick() const override { return tick_; }
+    std::uint32_t agentCount() const override { return count_; }
+    float worldSide() const override { return side_; }
+    void snapshot(std::vector<AgentSnapshot>& out) const override;
+    std::uint64_t neighborTests() const override { return neighborTests_; }
+
+private:
+    // Separation sum of sorted slot i, in ascending id order. Adds the candidates tested to `tested`.
+    Vec2 separation(std::size_t i, std::uint64_t& tested);
+    // Next state of the 8 sorted slots [i, i + 8), written to cur_ at the same slots.
+    void integrate8(std::size_t i, const float* sepX, const float* sepY);
+    // Same for one slot, with steer::integrate (tail of the array).
+    void integrate1(std::size_t i, Vec2 separation);
+
+    std::uint32_t count_ = 0;
+    std::uint64_t neighborTests_ = 0;
+    SimdArrays cur_;    // state at the start of the tick, in the cell order of the previous tick
+    SimdArrays sorted_; // the same state copied into this tick's cell order; read-only during the update
+    UniformGrid grid_;
+    // One agent's terms, packed: ids and term components. Sized for the worst case plus one vector of slack.
+    std::vector<std::uint32_t> termId_;
+    std::vector<float> termX_, termY_;
+    float side_ = 0.0f;
+    std::uint64_t seed_ = 0;
+    std::uint32_t tick_ = 0;
+};
+
+} // namespace throng

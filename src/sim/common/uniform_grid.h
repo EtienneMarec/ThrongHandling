@@ -19,6 +19,8 @@ public:
     static constexpr float kCellMargin = 1.001f;
 
     void build(std::span<const Vec2> positions, float side, float minCellSize);
+    // Same, with the coordinates in two arrays of the same size.
+    void build(std::span<const float> xs, std::span<const float> ys, float side, float minCellSize);
 
     std::uint32_t dim() const { return dim_; }
     float cellSize() const { return cellSize_; }
@@ -58,6 +60,9 @@ public:
     }
 
 private:
+    template <typename CellOf>
+    void buildFrom(std::size_t n, float side, float minCellSize, CellOf cellOf);
+
     std::uint32_t dim_ = 1;
     float cellSize_ = 1.0f;
     float invCellSize_ = 1.0f;

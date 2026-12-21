@@ -3,6 +3,7 @@
 #include "sim/drift/drift_sim.h"
 #include "sim/grid/grid_sim.h"
 #include "sim/naive/naive_sim.h"
+#include "sim/simd/simd_sim.h"
 #include "sim/soa/soa_sim.h"
 
 #include <array>
@@ -11,7 +12,7 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 4> kNames = {"drift", "naive", "grid", "soa"};
+constexpr std::array<std::string_view, 5> kNames = {"drift", "naive", "grid", "soa", "simd"};
 
 } // namespace
 
@@ -32,6 +33,10 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
     if (impl == "soa") {
         if (options.threads != 1) return nullptr;
         return std::make_unique<SoaSimulation>(scenario);
+    }
+    if (impl == "simd") {
+        if (options.threads != 1) return nullptr;
+        return std::make_unique<SimdSimulation>(scenario);
     }
     return nullptr;
 }

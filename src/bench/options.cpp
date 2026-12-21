@@ -20,7 +20,7 @@ std::string usage() {
     return "usage: throng [--headless] [options]\n"
            "\n"
            "Scenario:\n"
-           "  --impl NAME           simulation version: drift, naive, grid, soa (default naive)\n"
+           "  --impl NAME           simulation version: drift, naive, grid, soa, simd (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"

@@ -7,7 +7,8 @@ add_executable(throng_tests
     test_drift.cpp
     test_naive.cpp
     test_grid.cpp
-    test_soa.cpp)
+    test_soa.cpp
+    test_simd.cpp)
 target_link_libraries(throng_tests PRIVATE throng_bench doctest::doctest)
 # Use the real <ostream> instead of doctest forward declarations, so std::string_view can be printed.
 target_compile_definitions(throng_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
