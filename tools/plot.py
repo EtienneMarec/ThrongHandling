@@ -266,10 +266,14 @@ def lines(
     ax.set_xlim(xs[0] / 1.3, xs[-1] * 1.9)
     ax.set_xlabel(xlabel, color=TEXT_SECONDARY, fontsize=10)
     ax.set_ylabel(ylabel, color=TEXT_SECONDARY, fontsize=10)
+    import textwrap
+
     if note:
-        ax.text(0.0, -0.16, note, transform=ax.transAxes, color=TEXT_SECONDARY, fontsize=8, va="top")
+        ax.text(0.0, -0.16, "\n".join(textwrap.wrap(note, 120)), transform=ax.transAxes, color=TEXT_SECONDARY,
+                fontsize=8, va="top")
     fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
-    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
+    wrapped = "\n".join(line for part in subtitle.split("\n") for line in textwrap.wrap(part, 105))
+    ax.set_title(wrapped, loc="left", color=TEXT_SECONDARY, fontsize=9)
     fig.tight_layout()
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)

@@ -862,7 +862,7 @@ def step5(info: dict, quick: bool, valid: bool) -> bool:
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
     suffix = "" if valid else NOT_A_RESULT
-    sub_common = f"{runs} runs · {short_cpu(info['cpu'])}" + suffix
+    sub_common = f"{runs} run{'s' if runs > 1 else ''} · {short_cpu(info['cpu'])}" + suffix
     plot.lines(
         {name: [(r["side_m"], r["median_us"]) for r in nav_rows if r["method"] == name] for _, _, name in PATH_METHODS},
         plot.PATH_SERIES, "side of the city (m)", "median time per request", lambda v, _p: f"{v:g} m", plot._ms_label,
