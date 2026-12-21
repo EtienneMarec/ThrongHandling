@@ -18,6 +18,10 @@
 // back the others. Which thread runs which task changes from run to run: a task must only write its own outputs,
 // so that the result never depends on it. `worker` (0 .. threadCount() - 1) indexes per-thread scratch memory.
 //
+// The barrier waits only for the threads that entered the phase: one that the OS runs too late finds it closed and
+// skips it. A thread that spins gives its CPU to any thread waiting for it. Without these two rules, two threads
+// placed on one CPU by the OS cost about 160 us per phase (docs/journal.md, 2026-12-21).
+//
 // Between phases the workers spin for a short while, then sleep (std::atomic::wait). Standard C++ only, no OS
 // header: the threads are placed by the OS within the affinity mask of the process.
 
@@ -25,6 +29,7 @@ namespace throng {
 
 // Diagnosis of the barrier waits: what each thread did in each phase. Times are nowNs().
 struct WorkerSpan {
+    bool entered = false;         // false: the phase was over before the OS ran this thread
     std::int64_t start = 0;       // the thread sees the phase
     std::int64_t end = 0;         // it finds no task left
     std::int64_t longestTask = 0; // duration of its longest task: a thread descheduled inside a task shows here
@@ -72,18 +77,21 @@ private:
 
     void runErased(std::uint32_t taskCount, void* fn, Trampoline call);
     void workerLoop(std::uint32_t worker);
+    bool enterPhase();
     void runTasks(std::uint32_t worker, bool slept);
     void runTasksTraced(std::uint32_t worker, bool slept);
 
-    // The current phase. Written by the caller before it bumps generation_, read by the workers after they see the
-    // new generation; the caller does not touch them again before every worker has finished the phase.
+    // The current phase. Written by the caller before it opens gate_, read by the workers that entered; the caller
+    // does not touch them again before it has closed the gate and every worker inside has left.
     void* fn_ = nullptr;
     Trampoline call_ = nullptr;
     std::uint32_t taskCount_ = 0;
+    std::uint64_t phaseId_ = 0; // the generation_ of this phase
     bool tracing_ = false; // this phase is recorded, at index tracedPhases_
 
     alignas(64) std::atomic<std::uint32_t> nextTask_{0};
-    alignas(64) std::atomic<std::uint32_t> finishedWorkers_{0};
+    // kGateOpen while the phase takes workers, plus the number of workers inside.
+    alignas(64) std::atomic<std::uint32_t> gate_{0};
     alignas(64) std::atomic<std::uint64_t> generation_{0};
     std::atomic<bool> stop_{false};
     std::vector<PhaseTrace> phases_;

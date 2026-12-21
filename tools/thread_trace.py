@@ -112,7 +112,7 @@ def main() -> None:
         print(f"\n{n} agents, {a.threads} threads: median {statistics.median(ticks) / 1000:.0f} us, "
               f"p99 {p99(ticks):.0f} us, p99 without waiting for idle threads {p99(no_wait):.0f} us")
         print(f"  slow ticks {slow}/{len(ticks)}; a thread had slept in {sum(r['slept'] for r in runs)}, "
-              f"two threads on one CPU in {sum(r['shared'] for r in runs)}")
+              f"two threads of a phase on one CPU in {sum(r['shared'] for r in runs)}")
         print("  time lost by cause: " + ", ".join(f"{c} {100 * v / total:.0f} %" for c, v in lost.items()))
         print("  time lost by phase: " + ", ".join(f"{PHASES[p]} {100 * v / phases_total:.0f} %"
                                                    for p, v in phase.items()))

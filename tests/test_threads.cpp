@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 using namespace throng;
@@ -55,6 +56,30 @@ TEST_CASE("job system: every task runs exactly once, phase after phase") {
             REQUIRE(wrong == 0);
         }
         CHECK(workerInRange);
+    }
+}
+
+TEST_CASE("job system: phases stay separate when threads arrive late (more threads than CPUs)") {
+    // Tiny phases on far too many threads: most workers find the phase closed. Each phase must still run its own
+    // function on its own tasks, all done when run() returns.
+    const std::uint32_t threads = 2 * std::max(4u, std::thread::hardware_concurrency());
+    JobSystem jobs(threads);
+    constexpr std::size_t kTraced = 100;
+    jobs.startTrace(kTraced);
+    std::uint32_t wrong = 0;
+    for (std::uint32_t phase = 0; phase < 5000; ++phase) {
+        const std::uint32_t tasks = 2 + phase % 5;
+        std::uint32_t written[6] = {}; // plain memory: the barrier alone makes it safe to read
+        jobs.run(tasks, [&written, phase](std::uint32_t task, std::uint32_t) { written[task] += phase + 1; });
+        for (std::uint32_t t = 0; t < 6; ++t) wrong += written[t] != (t < tasks ? phase + 1 : 0u);
+    }
+    CHECK(wrong == 0);
+
+    REQUIRE(jobs.tracedPhases() == kTraced);
+    for (std::size_t p = 0; p < kTraced; ++p) {
+        std::uint32_t tasks = 0;
+        for (std::uint32_t w = 0; w < threads; ++w) tasks += jobs.workerSpan(p, w).tasks;
+        CHECK(tasks == 2 + p % 5);
     }
 }
 

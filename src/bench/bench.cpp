@@ -43,7 +43,7 @@ void ensureParentDir(const std::string& path) {
     if (!parent.empty()) std::filesystem::create_directories(parent);
 }
 
-// One row per thread and phase; times in ns from the start of the tick. `firstPhase[t]` is the first phase of
+// One row per phase and thread that entered it; times in ns from the start of the tick. `firstPhase[t]` is the first phase of
 // tick t, plus one last entry.
 bool writeThreadTrace(const std::string& path, const JobSystem& jobs, const std::vector<std::size_t>& firstPhase,
                       const std::vector<std::int64_t>& tickStart, const std::vector<std::int64_t>& tickNs,
@@ -57,6 +57,7 @@ bool writeThreadTrace(const std::string& path, const JobSystem& jobs, const std:
             const PhaseTrace& phase = jobs.phaseTrace(p);
             for (std::uint32_t w = 0; w < jobs.threadCount(); ++w) {
                 const WorkerSpan& s = jobs.workerSpan(p, w);
+                if (!s.entered) continue;
                 f << (firstTick + t) << ',' << tickNs[t] << ',' << (p - firstPhase[t]) << ','
                   << (phase.begin - tickStart[t]) << ',' << (phase.end - tickStart[t]) << ',' << w << ','
                   << (s.start - tickStart[t]) << ',' << (s.end - tickStart[t]) << ',' << s.longestTask << ','

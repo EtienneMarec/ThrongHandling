@@ -391,3 +391,37 @@ every start reaches its goal, same final fingerprint in every run).
   not capacity numbers: moving the city onto the simd and threaded steering is what sets this layer's count.
 - Given up (less than 1 m of progress in 5 s): 0.09–0.62 per agent per minute at 20,000 agents, several times the
   arrivals (0.02–0.08 per agent per minute in the cold-start runs). Crowding in doors, the subject of step 6.
+
+## 2026-12-21 — The p99 spikes on 6 threads: diagnosis and fix (busy machine, not results)
+
+`python tools/thread_trace.py` records what each thread does in each phase (`--thread-trace`) and splits the time
+that slow ticks (over 1.25 × the median) lose by cause. The machine was busy (22–46 % load, other programs running), so
+only causes and side-by-side comparisons count here; the idle sweep of step 4 has to be run again.
+
+### What the step 4 ticks already said
+Few spikes on 4 threads, clusters of them on 6, each adding about 0.7–1 ms at 50,000 as at 400,000 agents: a
+fixed delay, not work.
+
+### Cause
+- At 50,000 agents, 70 % of the lost time was a barrier waiting for a thread that had **no task to run** (63 % at
+  100,000, 32 % at 400,000), 29 % a thread held up inside a task.
+- Two of our threads were on the same CPU in 74 % of the slow ticks and 1 % of the others (50,000 agents). In 94 %
+  of the barriers held more than 100 us by an idle thread, that thread started on a CPU another of our threads was
+  using. Median wait 161 us; four phases per tick make about 0.65 ms, the size of the spikes.
+- So: the OS wakes a worker on the CPU of another one; that one finishes, then spins without giving the CPU back,
+  while the barrier waits for the worker that cannot run.
+
+### Fix
+A: the barrier waits only for the workers that entered the phase; a late one finds it closed. B: a spinning thread
+yields its CPU every 64 pauses. Four builds in rotation, 7 runs per point, load 46 % before and 34 % after, same
+fingerprints; median / p99 in us:
+
+| Agents | Before | A only | B only | A and B |
+|---:|---:|---:|---:|---:|
+| 50,000 | 486 / 1,378 | 495 / 1,351 | 496 / 936 | 506 / 933 |
+| 100,000 | 930 / 2,110 | 995 / 1,856 | 997 / 1,922 | 953 / 1,527 |
+| 400,000 | 4,707 / 7,566 | 4,808 / 8,576 | 4,720 / 8,171 | 4,738 / 6,766 |
+
+A and B are kept: p99 32 %, 28 % and 11 % lower. The medians are 1–4 % higher, which this load cannot tell from
+noise: to check on an idle machine. With the fix, waiting for a thread without work falls to 1–2 % of the lost time;
+what is left is mostly threads held up inside a task (55–77 %), as expected when other programs take the CPUs.
