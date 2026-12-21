@@ -34,7 +34,7 @@ Vec2 AvoidSimulation::separationVelocity(std::size_t k, Vec2 desired) {
     return steerVelocity(presentVelocity_[k], desired, keepRight(sumInIdOrder(terms_), desired));
 }
 
-Vec2 AvoidSimulation::bodyVelocity(std::size_t k, Vec2 desired) {
+Vec2 AvoidSimulation::bodyVelocity(std::size_t k, Vec2 desired, const NavGrid& walls) {
     const Vec2 self = presentPosition_[k];
     // The nearest neighbors, nearest first; at the same distance, the smallest id first.
     Near nearest[kMaxNeighbors];
@@ -61,17 +61,17 @@ Vec2 AvoidSimulation::bodyVelocity(std::size_t k, Vec2 desired) {
         bodies_.push_back({presentPosition_[j], presentVelocity_[j], present_[j]});
     }
     planes_.clear();
-    orca::addWallPlanes(scene_.grid, self, kAgentRadius, kWallHorizon, steer::kMaxSpeed, planes_);
+    orca::addWallPlanes(walls, self, kAgentRadius, kWallHorizon, steer::kMaxSpeed, planes_);
     const orca::Body body{self, presentVelocity_[k], present_[k]};
     constexpr float reach = 2.0f * kAgentRadius;
 
     Vec2 chosen;
     if (method_ == AvoidMethod::Orca) {
-        const std::size_t walls = planes_.size();
+        const std::size_t wallPlanes = planes_.size();
         for (const orca::Body& other : bodies_) {
             planes_.push_back(orca::agentPlane(body, other, reach, kAgentHorizon, kDt));
         }
-        const orca::Solution s = orca::solve(planes_, walls, desired, steer::kMaxSpeed, scratch_);
+        const orca::Solution s = orca::solve(planes_, wallPlanes, desired, steer::kMaxSpeed, scratch_);
         infeasible_ += !s.feasible;
         chosen = s.velocity;
     } else {
@@ -88,6 +88,7 @@ void AvoidSimulation::step() {
         presentPosition_[k] = position_[present_[k]];
         presentVelocity_[k] = velocity_[present_[k]];
     }
+    scene_.updateGate(gate_, tick_, present_, presentPosition_);
     neighbors_.build(presentPosition_, side_, method_ == AvoidMethod::Separation ? steer::kNeighborRadius : kBodyNeighborRadius);
 
     ++tick_;
@@ -95,9 +96,10 @@ void AvoidSimulation::step() {
     for (std::size_t k = 0; k < presentPosition_.size(); ++k) {
         const std::uint32_t id = present_[k];
         const Vec2 self = presentPosition_[k];
-        const Vec2 desired = scene_.desiredVelocity(scene_.agents[id], self);
-        Vec2 velocity = method_ == AvoidMethod::Separation ? separationVelocity(k, desired) : bodyVelocity(k, desired);
-        position_[id] = moveWithWalls(scene_.grid, self, self + velocity * kDt, velocity);
+        const Vec2 desired = scene_.desiredVelocity(scene_.agents[id], self, gate_);
+        const NavGrid& walls = scene_.walls(scene_.agents[id], self, gate_);
+        Vec2 velocity = method_ == AvoidMethod::Separation ? separationVelocity(k, desired) : bodyVelocity(k, desired, walls);
+        position_[id] = moveWithWalls(walls, self, self + velocity * kDt, velocity);
         velocity_[id] = velocity;
         if (scene_.finished(scene_.agents[id], position_[id])) finishTick_[id] = tick_;
     }

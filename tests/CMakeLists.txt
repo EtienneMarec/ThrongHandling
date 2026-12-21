@@ -29,7 +29,7 @@ add_test(NAME throng_tests_city_routes COMMAND throng_tests "--test-case=${slow_
 add_test(NAME throng_tests_city COMMAND throng_tests "--test-case=city sim:*" "--test-case-exclude=${slow_routes}")
 add_test(NAME throng_tests_city_simd COMMAND throng_tests "--test-case=city simd*")
 add_test(NAME throng_tests_avoid_orca COMMAND throng_tests "--test-case=avoid sim (ORCA)*")
-foreach(scene crossing door both circle lanes)
+foreach(scene crossing door both circle lanes turns)
     add_test(NAME throng_tests_avoid_rvo_${scene} COMMAND throng_tests "--test-case=avoid sim (RVO) ${scene}*")
 endforeach()
 add_test(NAME throng_tests COMMAND throng_tests "--test-case-exclude=city sim:*,city simd*,avoid sim (ORCA)*,avoid sim (RVO)*")

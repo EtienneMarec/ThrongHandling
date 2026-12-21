@@ -51,6 +51,7 @@ public:
     const std::vector<Vec2>& positions() const { return position_; }           // by id
     const std::vector<Vec2>& velocities() const { return velocity_; }          // by id
     const std::vector<std::uint32_t>& finishTicks() const { return finishTick_; } // by id, or kNotFinished
+    const DoorGate& gate() const { return gate_; }
     std::uint32_t presentCount() const { return static_cast<std::uint32_t>(present_.size()); }
     // ORCA: agent-ticks where no velocity satisfied every constraint, since construction.
     std::uint64_t infeasible() const { return infeasible_; }
@@ -64,11 +65,12 @@ private:
     // Next velocity of the k-th present agent, before the walls stop it.
     Vec2 separationVelocity(std::size_t k, Vec2 desired);
     // ORCA and RVO: fills bodies_ and planes_ (walls), picks a velocity, turns towards it.
-    Vec2 bodyVelocity(std::size_t k, Vec2 desired);
+    Vec2 bodyVelocity(std::size_t k, Vec2 desired, const NavGrid& walls);
 
     AvoidMethod method_;
     std::uint64_t seed_ = 0;
     Scene scene_;
+    DoorGate gate_;
     float side_ = 0.0f;
     std::uint32_t tick_ = 0;
     std::uint64_t neighborTests_ = 0;

@@ -14,7 +14,7 @@ inline constexpr int kTicksPerSecond = 60;
 inline constexpr float kDt = 1.0f / static_cast<float>(kTicksPerSecond);
 
 // Step 6: the fixed scenes (sim/avoid/scene.h). None for every other scenario.
-enum class SceneKind { None, Crossing, Door, DoorBothWays, DoorLanes, Circle };
+enum class SceneKind { None, Crossing, Door, DoorBothWays, DoorLanes, DoorTurns, Circle };
 
 constexpr std::string_view sceneName(SceneKind kind) {
     switch (kind) {
@@ -22,6 +22,7 @@ constexpr std::string_view sceneName(SceneKind kind) {
     case SceneKind::Door: return "door";
     case SceneKind::DoorBothWays: return "door-both-ways";
     case SceneKind::DoorLanes: return "door-lanes";
+    case SceneKind::DoorTurns: return "door-turns";
     case SceneKind::Circle: return "circle";
     case SceneKind::None: break;
     }

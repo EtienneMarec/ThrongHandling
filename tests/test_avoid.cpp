@@ -25,7 +25,7 @@ struct Case {
     std::uint32_t agents;
 };
 const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200},
-                       {SceneKind::DoorLanes, 300}};
+                       {SceneKind::DoorLanes, 300}, {SceneKind::DoorTurns, 300}};
 
 const AvoidMethod kMethods[] = {AvoidMethod::Separation, AvoidMethod::Orca, AvoidMethod::Rvo};
 
@@ -123,6 +123,34 @@ TEST_CASE("avoid sim (RVO) circle: same seed, same run; never inside a wall; who
 
 TEST_CASE("avoid sim (RVO) lanes: same seed, same run; never inside a wall; whoever leaves stays out") {
     checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(4, 1));
+}
+
+TEST_CASE("avoid sim (RVO) turns: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(5, 1));
+}
+
+TEST_CASE("door turns: the two groups are never in the door together, and both get their turn") {
+    for (const AvoidMethod method : kMethods) {
+        INFO(static_cast<int>(method));
+        AvoidSimulation sim(sceneScenario(SceneKind::DoorTurns, 300), method);
+        std::uint32_t together = 0, turns = 0;
+        float open = sim.gate().direction;
+        for (std::uint32_t t = 0; t < 4800; ++t) {
+            sim.step();
+            bool in[2] = {false, false};
+            for (std::uint32_t id = 0; id < 300; ++id) {
+                const Vec2 p = sim.positions()[id];
+                if (sim.present(id) && p.x >= kDoorWallX && p.x < kDoorWallX + 1.0f) {
+                    in[sim.scene().agents[id].direction > 0.0f] = true;
+                }
+            }
+            together += in[0] && in[1];
+            turns += sim.gate().direction != open;
+            open = sim.gate().direction;
+        }
+        CHECK(together == 0);
+        CHECK(turns >= 1);
+    }
 }
 
 TEST_CASE("avoid: two agents that meet face to face pass without touching (ORCA, RVO)") {

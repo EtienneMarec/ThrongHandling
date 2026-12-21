@@ -30,8 +30,8 @@ std::string usage() {
            "  --threads K           worker threads (default 1)\n"
            "  --destinations D      step 5: shared destinations (default 10)\n"
            "  --path-budget N       step 5: path work per tick, node expansions or settled cells (default 20000)\n"
-           "  --scene S             step 6: crossing, door, door-both-ways, door-lanes or\n"
-           "                        circle (avoid-* versions)\n"
+           "  --scene S             step 6: crossing, door, door-both-ways, door-lanes,\n"
+           "                        door-turns or circle (avoid-* versions)\n"
            "  --scene-report        step 6: run --scene to its end (at most --ticks) and report its metrics\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
@@ -99,7 +99,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
             std::string scene;
             ok = text(scene);
             for (const SceneKind k : {SceneKind::Crossing, SceneKind::Door, SceneKind::DoorBothWays,
-                                      SceneKind::DoorLanes, SceneKind::Circle}) {
+                                      SceneKind::DoorLanes, SceneKind::DoorTurns, SceneKind::Circle}) {
                 if (scene == sceneName(k)) o.scenario.scene = k;
             }
             if (ok && o.scenario.scene == SceneKind::None) {

@@ -3,6 +3,7 @@
 #include "core/rng.h"
 #include "sim/common/steering.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace throng {
@@ -16,6 +17,11 @@ constexpr std::uint32_t kJitterY = 2;
 
 constexpr float kJitter = 0.2f; // m around the center of a 1 m cell: two agents start at least 0.6 m apart
 constexpr float kFinishRadius = 1.0f;
+// DoorTurns. The time and the radius were chosen on other seeds than those of the results (docs/journal.md).
+constexpr std::uint32_t kOpenTicks = 1200; // longest time open to one group while the other waits
+constexpr float kClearance = 1.0f;  // m past the wall that those who come through must leave before it opens again
+constexpr float kWayOut = 1.5f;     // m from the door's axis kept free by those who wait
+constexpr float kWaitRadius = 5.0f; // m from the door where they want to stand
 constexpr float kQueueDistance = 3.0f; // m from the wall, where agents from the wrong side join their queue
 constexpr float kQueueOffset = 1.0f;   // m from the door's axis
 constexpr float kCircleRadius = 20.0f, kCircleCenter = 32.0f;
@@ -84,7 +90,8 @@ std::uint32_t sceneCapacity(SceneKind kind) {
     case SceneKind::Crossing: return 400;     // 200 cells per group
     case SceneKind::Door: return 400;         // one room
     case SceneKind::DoorBothWays:
-    case SceneKind::DoorLanes: return 800;    // two rooms
+    case SceneKind::DoorLanes:
+    case SceneKind::DoorTurns: return 800;    // two rooms
     case SceneKind::Circle: return kCircleCapacity;
     case SceneKind::None: break;
     }
@@ -103,6 +110,10 @@ Scene makeScene(SceneKind kind, std::uint32_t agents, std::uint64_t seed) {
         const auto wall = static_cast<std::uint32_t>(kDoorWallX);
         wallRect(s.grid, wall, 1, wall + 1, static_cast<std::uint32_t>(kDoorLow));
         wallRect(s.grid, wall, static_cast<std::uint32_t>(kDoorHigh), wall + 1, 21);
+        if (kind == SceneKind::DoorTurns) {
+            s.closedGrid = s.grid;
+            wallRect(s.closedGrid, wall, 1, wall + 1, 21);
+        }
         const std::uint32_t back = s.bothWays() ? agents / 2 : 0;
         addGroup(s, agents - back, 1, 1, 21, 21, 1.0f, 32.0f, seed);
         addGroup(s, back, 22, 1, 42, 21, -1.0f, 11.0f, seed);
@@ -136,13 +147,67 @@ float Scene::doorTarget(float direction, float y) const {
     return steer::clampf(y, low + kAgentRadius, high - kAgentRadius);
 }
 
-Vec2 Scene::desiredVelocity(const SceneAgent& a, Vec2 p) const {
+namespace {
+
+constexpr float kDoorMiddle = 0.5f * (kDoorLow + kDoorHigh);
+
+// On the near side of the wall. The door is [21, 22): x = 22 is still the near side of the group that walks to -x.
+bool nearSide(float direction, Vec2 p) { return direction > 0.0f ? p.x < kDoorWallX : p.x >= kDoorWallX + 1.0f; }
+// m left to walk to the wall; negative past its near face.
+float beforeWall(float direction, Vec2 p) { return direction > 0.0f ? kDoorWallX - p.x : p.x - (kDoorWallX + 1.0f); }
+
+// Agents that wait for their turn stand around the door at kWaitRadius, off the way out of the others.
+Vec2 waitingVelocity(float direction, Vec2 p) {
+    const Vec2 mouth{direction > 0.0f ? kDoorWallX : kDoorWallX + 1.0f, kDoorMiddle};
+    const float side = p.y < kDoorMiddle ? -1.0f : 1.0f;
+    if (std::fabs(p.y - kDoorMiddle) < kWayOut) return {0.0f, side * steer::kMaxSpeed}; // in the way out: aside first
+    const Vec2 to = mouth - p;
+    const float distance = std::sqrt(lengthSquared(to)); // at least kWayOut
+    // Closer or farther, at full speed from one meter off.
+    const float speed = steer::kMaxSpeed * steer::clampf(distance - kWaitRadius, -1.0f, 1.0f);
+    return to * (speed / distance);
+}
+
+} // namespace
+
+void Scene::updateGate(DoorGate& gate, std::uint32_t tick, std::span<const std::uint32_t> present,
+                       std::span<const Vec2> positions) const {
+    if (kind != SceneKind::DoorTurns) return;
+    std::uint32_t waitingHere = 0, waitingThere = 0;
+    bool empty = true;
+    for (std::size_t k = 0; k < present.size(); ++k) {
+        const float direction = agents[present[k]].direction;
+        const Vec2 p = positions[k];
+        if (nearSide(direction, p)) ++(direction == gate.direction ? waitingHere : waitingThere);
+        // In the door, or just out of it. Those who wait do not count: they could keep the door closed forever.
+        else if (beforeWall(direction, p) > -(1.0f + kClearance) && p.y >= kDoorLow && p.y < kDoorHigh) empty = false;
+    }
+    if (!gate.closing) {
+        gate.closing = waitingThere > 0 && (waitingHere == 0 || tick - gate.openedAt >= kOpenTicks);
+    }
+    if (gate.closing && empty) gate = {-gate.direction, false, tick};
+}
+
+bool Scene::mayPass(const SceneAgent& a, Vec2 p, const DoorGate& gate) const {
+    if (kind != SceneKind::DoorTurns || gate.openTo(a.direction)) return true;
+    if (!nearSide(a.direction, p)) return true;
+    // Closing: those about to step into the door go on, everybody else waits.
+    return a.direction == gate.direction && beforeWall(a.direction, p) < kAgentRadius && p.y > kDoorLow && p.y < kDoorHigh;
+}
+
+const NavGrid& Scene::walls(const SceneAgent& a, Vec2 p, const DoorGate& gate) const {
+    if (kind != SceneKind::DoorTurns) return grid;
+    // The far side of one group is the near side of the other.
+    return nearSide(-a.direction, p) || !mayPass(a, p, gate) ? closedGrid : grid;
+}
+
+Vec2 Scene::desiredVelocity(const SceneAgent& a, Vec2 p, const DoorGate& gate) const {
     Vec2 to{a.direction, 0.0f};
     if (kind == SceneKind::Circle) {
         to = a.finish - p;
     } else if (hasDoor()) {
-        const bool before = a.direction > 0.0f ? p.x < kDoorWallX : p.x >= kDoorWallX + 1.0f;
-        if (before) {
+        if (nearSide(a.direction, p)) {
+            if (!mayPass(a, p, gate)) return waitingVelocity(a.direction, p);
             Vec2 target{kDoorWallX + 0.5f, doorTarget(a.direction, p.y)};
             if (kind == SceneKind::DoorLanes) {
                 // Keep right in the queue too: from the other side of the door's axis, first come to this side at some
