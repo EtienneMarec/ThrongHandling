@@ -15,7 +15,8 @@
 //     (permutation table) and appended to the agent's terms, which stay in registers.
 //   - The terms are put in id order by a fixed sorting network on (id << 3 | lane) keys, so ids must stay below
 //     2^29; an agent with more than 8 terms (dense crowds only) takes a scalar path.
-//   - integrate runs on 8 agents at once; the rare goal change and the random draws stay scalar.
+//   - integrate runs on 8 agents at once; the rare goal change and the random draws stay scalar. It also
+//     computes the grid cell of the new position, so the next counting sort and neighbor search read it.
 // Square roots and divisions are correctly rounded in AVX2 as in scalar code, and no FMA is used, so each lane
 // computes the same bits as steer::integrate. Rejection sampling (new goals) keeps its scalar loop.
 
@@ -27,10 +28,12 @@ struct SimdArrays {
     static constexpr std::size_t kPad = 8;
     std::vector<float> px, py, vx, vy, gx, gy, wx, wy;
     std::vector<std::uint32_t> id;
+    std::vector<std::uint32_t> cell; // grid cell of the position, cx | cy << 16, computed where the position is
 
     void resize(std::size_t n) {
         for (auto* v : {&px, &py, &vx, &vy, &gx, &gy, &wx, &wy}) v->assign(n + kPad, 0.0f);
         id.assign(n + kPad, 0);
+        cell.assign(n + kPad, 0);
     }
 };
 
@@ -57,6 +60,8 @@ private:
     void integrate8(std::size_t i, const float* sepX, const float* sepY);
     // Same for one slot, with steer::integrate (tail of the array).
     void integrate1(std::size_t i, Vec2 separation);
+    // Grid cell of position p, packed as in SimdArrays::cell.
+    std::uint32_t packCell(Vec2 p) const;
 
     std::uint32_t count_ = 0;
     std::uint64_t neighborTests_ = 0;

@@ -128,6 +128,7 @@ SimdSimulation::SimdSimulation(const ScenarioConfig& scenario)
     termId_.assign(count_ + SimdArrays::kPad, 0);
     termX_.assign(count_ + SimdArrays::kPad, 0.0f);
     termY_.assign(count_ + SimdArrays::kPad, 0.0f);
+    grid_.configure(side_, steer::kNeighborRadius);
     for (std::uint32_t id = 0; id < count_; ++id) {
         const steer::AgentState s = steer::spawn(side_, seed_, id);
         cur_.px[id] = s.position.x;
@@ -139,13 +140,15 @@ SimdSimulation::SimdSimulation(const ScenarioConfig& scenario)
         cur_.wx[id] = s.wander.x;
         cur_.wy[id] = s.wander.y;
         cur_.id[id] = id;
+        cur_.cell[id] = packCell(s.position);
     }
 }
 
+std::uint32_t SimdSimulation::packCell(Vec2 p) const { return grid_.cellCoord(p.x) | grid_.cellCoord(p.y) << 16; }
+
 void SimdSimulation::step() {
     const std::size_t n = count_;
-    grid_.build(std::span<const float>(cur_.px.data(), n), std::span<const float>(cur_.py.data(), n), side_,
-                steer::kNeighborRadius);
+    grid_.buildFromCells(std::span<const std::uint32_t>(cur_.cell.data(), n));
     const std::span<const std::uint32_t> order = grid_.items();
     gather(cur_.px, order, sorted_.px);
     gather(cur_.py, order, sorted_.py);
@@ -156,6 +159,7 @@ void SimdSimulation::step() {
     gather(cur_.wx, order, sorted_.wx);
     gather(cur_.wy, order, sorted_.wy);
     gather(cur_.id, order, sorted_.id);
+    gather(cur_.cell, order, sorted_.cell);
 
     // Update in cell order, 8 agents at a time: the sorted terms of each, then the 8 sums at once, then one
     // 8-wide integrate.
@@ -238,7 +242,8 @@ bool SimdSimulation::sortedTerms(std::size_t i, std::uint64_t& tested, float* te
     // One pass of 8 per row whatever its length (an empty row keeps no lane); longer rows, rare at the reference
     // density, loop.
     std::uint32_t rowBegin[3], rowEnd[3];
-    const std::uint32_t rows = grid_.nearbyRows({px[i], py[i]}, rowBegin, rowEnd);
+    const std::uint32_t cell = sorted_.cell[i];
+    const std::uint32_t rows = grid_.nearbyRows(cell & 0xFFFFu, cell >> 16, rowBegin, rowEnd);
     for (std::uint32_t r = 0; r < rows; ++r) {
         tested += rowEnd[r] - rowBegin[r];
         testEight(rowBegin[r], rowEnd[r]);
@@ -366,6 +371,15 @@ void SimdSimulation::integrate8(std::size_t i, const float* sepXs, const float* 
     _mm256_storeu_si256(reinterpret_cast<__m256i*>(&cur_.id[i]),
                         _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&s.id[i])));
 
+    // Cell of the new position, as UniformGrid::cellCoord: truncate p / cellSize, clamp to the grid. Positions
+    // are inside [0, side] after the walls, so the quotient fits an int32.
+    const __m256 invCell = splat(grid_.invCellSize());
+    const __m256i lastCell = _mm256_set1_epi32(static_cast<int>(grid_.dim() - 1));
+    const __m256i noCell = _mm256_setzero_si256();
+    const __m256i cx = _mm256_min_epi32(_mm256_max_epi32(_mm256_cvttps_epi32(mul(npx, invCell)), noCell), lastCell);
+    const __m256i cy = _mm256_min_epi32(_mm256_max_epi32(_mm256_cvttps_epi32(mul(npy, invCell)), noCell), lastCell);
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(&cur_.cell[i]), _mm256_or_si256(cx, _mm256_slli_epi32(cy, 16)));
+
     // Goal reached: a new goal, drawn by the scalar rejection loop (a few agents per tick).
     const __m256 reached = less(lengthSquared(sub(gx, npx), sub(gy, npy)),
                                 splat(kGoalReachedRadius * kGoalReachedRadius));
@@ -390,6 +404,7 @@ void SimdSimulation::integrate1(std::size_t i, Vec2 separation) {
     cur_.wx[i] = next.wander.x;
     cur_.wy[i] = next.wander.y;
     cur_.id[i] = s.id[i];
+    cur_.cell[i] = packCell(next.position);
 }
 
 void SimdSimulation::snapshot(std::vector<AgentSnapshot>& out) const {

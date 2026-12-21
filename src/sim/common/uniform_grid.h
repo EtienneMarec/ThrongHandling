@@ -19,11 +19,16 @@ public:
     static constexpr float kCellMargin = 1.001f;
 
     void build(std::span<const Vec2> positions, float side, float minCellSize);
-    // Same, with the coordinates in two arrays of the same size.
-    void build(std::span<const float> xs, std::span<const float> ys, float side, float minCellSize);
+
+    // Sets the cells that build() would use for this world, without sorting anything.
+    void configure(float side, float minCellSize);
+    // Same counting sort as build(), from cell coordinates already known per agent, packed as cx | cy << 16
+    // (each as given by cellCoord), with the cells set by configure().
+    void buildFromCells(std::span<const std::uint32_t> cellXY);
 
     std::uint32_t dim() const { return dim_; }
     float cellSize() const { return cellSize_; }
+    float invCellSize() const { return invCellSize_; }
     std::uint32_t cellCoord(float v) const {
         const auto c = static_cast<std::int64_t>(v * invCellSize_);
         return c < 0 ? 0u : (c >= dim_ ? dim_ - 1 : static_cast<std::uint32_t>(c));
@@ -48,10 +53,9 @@ public:
         for (std::uint32_t y = y0; y <= y1; ++y) f(start_[y * dim_ + x0], start_[y * dim_ + x1 + 1]);
     }
 
-    // The same rows as forEachNearbyRow, written to begin[r], end[r]; returns how many (1 to 3).
-    std::uint32_t nearbyRows(Vec2 p, std::uint32_t* begin, std::uint32_t* end) const {
-        const std::uint32_t cx = cellCoord(p.x);
-        const std::uint32_t cy = cellCoord(p.y);
+    // The same rows as forEachNearbyRow, for an agent in cell (cx, cy), written to begin[r], end[r]; returns how
+    // many (1 to 3).
+    std::uint32_t nearbyRows(std::uint32_t cx, std::uint32_t cy, std::uint32_t* begin, std::uint32_t* end) const {
         const std::uint32_t x0 = cx == 0 ? 0 : cx - 1, x1 = cx + 1 < dim_ ? cx + 1 : cx;
         const std::uint32_t y0 = cy == 0 ? 0 : cy - 1, y1 = cy + 1 < dim_ ? cy + 1 : cy;
         std::uint32_t rows = 0;
@@ -75,7 +79,7 @@ public:
 
 private:
     template <typename CellOf>
-    void buildFrom(std::size_t n, float side, float minCellSize, CellOf cellOf);
+    void buildFrom(std::size_t n, CellOf cellOf);
 
     std::uint32_t dim_ = 1;
     float cellSize_ = 1.0f;
