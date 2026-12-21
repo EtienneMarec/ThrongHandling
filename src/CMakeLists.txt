@@ -10,6 +10,7 @@ add_library(throng_sim STATIC
     sim/simulation.cpp
     sim/common/job_system.cpp
     sim/common/uniform_grid.cpp
+    sim/nav/astar.cpp
     sim/nav/city.cpp
     sim/drift/drift_sim.cpp
     sim/grid/grid_sim.cpp
