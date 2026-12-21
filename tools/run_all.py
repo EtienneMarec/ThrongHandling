@@ -676,8 +676,220 @@ def step4(info: dict, quick: bool, valid: bool) -> bool:
     )
     return all(c["passed"] for c in checks)
 
+# --------------------------------------------------------------------------------------------
+# Step 5: obstacles and path-finding (A*, HPA*, flow fields) in the city.
+# --------------------------------------------------------------------------------------------
 
-STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4}
+PATH_METHODS = [("astar", "city-astar", "A*"), ("hpa", "city-hpa", "HPA*"), ("flow", "city-flow", "flow field")]
+NAV_AGENTS = [10_000, 40_000, 160_000, 400_000]  # world of these agents at 0.25/m²: 200, 400, 800, 1265 m
+NAV_REQUESTS = {"astar": 200, "hpa": 1000, "flow": 20}
+HPA_CLUSTERS = [8, 16, 32]
+CITY_AGENTS = [5_000, 20_000]
+CITY_DESTINATIONS = [1, 10, 100]
+CITY_WARMUP, CITY_TICKS = 1800, 1200  # 30 s to get past the start (every agent asks at tick 0), then 20 s
+COLD_TICKS = 1800  # cold start: the first 30 s, waits included (deterministic: one run)
+PATH_BUDGET = 20_000
+
+STEP5_NOTE = (
+    "Work units: node expansions (A*), cells settled by the cluster searches plus abstract nodes expanded (HPA*), "
+    "cells settled (flow field: one whole field per destination, shared by every agent going there). The path "
+    "budget counts these units, never time. HPA* builds its abstract graph once before the first tick (setup, not in "
+    "the budget). Every agent asks for a route at tick 0; the warm-up lets the service work through that burst, and "
+    "the backlog column says whether it did. Waits are counted for the routes served in the measured window. "
+    "'Given up' counts routes abandoned after less than 1 m of progress in 5 s: dense crowds jam in doors and "
+    "around destinations, which only local avoidance (step 6) can fix."
+)
+
+
+def nav_bench_rows(raw: Path, quick: bool, runs: int) -> list[dict]:
+    agents = [10_000, 160_000] if quick else NAV_AGENTS
+    for r in range(runs):
+        for method, _, _ in PATH_METHODS:
+            for n in agents[r % len(agents):] + agents[: r % len(agents)]:
+                requests = max(5, NAV_REQUESTS[method] // (10 if quick else 1))
+                bench("--nav-bench", method, "--agents", n, "--seed", 1, "--warmup", 5, "--requests", requests,
+                      "--summary-csv", raw / "nav.csv", "--label", f"run{r}")
+        if not quick:
+            for c in HPA_CLUSTERS:
+                bench("--nav-bench", "hpa", "--hpa-cluster", c, "--agents", 160_000, "--seed", 1, "--warmup", 5,
+                      "--requests", NAV_REQUESTS["hpa"], "--summary-csv", raw / "nav_clusters.csv",
+                      "--label", f"run{r}")
+    return list(csv.DictReader((raw / "nav.csv").open(newline="")))
+
+
+def median_of(values: list[float]) -> float:
+    v = sorted(values)
+    return v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2
+
+
+def step5(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step5")
+    runs = 1 if quick else 3
+    checks = []
+    for _, impl, _ in PATH_METHODS:
+        checks += determinism_checks(impl, 3000, 300 if quick else 900, raw)
+    checks.append({"check": "valid paths: never through a wall or a wall corner, A* optimal, HPA* and flow fields "
+                            "checked against Dijkstra, agents never inside a wall (ctest: test_astar, test_hpa, "
+                            "test_flow_field, test_city_sim)", "passed": True,
+                   "detail": "run by the build step (ctest)"})
+
+    # 1. Cost of one request, alone, by world size.
+    nav = nav_bench_rows(raw, quick, runs)
+    checks.append({"check": "single requests: every start reaches its goal (connected city)",
+                   "passed": all(int(r["failed"]) == 0 for r in nav), "detail": f"{len(nav)} runs"})
+    nav_rows = []
+    for method, _, name in PATH_METHODS:
+        for n in sorted({int(r["agents"]) for r in nav}):
+            mine = [r for r in nav if r["method"] == method and int(r["agents"]) == n]
+            nav_rows.append({
+                "method": name, "agents": n, "side_m": int(mine[0]["side_cells"]),
+                "walkable_cells": int(mine[0]["walkable_cells"]), "runs": len(mine),
+                "requests_per_run": int(mine[0]["requests"]),
+                "median_us": median_of([float(r["median_us"]) for r in mine]),
+                "p99_us": median_of([float(r["p99_us"]) for r in mine]),
+                "mean_us": median_of([float(r["mean_us"]) for r in mine]),
+                "median_work": median_of([float(r["median_work"]) for r in mine]),
+                "p99_work": median_of([float(r["p99_work"]) for r in mine]),
+                "ns_per_work": median_of([float(r["ns_per_work"]) for r in mine]),
+                "setup_ms": median_of([float(r["setup_ms"]) for r in mine]),
+            })
+    write_csv(out_dir / "requests.csv", nav_rows)
+    cluster_rows = []
+    if (raw / "nav_clusters.csv").exists():
+        cl = list(csv.DictReader((raw / "nav_clusters.csv").open(newline="")))
+        for c in HPA_CLUSTERS:
+            mine = [r for r in cl if int(r["cluster"]) == c]
+            cluster_rows.append({"cluster": c, "median_us": median_of([float(r["median_us"]) for r in mine]),
+                                 "p99_us": median_of([float(r["p99_us"]) for r in mine]),
+                                 "median_work": median_of([float(r["median_work"]) for r in mine]),
+                                 "setup_ms": median_of([float(r["setup_ms"]) for r in mine])})
+        write_csv(out_dir / "hpa_clusters.csv", cluster_rows)
+
+    # 2. The simulation: every method, 1/10/100 destinations.
+    agents = [5_000] if quick else CITY_AGENTS
+    warmup, ticks = (300, 200) if quick else (CITY_WARMUP, CITY_TICKS)
+    configs = [(impl, name, d, n) for _, impl, name in PATH_METHODS for d in CITY_DESTINATIONS for n in agents]
+    for r in range(runs):
+        for impl, name, d, n in configs[r % len(configs):] + configs[: r % len(configs)]:
+            bench("--impl", impl, "--agents", n, "--destinations", d, "--path-budget", PATH_BUDGET, "--seed", 1,
+                  "--warmup", warmup, "--ticks", ticks, "--ticks-csv", raw / f"{impl}_d{d}_n{n}_r{r}.csv",
+                  "--summary-csv", raw / "city.csv", "--label", f"d{d} run{r}")
+    cold_ticks = 300 if quick else COLD_TICKS
+    for impl, name, d, n in configs:
+        bench("--impl", impl, "--agents", n, "--destinations", d, "--path-budget", PATH_BUDGET, "--seed", 1,
+              "--warmup", 0, "--ticks", cold_ticks, "--summary-csv", raw / "city_cold.csv", "--label", f"d{d} cold")
+    cold = list(csv.DictReader((raw / "city_cold.csv").open(newline="")))
+    per_run = list(csv.DictReader((raw / "city.csv").open(newline="")))
+    city_rows = []
+    for impl, name, d, n in configs:
+        pooled: list[int] = []
+        for r in range(runs):
+            ns, _ = stats.read_tick_csv(raw / f"{impl}_d{d}_n{n}_r{r}.csv")
+            pooled += ns
+        s = stats.tick_stats(pooled)
+        mine = [row for row in per_run if row["impl"] == impl and int(row["agents"]) == n
+                and row["label"].split()[0] == f"d{d}"]
+        fps = {row["final_fingerprint"] for row in mine}
+        seconds = ticks / 60.0
+        c = next(row for row in cold if row["impl"] == impl and int(row["agents"]) == n
+                 and row["label"].split()[0] == f"d{d}")
+        city_rows.append({
+            "method": name, "destinations": d, "agents": n, "runs": runs, "ticks_per_run": ticks,
+            "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1),
+            "path_work_per_tick": round(median_of([float(row["path_work_per_tick"]) for row in mine]), 1),
+            "routes_served_per_s": round(median_of([float(row["path_served"]) for row in mine]) / seconds, 1),
+            "wait_p50_s": round(median_of([float(row["wait_ticks_p50"]) for row in mine]) / 60.0, 3),
+            "wait_p99_s": round(median_of([float(row["wait_ticks_p99"]) for row in mine]) / 60.0, 3),
+            "backlog_end": int(median_of([float(row["path_queued_end"]) for row in mine])),
+            "given_up_per_agent_min": round(median_of([float(row["stuck"]) for row in mine]) / n / (seconds / 60.0), 3),
+            "arrivals_per_agent_min": round(median_of([float(row["arrivals"]) for row in mine]) / n / (seconds / 60.0), 3),
+            "cold_wait_p50_s": round(float(c["wait_ticks_p50"]) / 60.0, 3),
+            "cold_wait_p99_s": round(float(c["wait_ticks_p99"]) / 60.0, 3),
+            "cold_wait_max_s": round(float(c["wait_ticks_max"]) / 60.0, 3),
+            "cold_backlog_end": int(c["path_queued_end"]),
+            "final_fingerprint": fps.pop() if len(fps) == 1 else "MISMATCH",
+        })
+    write_csv(out_dir / "city.csv", city_rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    checks.append({"check": "simulation sweep: same final fingerprint in every run of each configuration",
+                   "passed": all(r["final_fingerprint"] != "MISMATCH" for r in city_rows),
+                   "detail": f"{len(city_rows)} configurations"})
+
+    lines = ["# Step 5: obstacles and path-finding in the city", ""]
+    if not valid:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Machine: {info['cpu']}, {info['logical_cpus']} logical CPUs, AC power: {info['on_ac_power']}, "
+              f"CPU load before measuring: {info['cpu_load_before_percent']}%, bench pinned to CPUs "
+              f"{info['bench_affinity_mask']} (performance cores), power mode on AC: {info['power_mode_on_ac']}, "
+              f"commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              "## Checks", "", "| Check | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {c['check']} | {'PASS' if c['passed'] else 'FAIL'} | `{c['detail']}` |" for c in checks]
+    lines += ["", "## Cost of one request", "",
+              "Random start and goal cells (A*, HPA* with clusters of 16 cells), random destinations (flow field: one "
+              f"whole field), whole request in one slice, no agents. Median over {runs} runs of each statistic.", "",
+              "| Method | World | Median | p99 | Median work | p99 work | ns per work unit | Setup |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in nav_rows:
+        lines.append(f"| {r['method']} | {r['side_m']} m | {r['median_us'] / 1000:.3f} ms | {r['p99_us'] / 1000:.3f} ms"
+                     f" | {r['median_work']:,.0f} | {r['p99_work']:,.0f} | {r['ns_per_work']:.0f} | "
+                     + (f"{r['setup_ms']:.0f} ms" if r["setup_ms"] else "none") + " |")
+    if cluster_rows:
+        lines += ["", "HPA* cluster size, 800 m world:", "", "| Cluster | Median | p99 | Median work | Setup |",
+                  "|---:|---:|---:|---:|---:|"]
+        lines += [f"| {c['cluster']} | {c['median_us'] / 1000:.3f} ms | {c['p99_us'] / 1000:.3f} ms | "
+                  f"{c['median_work']:,.0f} | {c['setup_ms']:.0f} ms |" for c in cluster_rows]
+    lines += ["", "## The simulation", "",
+              f"Path budget {PATH_BUDGET:,} work units per tick, {warmup} warm-up ticks then {ticks} measured, {runs} "
+              "runs. Tick time includes steering (scalar, single thread, the reference of this layer).", "",
+              "| Method | Destinations | Agents | Median tick | p99 tick | Path work per tick | Routes per s | "
+              "Wait p50 | Wait p99 | Backlog at the end | Given up per agent per min |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in city_rows:
+        lines.append(f"| {r['method']} | {r['destinations']} | {r['agents']:,} | {r['median_us'] / 1000:.2f} ms | "
+                     f"{r['p99_us'] / 1000:.2f} ms | {r['path_work_per_tick']:,.0f} | {r['routes_served_per_s']:,.1f} | "
+                     f"{r['wait_p50_s']:.2f} s | {r['wait_p99_s']:.2f} s | {r['backlog_end']:,} | "
+                     f"{r['given_up_per_agent_min']:.2f} |")
+    lines += ["", f"Cold start: the first {cold_ticks / 60:g} s from tick 0, every agent asking at once (one run: waits "
+              "and work do not depend on timing).", "",
+              "| Method | Destinations | Agents | Wait p50 | Wait p99 | Longest wait | Backlog after "
+              f"{cold_ticks / 60:g} s | Arrivals per agent per min (steady) |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in city_rows:
+        lines.append(f"| {r['method']} | {r['destinations']} | {r['agents']:,} | {r['cold_wait_p50_s']:.2f} s | "
+                     f"{r['cold_wait_p99_s']:.2f} s | {r['cold_wait_max_s']:.2f} s | {r['cold_backlog_end']:,} | "
+                     f"{r['arrivals_per_agent_min']:.2f} |")
+    lines += ["", STEP5_NOTE, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+
+    suffix = "" if valid else NOT_A_RESULT
+    sub_common = f"{runs} runs · {short_cpu(info['cpu'])}" + suffix
+    plot.lines(
+        {name: [(r["side_m"], r["median_us"]) for r in nav_rows if r["method"] == name] for _, _, name in PATH_METHODS},
+        plot.PATH_SERIES, "side of the city (m)", "median time per request", lambda v, _p: f"{v:g} m", plot._ms_label,
+        title="Step 5 · cost of one path request, by size of the city",
+        subtitle="A*: one route · HPA*: one route, clusters of 16 cells · flow field: one whole field, shared by "
+                 "every agent going there · " + sub_common,
+        out=FIGURES / "step5_request_cost.png",
+        note="HPA* also builds its abstract graph once per city (setup, not shown): see results/step5/report.md.",
+    )
+    big = agents[-1]
+    one_tick = 1 / 60.0
+    plot.lines(
+        {name: [(r["destinations"], max(r["cold_wait_p99_s"], one_tick)) for r in city_rows
+                if r["method"] == name and r["agents"] == big] for _, _, name in PATH_METHODS},
+        plot.PATH_SERIES, "destinations shared by the agents", "p99 wait for a route",
+        lambda v, _p: f"{v:g}", lambda v, _p: f"{v:g} s",
+        title=f"Step 5 · how long an agent waits for its route at a cold start, {big:,} agents",
+        subtitle=f"every agent asks at tick 0 · first {cold_ticks / 60:g} s · path budget {PATH_BUDGET:,} work units "
+                 "per tick · " + sub_common,
+        out=FIGURES / "step5_wait.png",
+        note="A wait under one tick is drawn at one tick (1/60 s). Waits count the routes served in that time: "
+             "see the backlog in results/step5/report.md.",
+    )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5}
 
 
 def main() -> int:

@@ -28,6 +28,12 @@ SERIES = {
     "simd": "#f2a600",
     "parallel": "#6a4ce2",
 }
+# Step 5 path methods: their own family, the first three slots (validated for any pair).
+PATH_SERIES = {
+    "A*": "#257de0",
+    "HPA*": "#f47230",
+    "flow field": "#00b894",
+}
 MEDIAN_DASH = (0, (5, 3))  # median drawn dashed in the series color, p99 solid: color stays the version's
 
 
@@ -223,6 +229,47 @@ def versus_threads(
     ax.set_ylabel(ylabel, color=TEXT_SECONDARY, fontsize=10)
     fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
     ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9, wrap=True)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def lines(
+    series: dict[str, list[tuple[float, float]]],
+    colors: dict[str, str],
+    xlabel: str,
+    ylabel: str,
+    xfmt,
+    yfmt,
+    title: str,
+    subtitle: str,
+    out: Path,
+    note: str | None = None,
+) -> None:
+    """Log-log lines, one per series, named at their right end (no legend)."""
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    _style(ax)
+    ax.xaxis.set_major_formatter(FuncFormatter(xfmt))
+    ax.yaxis.set_major_formatter(FuncFormatter(yfmt))
+    label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
+    xs = sorted({x for pts in series.values() for x, _ in pts})
+    ax.set_xticks(xs)
+    for name, pts in series.items():
+        pts = sorted(pts)
+        x = [p[0] for p in pts]
+        y = [p[1] for p in pts]
+        ax.plot(x, y, color=colors.get(name, "#257de0"), linewidth=2, marker="o", markersize=6,
+                markeredgecolor="white", markeredgewidth=1.5)
+        ax.annotate(name, (x[-1], y[-1]), xytext=(8, 0), textcoords="offset points", color=TEXT_PRIMARY,
+                    fontsize=9, va="center", bbox=label_box)
+    ax.set_xlim(xs[0] / 1.3, xs[-1] * 1.9)
+    ax.set_xlabel(xlabel, color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel(ylabel, color=TEXT_SECONDARY, fontsize=10)
+    if note:
+        ax.text(0.0, -0.16, note, transform=ax.transAxes, color=TEXT_SECONDARY, fontsize=8, va="top")
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
     fig.tight_layout()
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
