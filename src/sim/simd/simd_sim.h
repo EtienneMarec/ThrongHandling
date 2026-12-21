@@ -58,6 +58,7 @@ public:
     float worldSide() const override { return side_; }
     void snapshot(std::vector<AgentSnapshot>& out) const override;
     std::uint64_t neighborTests() const override { return neighborTests_; }
+    JobSystem* jobSystem() override { return jobs_.get(); }
 
 private:
     // Per-thread memory: the scalar path's terms (grown when an agent has more terms than ever before) and the

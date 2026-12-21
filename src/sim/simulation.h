@@ -17,6 +17,8 @@
 
 namespace throng {
 
+class JobSystem;
+
 struct RunOptions {
     std::uint32_t threads = 1;
     // Step 5: path work allowed per tick, in node expansions (A*) or settled cells (flow fields). A count of work,
@@ -57,6 +59,9 @@ public:
     // Step 5 versions: the walls, and the path service counters. nullptr for the others.
     virtual const NavGrid* navGrid() const { return nullptr; }
     virtual const NavStats* navStats() const { return nullptr; }
+
+    // The threads of this version, for the bench's thread trace; nullptr without a job system.
+    virtual JobSystem* jobSystem() { return nullptr; }
 };
 
 // Returns nullptr if `impl` is unknown or does not support the requested options.

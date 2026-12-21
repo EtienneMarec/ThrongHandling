@@ -38,6 +38,7 @@ std::string usage() {
            "  --warmup W            unrecorded ticks before measuring (default 120)\n"
            "  --hash-every K        fingerprint every K ticks; 0 = final state only (default 0)\n"
            "  --ticks-csv PATH      write one row per measured tick\n"
+           "  --thread-trace PATH   diagnosis: write one row per tick, phase and thread (simd, --threads > 1)\n"
            "  --summary-csv PATH    append one summary row (median, p95, p99, max)\n"
            "  --label TEXT          free text copied into the summary row\n"
            "  --compare-with NAME   run --impl and NAME in lock-step, report the first divergence\n"
@@ -97,6 +98,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--warmup") ok = number(o.warmup);
         else if (a == "--hash-every") ok = number(o.hashEvery);
         else if (a == "--ticks-csv") ok = text(o.ticksCsv);
+        else if (a == "--thread-trace") ok = text(o.threadTraceCsv);
         else if (a == "--summary-csv") ok = text(o.summaryCsv);
         else if (a == "--label") ok = text(o.label);
         else if (a == "--compare-with") ok = text(o.compareWith);

@@ -3,6 +3,7 @@
 #include "core/clock.h"
 #include "core/fingerprint.h"
 #include "core/stats.h"
+#include "sim/common/job_system.h"
 #include "sim/soa/soa_sim.h"
 
 #include <algorithm>
@@ -42,6 +43,30 @@ void ensureParentDir(const std::string& path) {
     if (!parent.empty()) std::filesystem::create_directories(parent);
 }
 
+// One row per thread and phase; times in ns from the start of the tick. `firstPhase[t]` is the first phase of
+// tick t, plus one last entry.
+bool writeThreadTrace(const std::string& path, const JobSystem& jobs, const std::vector<std::size_t>& firstPhase,
+                      const std::vector<std::int64_t>& tickStart, const std::vector<std::int64_t>& tickNs,
+                      std::uint32_t firstTick) {
+    ensureParentDir(path);
+    std::ofstream f(path);
+    if (!f) return false;
+    f << "tick,tick_ns,phase,phase_begin,phase_end,worker,start,end,longest_task,tasks,cpu_start,cpu_end,slept\n";
+    for (std::size_t t = 0; t < tickNs.size(); ++t) {
+        for (std::size_t p = firstPhase[t]; p < firstPhase[t + 1]; ++p) {
+            const PhaseTrace& phase = jobs.phaseTrace(p);
+            for (std::uint32_t w = 0; w < jobs.threadCount(); ++w) {
+                const WorkerSpan& s = jobs.workerSpan(p, w);
+                f << (firstTick + t) << ',' << tickNs[t] << ',' << (p - firstPhase[t]) << ','
+                  << (phase.begin - tickStart[t]) << ',' << (phase.end - tickStart[t]) << ',' << w << ','
+                  << (s.start - tickStart[t]) << ',' << (s.end - tickStart[t]) << ',' << s.longestTask << ','
+                  << s.tasks << ',' << s.cpuStart << ',' << s.cpuEnd << ',' << (s.slept ? 1 : 0) << '\n';
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 int runBench(const Options& o, std::ostream& out, std::ostream& err) {
@@ -49,6 +74,21 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     if (!sim) return 2;
 
     for (std::uint32_t t = 0; t < o.warmup; ++t) sim->step();
+
+    JobSystem* traced = nullptr;
+    std::vector<std::size_t> firstPhase;
+    std::vector<std::int64_t> tickStart;
+    if (!o.threadTraceCsv.empty()) {
+        traced = sim->jobSystem();
+        if (!traced) {
+            err << "--thread-trace needs a threaded version: --impl simd with --threads above 1\n";
+            return 2;
+        }
+        constexpr std::size_t kMaxPhasesPerTick = 8;
+        traced->startTrace(o.ticks * kMaxPhasesPerTick);
+        firstPhase.assign(o.ticks + 1, 0);
+        tickStart.assign(o.ticks, 0);
+    }
 
     std::vector<std::int64_t> tickNs(o.ticks);
     std::vector<std::uint64_t> tickHash(o.ticks, 0);
@@ -64,6 +104,10 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         const std::int64_t start = nowNs();
         sim->step();
         tickNs[t] = nowNs() - start;
+        if (traced) {
+            tickStart[t] = start;
+            firstPhase[t + 1] = traced->tracedPhases();
+        }
 
         // Outside the timed region. Hashing walks the whole state, which changes what is in the
         // caches for the next tick, so timing runs use --hash-every 0 (see docs/measurement.md).
@@ -106,6 +150,11 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
           << " arrivals=" << (nav->arrivals - navBefore.arrivals);
         navCsv = c.str();
         navText = t.str();
+    }
+
+    if (traced && !writeThreadTrace(o.threadTraceCsv, *traced, firstPhase, tickStart, tickNs, o.warmup + 1)) {
+        err << "cannot write " << o.threadTraceCsv << '\n';
+        return 2;
     }
 
     if (!o.ticksCsv.empty()) {
