@@ -94,3 +94,19 @@ TEST_CASE("soa: the phase-split profile step gives the same state as the fused s
     }
     CHECK(fused.neighborTests() == phased.neighborTests());
 }
+
+TEST_CASE("interleave: A/B timing of soa and grid reports the same final state") {
+    Options o;
+    o.headless = true;
+    o.impl = "grid";
+    o.interleaveWith = "soa";
+    o.scenario.agentCount = 2000;
+    o.warmup = 5;
+    o.ticks = 20;
+    std::ostringstream out, err;
+    CHECK(runInterleave(o, out, err) == 0);
+    const std::string report = out.str() + err.str();
+    INFO(report);
+    CHECK(out.str().find("pair ratio soa/grid") != std::string::npos);
+    CHECK(out.str().find("same final fingerprint") != std::string::npos);
+}

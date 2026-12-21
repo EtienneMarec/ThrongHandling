@@ -5,6 +5,7 @@
 #include "core/stats.h"
 #include "sim/soa/soa_sim.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -216,6 +217,66 @@ int runPhases(const Options& o, std::ostream& out, std::ostream& err) {
         }
     }
     return 0;
+}
+
+int runInterleave(const Options& o, std::ostream& out, std::ostream& err) {
+    auto a = make(o.impl, o, err);
+    auto b = make(o.interleaveWith, o, err);
+    if (!a || !b) return 2;
+
+    for (std::uint32_t t = 0; t < o.warmup; ++t) {
+        a->step();
+        b->step();
+    }
+    std::vector<std::int64_t> ta(o.ticks), tb(o.ticks);
+    std::vector<double> ratio(o.ticks);
+    for (std::uint32_t t = 0; t < o.ticks; ++t) {
+        std::int64_t start = nowNs();
+        a->step();
+        ta[t] = nowNs() - start;
+        start = nowNs();
+        b->step();
+        tb[t] = nowNs() - start;
+        ratio[t] = ta[t] == 0 ? 0.0 : static_cast<double>(tb[t]) / static_cast<double>(ta[t]);
+    }
+    std::sort(ratio.begin(), ratio.end());
+    const double ratioMedian = ratio[(ratio.size() - 1) / 2];
+
+    std::vector<AgentSnapshot> sa, sb;
+    a->snapshot(sa);
+    b->snapshot(sb);
+    const std::uint64_t fa = fingerprint(sa), fb = fingerprint(sb);
+    const TickStats s1 = computeStats(ta), s2 = computeStats(tb);
+    const double n = o.scenario.agentCount;
+
+    if (!o.summaryCsv.empty()) {
+        ensureParentDir(o.summaryCsv);
+        const bool fresh = !std::filesystem::exists(o.summaryCsv) || std::filesystem::file_size(o.summaryCsv) == 0;
+        std::ofstream f(o.summaryCsv, std::ios::app);
+        if (!f) {
+            err << "cannot write " << o.summaryCsv << '\n';
+            return 2;
+        }
+        if (fresh) {
+            f << "impl_a,impl_b,agents,seed,warmup,ticks,median_us_a,median_us_b,p99_us_a,p99_us_b,ns_per_agent_a,"
+                 "ns_per_agent_b,pair_ratio_median,same_fingerprint,label\n";
+        }
+        f << std::fixed << std::setprecision(3);
+        f << o.impl << ',' << o.interleaveWith << ',' << o.scenario.agentCount << ',' << o.scenario.seed << ','
+          << o.warmup << ',' << o.ticks << ',' << s1.medianUs << ',' << s2.medianUs << ',' << s1.p99Us << ','
+          << s2.p99Us << ',' << s1.medianUs * 1000.0 / n << ',' << s2.medianUs * 1000.0 / n << ',' << ratioMedian
+          << ',' << (fa == fb ? 1 : 0) << ',' << o.label << '\n';
+    }
+
+    out << std::fixed << std::setprecision(1);
+    out << "interleave agents=" << o.scenario.agentCount << " ticks=" << o.ticks << '\n';
+    out << "  " << o.impl << ": median_us=" << s1.medianUs << " p99_us=" << s1.p99Us
+        << " ns_per_agent=" << s1.medianUs * 1000.0 / n << '\n';
+    out << "  " << o.interleaveWith << ": median_us=" << s2.medianUs << " p99_us=" << s2.p99Us
+        << " ns_per_agent=" << s2.medianUs * 1000.0 / n << '\n';
+    out << std::setprecision(3) << "  pair ratio " << o.interleaveWith << '/' << o.impl << " median=" << ratioMedian
+        << (fa == fb ? "  same final fingerprint" : "  FINAL FINGERPRINTS DIFFER") << '\n';
+    return fa == fb ? 0 : 1;
 }
 
 } // namespace throng

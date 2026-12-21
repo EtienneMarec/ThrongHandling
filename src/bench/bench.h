@@ -18,4 +18,11 @@ int runCompare(const Options& options, std::ostream& out, std::ostream& err);
 // median time of each phase, plus two probes (wander draws; distance tests without keeping terms). Returns 0 on success, 2 on a setup error.
 int runPhases(const Options& options, std::ostream& out, std::ostream& err);
 
+// A/B timing of options.impl against options.interleaveWith: one instance of each on the same scenario, stepped
+// in turn (A, B, A, B, ...), so both see the same machine conditions; a background load slows both alike, and
+// the ratio of their times holds better than either time alone. Reports the median and p99 of each, and the
+// median of the per-pair ratio B/A. Also checks that both end with the same fingerprint. Returns 0 on success,
+// 1 if the final fingerprints differ, 2 on a setup error.
+int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
+
 } // namespace throng

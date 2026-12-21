@@ -35,6 +35,7 @@ std::string usage() {
            "  --label TEXT          free text copied into the summary row\n"
            "  --compare-with NAME   run --impl and NAME in lock-step, report the first divergence\n"
            "  --phases              profile: time each phase of a tick (soa only); --summary-csv gets one row per phase\n"
+           "  --interleave NAME     A/B timing: run --impl and NAME on the same scenario, one tick each in turn\n"
            "\n"
            "Viewer (default):\n"
            "  --start-tick T        simulate T ticks before opening the window\n"
@@ -87,6 +88,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--label") ok = text(o.label);
         else if (a == "--compare-with") ok = text(o.compareWith);
         else if (a == "--phases") o.phases = true;
+        else if (a == "--interleave") ok = text(o.interleaveWith);
         else if (a == "--start-tick") ok = number(o.startTick);
         else if (a == "--frames") ok = number(o.frames);
         else if (a == "--screenshot") ok = text(o.screenshot);

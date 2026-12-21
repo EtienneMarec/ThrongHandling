@@ -33,6 +33,14 @@ Every number in this repository comes from `python tools/run_all.py` and follows
   reported too.
 - Reported: median, p95, p99, maximum. The maximum is kept as information; it mostly measures the OS.
 
+## A/B comparisons while optimizing
+
+- `throng --headless --impl A --interleave B` steps one instance of each version on the same scenario in turn
+  (A, B, A, B, ...) and reports the median of the per-pair ratio B/A, plus the final fingerprints of both.
+- Both versions see the same machine conditions tick by tick, so a light background load (browser, editor)
+  slows both alike and the ratio stays usable. It decides whether a change is kept; the absolute numbers of a
+  version still come from the idle-machine sweep of `tools/run_all.py`.
+
 ## Budget
 
 - 4 ms of wall time per tick for all AI layers.

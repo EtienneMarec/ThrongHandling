@@ -29,6 +29,7 @@ struct Options {
     std::string label;               // free text copied into the summary row
     std::string compareWith;         // run `impl` and this one in lock-step, report the first divergence
     bool phases = false;             // profile: time each phase of a tick (soa only)
+    std::string interleaveWith;      // A/B timing: run `impl` and this one on the same scenario, ticks alternating
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens
