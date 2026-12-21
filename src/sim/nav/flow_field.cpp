@@ -71,7 +71,8 @@ FlowFieldBuilder::Status FlowFieldBuilder::run(std::uint32_t budget, std::uint64
         // cells that can step here.
         forEachStep(*grid_, top.cell, [&](std::uint32_t next, std::uint32_t step) {
             if (closed_[next] == search_) return;
-            const std::uint32_t c = top.cost + step;
+            // The path goes next -> top: it enters top, so top's extra cost counts.
+            const std::uint32_t c = top.cost + step + grid_->extra[top.cell];
             if (seen_[next] == search_ && c >= cost_[next]) return;
             seen_[next] = search_;
             cost_[next] = c;

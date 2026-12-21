@@ -66,3 +66,27 @@ TEST_CASE("city: walls, squares and buildings in plausible shares") {
     // A world too small for a block is open ground.
     CHECK(city::generate(30.0f, 1).walkableCount() == 30u * 30u);
 }
+
+TEST_CASE("city: walkable cells touching a wall cost extra to enter, the others do not") {
+    const NavGrid g = city::generate(200.0f, 3);
+    std::size_t marked = 0;
+    for (std::uint32_t y = 0; y < g.height; ++y) {
+        for (std::uint32_t x = 0; x < g.width; ++x) {
+            const std::uint32_t c = g.index(x, y);
+            if (!g.walkable(c)) continue;
+            bool touches = false;
+            for (std::int64_t dy = -1; dy <= 1; ++dy)
+                for (std::int64_t dx = -1; dx <= 1; ++dx) touches = touches || !g.walkable(x + dx, y + dy);
+            CHECK(g.extra[c] == (touches ? city::kWallClearanceCost : 0));
+            marked += touches;
+        }
+    }
+    CHECK(marked > 0);
+}
+
+TEST_CASE("city: street cells are outside every block") {
+    const NavGrid g = city::generate(300.0f, 8);
+    for (std::uint32_t y = 0; y < g.height; ++y)
+        for (std::uint32_t x = 0; x < g.width; ++x)
+            if (city::isStreet(g.width, x, y)) CHECK(g.walkable(x, y));
+}

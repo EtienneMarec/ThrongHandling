@@ -46,7 +46,7 @@ TEST_CASE("flow field: from any walkable cell, the directions walk a shortest pa
                     if (n == next) step = s;
                 });
                 legal = step != 0;
-                cost += step;
+                cost += step + g.extra[next];
                 cell = next;
                 ++steps;
             }

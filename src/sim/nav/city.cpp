@@ -65,6 +65,19 @@ void building(NavGrid& g, std::uint32_t x0, std::uint32_t y0, std::uint64_t seed
     }
 }
 
+// Sets the extra cost of every walkable cell that touches a wall.
+void markWallClearance(NavGrid& g) {
+    for (std::uint32_t y = 0; y < g.height; ++y) {
+        for (std::uint32_t x = 0; x < g.width; ++x) {
+            if (!g.walkable(x, y)) continue;
+            bool touches = false;
+            for (std::int64_t dy = -1; dy <= 1; ++dy)
+                for (std::int64_t dx = -1; dx <= 1; ++dx) touches = touches || !g.walkable(x + dx, y + dy);
+            g.extra[g.index(x, y)] = touches ? kWallClearanceCost : 0;
+        }
+    }
+}
+
 } // namespace
 
 NavGrid generate(float side, std::uint64_t seed) {
@@ -72,7 +85,10 @@ NavGrid generate(float side, std::uint64_t seed) {
     const auto cells = static_cast<std::uint32_t>(std::ceil(side / kCellSize));
     g.reset(cells < 1 ? 1 : cells, cells < 1 ? 1 : cells, kCellSize);
     const std::uint32_t period = kBlock + kStreet;
-    if (g.width < kStreet + kBlock + kStreet) return g; // too small for one block: open ground
+    if (g.width < kStreet + kBlock + kStreet) { // too small for one block: open ground
+        markWallClearance(g);
+        return g;
+    }
     const std::uint32_t perAxis = (g.width - kStreet) / period;
     for (std::uint32_t by = 0; by < perAxis; ++by) {
         for (std::uint32_t bx = 0; bx < perAxis; ++bx) {
@@ -87,6 +103,7 @@ NavGrid generate(float side, std::uint64_t seed) {
             }
         }
     }
+    markWallClearance(g);
     return g;
 }
 

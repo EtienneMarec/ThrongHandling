@@ -12,7 +12,8 @@ using nav::AStar;
 
 namespace {
 
-// Reference: Dijkstra over the same steps, cost from `start` to every cell (kNoCell if unreachable).
+// Reference: Dijkstra over the same steps and costs (step + extra cost of the entered cell), cost from `start` to
+// every cell (kNoCell if unreachable).
 std::vector<std::uint32_t> dijkstra(const NavGrid& g, std::uint32_t start) {
     std::vector<std::uint32_t> dist(g.blocked.size(), nav::kNoCell);
     using Item = std::pair<std::uint32_t, std::uint32_t>;
@@ -24,9 +25,10 @@ std::vector<std::uint32_t> dijkstra(const NavGrid& g, std::uint32_t start) {
         q.pop();
         if (d != dist[c]) continue;
         nav::forEachStep(g, c, [&](std::uint32_t n, std::uint32_t step) {
-            if (d + step < dist[n]) {
-                dist[n] = d + step;
-                q.push({d + step, n});
+            const std::uint32_t nd = d + step + g.extra[n];
+            if (nd < dist[n]) {
+                dist[n] = nd;
+                q.push({nd, n});
             }
         });
     }
@@ -51,7 +53,7 @@ std::uint32_t walkCost(const NavGrid& g, const std::vector<std::uint32_t>& path,
             if (n == path[k + 1]) step = s;
         });
         legal = step != 0 && g.walkable(path[k]); // a step forEachStep allows: walkable, no corner cut
-        cost += step;
+        cost += step + g.extra[path[k + 1]];
     }
     return cost;
 }

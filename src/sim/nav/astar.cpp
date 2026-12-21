@@ -58,7 +58,7 @@ AStar::Status AStar::run(std::uint32_t budget, std::uint64_t& used) {
         }
         forEachStep(*grid_, top.cell, [&](std::uint32_t next, std::uint32_t step) {
             if (closed_[next] == search_) return;
-            const std::uint32_t g = top.g + step;
+            const std::uint32_t g = top.g + step + grid_->extra[next];
             if (seen_[next] == search_ && g >= g_[next]) return;
             seen_[next] = search_;
             g_[next] = g;
