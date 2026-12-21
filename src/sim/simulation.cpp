@@ -1,5 +1,6 @@
 #include "sim/simulation.h"
 
+#include "sim/avoid/avoid_sim.h"
 #include "sim/city/city_sim.h"
 #include "sim/city/city_simd.h"
 #include "sim/drift/drift_sim.h"
@@ -14,14 +15,21 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 11> kNames = {
+constexpr std::array<std::string_view, 12> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
-    "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd"};
+    "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd",
+    "avoid-separation"};
 
 } // namespace
 
 std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const ScenarioConfig& scenario,
                                            const RunOptions& options) {
+    const bool avoid = impl == "avoid-separation";
+    if (avoid != (scenario.scene != SceneKind::None)) return nullptr; // scenes are for step 6 versions only
+    if (avoid) {
+        if (options.threads != 1 || scenario.agentCount > sceneCapacity(scenario.scene)) return nullptr;
+        return std::make_unique<AvoidSimulation>(scenario);
+    }
     if (impl == "drift") {
         if (options.threads != 1) return nullptr;
         return std::make_unique<DriftSimulation>(scenario);

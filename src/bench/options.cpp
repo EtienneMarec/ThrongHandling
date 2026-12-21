@@ -22,13 +22,15 @@ std::string usage() {
            "Scenario:\n"
            "  --impl NAME           simulation version: drift, naive, grid, soa, simd, city-astar,\n"
            "                        city-hpa, city-flow, city-astar-simd, city-hpa-simd,\n"
-           "                        city-flow-simd (default naive)\n"
+           "                        city-flow-simd, avoid-separation (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
            "  --threads K           worker threads (default 1)\n"
            "  --destinations D      step 5: shared destinations (default 10)\n"
            "  --path-budget N       step 5: path work per tick, node expansions or settled cells (default 20000)\n"
+           "  --scene S             step 6: crossing, door, door-both-ways or circle (avoid-* versions)\n"
+           "  --scene-report        step 6: run --scene to its end (at most --ticks) and report its metrics\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
            "  --hpa-cluster C       cluster side for --nav-bench hpa (default 16)\n"
@@ -91,6 +93,18 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--threads") ok = number(o.run.threads);
         else if (a == "--threads-b") ok = number(o.runB.threads);
         else if (a == "--destinations") ok = number(o.scenario.destinations);
+        else if (a == "--scene") {
+            std::string scene;
+            ok = text(scene);
+            for (const SceneKind k : {SceneKind::Crossing, SceneKind::Door, SceneKind::DoorBothWays, SceneKind::Circle}) {
+                if (scene == sceneName(k)) o.scenario.scene = k;
+            }
+            if (ok && o.scenario.scene == SceneKind::None) {
+                r.error = "unknown scene: " + scene;
+                ok = false;
+            }
+        }
+        else if (a == "--scene-report") o.sceneReport = true;
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
         else if (a == "--nav-bench") ok = text(o.navBench);
         else if (a == "--requests") ok = number(o.requests);

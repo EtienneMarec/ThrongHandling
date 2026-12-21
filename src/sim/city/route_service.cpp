@@ -273,29 +273,4 @@ Vec2 RouteService::desiredVelocity(Route& a, Vec2 position, bool& lost) const {
     return to * (speed / dist);
 }
 
-bool RouteService::open(Vec2 p) const {
-    const float extent = static_cast<float>(grid_.width) * grid_.cellSize;
-    if (!(p.x >= 0.0f && p.y >= 0.0f && p.x < extent && p.y < extent)) return false;
-    return grid_.walkable(grid_.cellAt(p));
-}
-
-Vec2 RouteService::moveWithWalls(Vec2 p, Vec2 to, Vec2& velocity) const {
-    if (open(to)) {
-        // A diagonal move between two wall cells that touch at a corner would cross the corner: blocked.
-        const std::uint32_t from = grid_.cellAt(p), dest = grid_.cellAt(to);
-        const bool diagonal = grid_.cellX(from) != grid_.cellX(dest) && grid_.cellY(from) != grid_.cellY(dest);
-        if (!diagonal || open({to.x, p.y}) || open({p.x, to.y})) return to;
-    }
-    if (open({to.x, p.y})) {
-        velocity.y = 0.0f;
-        return {to.x, p.y};
-    }
-    if (open({p.x, to.y})) {
-        velocity.x = 0.0f;
-        return {p.x, to.y};
-    }
-    velocity = {0.0f, 0.0f};
-    return p;
-}
-
 } // namespace throng

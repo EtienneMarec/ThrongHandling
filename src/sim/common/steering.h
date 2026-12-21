@@ -48,7 +48,8 @@ enum Stream : std::uint32_t {
     kGoalBase = 1000,  // kGoalBase + 2*attempt (+1 for y), drawn at the tick the goal is reached
     kSpawnDirBase = 3000, // kSpawnDirBase + 2*attempt (+1 for y), initial wander vector
     kCityBase = 5000,     // city generation (sim/nav/city.cpp): kCityBase + 0..99, drawn per block at tick 0
-    kNavBase = 6000,      // step 5 agents (sim/city/city_sim.cpp): kNavBase + 0..999
+    kNavBase = 6000,      // step 5 agents (sim/city/route_service.cpp): kNavBase + 0..999
+    kSceneBase = 7000,    // step 6 scenes (sim/avoid/scene.cpp): kSceneBase + 0..99, drawn at tick 0
 };
 
 // Separation term of one neighbor: (p_i - p_j) / d^2, so the push grows as 1/d. Returns false, and leaves
@@ -116,6 +117,26 @@ inline AgentState spawn(float side, std::uint64_t seed, std::uint32_t id) {
     }
     s.goal = newGoal(s.position, side, seed, id, 0);
     return s;
+}
+
+inline constexpr float kKeepRight = 1.0f; // share of the head-on separation turned to the right
+
+// Keep right (steps 5 and 6): the part of the separation that pushes straight back against the desired direction is
+// turned to the right of it, so two agents meeting head-on step aside instead of stopping face to face.
+inline Vec2 keepRight(Vec2 push, Vec2 desired) {
+    const float desired2 = lengthSquared(desired);
+    const float against = dot(push, desired);
+    if (desired2 > 0.0f && against < 0.0f) {
+        const Vec2 right{desired.y, -desired.x};
+        push = push + right * (-against / desired2) * kKeepRight;
+    }
+    return push;
+}
+
+// Next velocity without wander (steps 5 and 6).
+inline Vec2 steerVelocity(Vec2 velocity, Vec2 desired, Vec2 push) {
+    const Vec2 force = truncate((desired - velocity) * kWeightArrive + push * kWeightSeparation, kMaxForce);
+    return truncate(velocity + force * kDt, kMaxSpeed);
 }
 
 // Next state of one agent, from its own state and the separation sum over its neighbors at the current tick.

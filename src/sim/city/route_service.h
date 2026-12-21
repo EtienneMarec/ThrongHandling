@@ -4,6 +4,7 @@
 #include "sim/nav/flow_field.h"
 #include "sim/nav/hpa.h"
 #include "sim/nav/nav_grid.h"
+#include "sim/nav/walls.h"
 #include "sim/simulation.h"
 
 #include <deque>
@@ -23,7 +24,6 @@ namespace throng {
 enum class NavMethod { AStar, Hpa, Flow };
 
 inline constexpr float kPlaceRadius = 4.0f;  // m; a destination is a place: reached anywhere inside this distance
-inline constexpr float kKeepRight = 1.0f;    // share of the head-on separation turned to the right
 inline constexpr std::uint32_t kProgressTicks = 300; // progress check period (5 s), counted from the route's start
 inline constexpr float kMinProgress = 1.0f;  // m; less than this between two checks gives the route up
 
@@ -63,7 +63,7 @@ public:
     // if it sees no cell of its path any more: it must then replan().
     Vec2 desiredVelocity(Route& a, Vec2 position, bool& lost) const;
     // Next position from p moving to `to`, with the walls (velocity components zeroed where a wall stops it).
-    Vec2 moveWithWalls(Vec2 p, Vec2 to, Vec2& velocity) const;
+    Vec2 moveWithWalls(Vec2 p, Vec2 to, Vec2& velocity) const { return throng::moveWithWalls(grid_, p, to, velocity); }
 
     Vec2 goal(const Route& a) const { return goals_[a.destination]; }
     const std::vector<std::uint32_t>& destinationCells() const { return destinations_; }
@@ -78,7 +78,6 @@ private:
     void serveFlow(std::span<Route> routes, std::uint32_t tick);
     // True if the segment crosses walkable cells only (a corner between two walls blocks it). Up to 64 cells.
     bool clearLine(Vec2 from, Vec2 to) const;
-    bool open(Vec2 p) const;
     // Random point in a random walkable cell, drawn from (seed, id, tick).
     Vec2 spawnPosition(std::uint32_t id, std::uint32_t tick) const;
     // Draws a destination other than the current one (when there is another) and asks for a route.

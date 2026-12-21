@@ -26,6 +26,10 @@ int runPhases(const Options& options, std::ostream& out, std::ostream& err);
 // Step 5: times single path requests on the scenario's city (--nav-bench astar|hpa|flow, --requests R).
 int runNavBench(const Options& options, std::ostream& out, std::ostream& err);
 
+// Step 6: runs a scene until every agent has left or for --ticks, and reports overlaps, door flow, stuck agents,
+// travel times and the cost per agent (--scene NAME --scene-report). Returns 0 on success, 2 on a setup error.
+int runSceneReport(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

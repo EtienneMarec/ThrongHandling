@@ -8,6 +8,8 @@ target_link_libraries(throng_core PUBLIC throng_flags)
 # throng_sim : every simulation version. Never links raylib, never includes OS headers.
 add_library(throng_sim STATIC
     sim/simulation.cpp
+    sim/avoid/avoid_sim.cpp
+    sim/avoid/scene.cpp
     sim/city/city_sim.cpp
     sim/city/city_simd.cpp
     sim/city/route_service.cpp
@@ -29,7 +31,9 @@ target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
 add_library(throng_bench STATIC
     bench/bench.cpp
     bench/nav_bench.cpp
-    bench/options.cpp)
+    bench/options.cpp
+    bench/scene_bench.cpp
+    bench/scene_metrics.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)
 
 # throng : the executable. `--headless` runs the bench; otherwise it opens the viewer.

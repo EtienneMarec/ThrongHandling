@@ -1,0 +1,128 @@
+#include "bench/scene_metrics.h"
+#include "sim/avoid/avoid_sim.h"
+#include "sim/nav/walls.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <vector>
+
+using namespace throng;
+
+namespace {
+
+ScenarioConfig sceneScenario(SceneKind kind, std::uint32_t agents, std::uint64_t seed = 1) {
+    ScenarioConfig s;
+    s.scene = kind;
+    s.agentCount = agents;
+    s.seed = seed;
+    return s;
+}
+
+struct Case {
+    SceneKind kind;
+    std::uint32_t agents;
+};
+const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200}};
+
+} // namespace
+
+TEST_CASE("scenes: agents start on open ground, apart from each other, and depend on the seed") {
+    for (const Case c : kCases) {
+        INFO(sceneName(c.kind));
+        for (const std::uint32_t n : {c.agents, sceneCapacity(c.kind)}) {
+            const Scene s = makeScene(c.kind, n, 1);
+            REQUIRE(s.agents.size() == n);
+            std::uint32_t bad = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                if (!isOpen(s.grid, s.agents[i].start) || s.finished(s.agents[i], s.agents[i].start)) ++bad;
+                if (!(s.agents[i].pathLength > 0.0f)) ++bad;
+                for (std::size_t j = i + 1; j < n; ++j)
+                    if (lengthSquared(s.agents[i].start - s.agents[j].start) < 4.0f * kAgentRadius * kAgentRadius) ++bad;
+            }
+            CHECK(bad == 0);
+            CHECK_FALSE(makeScene(c.kind, n, 2).agents[0].start == s.agents[0].start);
+        }
+    }
+}
+
+TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest way") {
+    for (const Case c : kCases) {
+        INFO(sceneName(c.kind));
+        for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+            AvoidSimulation sim(sceneScenario(c.kind, 1, seed));
+            SceneMetrics m(sim.scene());
+            while (sim.tick() < 7200 && sim.presentCount() > 0) {
+                sim.step();
+                m.add(sim.tick(), sim.positions(), sim.finishTicks());
+            }
+            const SceneReport r = m.report();
+            CHECK(r.finishedShare == 1.0);
+            // Plus the time to get to full speed (0.5 s at 3 m/s2 would lose 0.25 s; "arrive" eases in slower).
+            CHECK(r.timeRatioP50 > 0.99);
+            CHECK(r.timeRatioP50 < 1.25);
+            CHECK(r.stuckEvents == 0);
+        }
+    }
+}
+
+TEST_CASE("avoid sim: same seed, same run; never inside a wall; whoever leaves stays out") {
+    for (const Case c : kCases) {
+        INFO(sceneName(c.kind));
+        AvoidSimulation a(sceneScenario(c.kind, c.agents)), b(sceneScenario(c.kind, c.agents));
+        std::vector<AgentSnapshot> sa, sb;
+        std::uint32_t inWall = 0, different = 0, back = 0, before = a.presentCount();
+        for (std::uint32_t t = 0; t < 2400; ++t) {
+            a.step();
+            b.step();
+            a.snapshot(sa);
+            b.snapshot(sb);
+            different += fingerprint(sa) != fingerprint(sb);
+            for (const AgentSnapshot& s : sa) inWall += !isOpen(a.scene().grid, s.position);
+            back += a.presentCount() > before;
+            before = a.presentCount();
+        }
+        CHECK(different == 0);
+        CHECK(inWall == 0);
+        CHECK(back == 0);
+        CHECK(a.presentCount() < c.agents);
+    }
+}
+
+TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on hand-made positions") {
+    Scene s;
+    s.kind = SceneKind::Door;
+    // Ten agents, 1 m apart in y except the first two, that go through the door one every 30 ticks.
+    for (std::uint32_t i = 0; i < 10; ++i) {
+        SceneAgent a;
+        a.start = {15.0f, 5.0f + static_cast<float>(i)};
+        a.finish = {32.0f, 0.0f};
+        a.pathLength = 15.0f; // 10 s at full speed
+        s.agents.push_back(a);
+    }
+    s.agents[1].start.y = 5.4f; // 0.1 m deep into the first
+    SceneMetrics m(s);
+    std::vector<Vec2> p;
+    for (const SceneAgent& a : s.agents) p.push_back(a.start);
+    std::vector<std::uint32_t> finish(10, AvoidSimulation::kNotFinished);
+    for (std::uint32_t t = 1; t <= 900; ++t) {
+        // From tick 330 on, agent i is through the door at tick 330 + 30 i; all leave at tick 900.
+        for (std::uint32_t i = 0; i < 10; ++i) {
+            if (t == 330 + 30 * i) p[i].x = 25.0f;
+            if (t == 900) finish[i] = 900;
+        }
+        m.add(t, p, finish);
+    }
+    const SceneReport r = m.report();
+    CHECK(r.finishedShare == 1.0);
+    CHECK(r.timeRatioP50 == doctest::Approx(1.5));
+    // Agents 0 and 1 overlap at every tick but the 30 when only the first is through: 869 pairs over 899 ticks.
+    CHECK(r.overlapsPerAgentTick == doctest::Approx(2.0 * 869 / (899.0 * 10)));
+    CHECK(r.depthMax == doctest::Approx(0.1).epsilon(0.001));
+    CHECK(r.depthP99 == doctest::Approx(0.1).epsilon(0.002));
+    CHECK(r.doorPassages == 10);
+    CHECK(r.doorFlow == doctest::Approx(2.0)); // one every half second
+    // Still during the first 5 s, through the door during the next: one period each.
+    CHECK(r.stuckEvents == 10);
+    CHECK(r.stuckShare == 1.0);
+}

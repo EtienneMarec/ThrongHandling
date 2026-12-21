@@ -60,6 +60,9 @@ public:
     virtual const NavGrid* navGrid() const { return nullptr; }
     virtual const NavStats* navStats() const { return nullptr; }
 
+    // Step 6: false for an agent that has left the scene.
+    virtual bool present(std::uint32_t /*id*/) const { return true; }
+
     // The threads of this version, for the bench's thread trace; nullptr without a job system.
     virtual JobSystem* jobSystem() { return nullptr; }
 };

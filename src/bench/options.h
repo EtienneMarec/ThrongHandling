@@ -36,6 +36,8 @@ struct Options {
     std::uint32_t requests = 200;    // requests measured by --nav-bench (--warmup requests before them)
     std::uint32_t hpaCluster = 16;   // cluster side for --nav-bench hpa
 
+    bool sceneReport = false;        // step 6: metrics of --scene
+
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens
     std::uint32_t frames = 0;        // exit after this many frames; 0 = run until the window closes

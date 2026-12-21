@@ -1,6 +1,7 @@
 #include "app/viewer.h"
 
 #include "core/clock.h"
+#include "sim/avoid/avoid_sim.h"
 #include "sim/simulation.h"
 
 #include <raylib.h>
@@ -14,7 +15,7 @@ namespace throng {
 namespace {
 
 constexpr int kMaxTicksPerFrame = 4;   // beyond that the simulation runs slower than real time
-constexpr float kAgentRadius = 0.3f;   // meters, display only
+constexpr float kDrawnRadius = 0.3f;   // meters, display only; step 6 agents have a real radius
 
 } // namespace
 
@@ -73,8 +74,12 @@ int runViewer(const Options& o) {
         const float h = static_cast<float>(GetScreenHeight());
         Camera2D camera{};
         camera.offset = {w * 0.5f, h * 0.5f};
-        camera.target = {side * 0.5f, side * 0.5f};
-        camera.zoom = std::min(w, h) * 0.92f / side;
+        // Step 6 scenes are not square.
+        const NavGrid* extent = sim->navGrid();
+        const float worldW = extent ? static_cast<float>(extent->width) * extent->cellSize : side;
+        const float worldH = extent ? static_cast<float>(extent->height) * extent->cellSize : side;
+        camera.target = {worldW * 0.5f, worldH * 0.5f};
+        camera.zoom = std::min(w / worldW, h / worldH) * 0.92f;
 
         BeginDrawing();
         ClearBackground(Color{24, 26, 30, 255});
@@ -84,9 +89,13 @@ int runViewer(const Options& o) {
             DrawTexturePro(walls, {0.0f, 0.0f, gw, gh}, {0.0f, 0.0f, gw * grid->cellSize, gh * grid->cellSize}, {0.0f, 0.0f},
                            0.0f, WHITE);
         }
-        DrawRectangleLinesEx({0.0f, 0.0f, side, side}, 2.0f / camera.zoom, Color{90, 96, 110, 255});
+        DrawRectangleLinesEx({0.0f, 0.0f, worldW, worldH}, 2.0f / camera.zoom, Color{90, 96, 110, 255});
+        const auto* avoid = dynamic_cast<const AvoidSimulation*>(sim.get());
         for (const AgentSnapshot& a : snap) {
-            DrawCircleV({a.position.x, a.position.y}, kAgentRadius, Color{240, 180, 60, 255});
+            if (!sim->present(a.id)) continue;
+            const bool other = avoid && avoid->scene().agents[a.id].direction < 0.0f;
+            DrawCircleV({a.position.x, a.position.y}, avoid ? kAgentRadius : kDrawnRadius,
+                        other ? Color{80, 170, 250, 255} : Color{240, 180, 60, 255});
         }
         EndMode2D();
 

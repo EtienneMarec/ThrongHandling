@@ -459,3 +459,23 @@ ticks.
   of sight per agent and per tick), not told apart yet.
 
 `python tools/run_all.py --steps 5b` gives the agent counts on 1 and 6 threads; it waits for an idle machine.
+
+## 2026-12-21 — Step 6a: scenes and metrics, separation measured
+
+Four fixed scenes (`src/sim/avoid/scene.h`): two groups crossing in a corridor, a 2 m door one way and both ways, a
+circle. Agents are disks of radius 0.25 m, which the separation does not know. The metrics depend on the seed only, so
+they hold on a busy machine; the cost per agent waits for an idle one. Full table: `results/step6/report.md`, 5 seeds,
+120 s at most.
+
+- **Separation does not keep bodies apart in a crowd.** One way through the door, an agent overlaps 0.41 others at any
+  time on average, and the overlaps reach 50 cm: two agents at the same point. The push grows as 1/d but the force is
+  capped at 3 m/s², so a crowd that pushes from behind wins. The screenshots show the pile-ups along the walls, which
+  stop an agent's center, not its body.
+- **The circle is easy** (0.0001 overlap per agent, travel 1.43 times the shortest): keeping right turns the whole
+  crowd the same way.
+- **The door lets 3.0 agents per second through one way, 2.8 both ways.** Agents pass by overlapping, so an avoidance
+  that forbids it may well let fewer through: the flow must be read next to the overlaps.
+- **"Stuck" also counts queueing.** Less than 1 m in 5 s holds for 31 % of the agents one way, where nobody is blocked,
+  and 39 % both ways. The difference between the two doors, and the share that finishes, say more than the number alone.
+- At 3 agents per second, 300 agents need about 100 s for the door: "95 % finished in 120 s" leaves a method little room to be
+  slower than separation.

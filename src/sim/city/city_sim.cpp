@@ -47,18 +47,7 @@ void CitySimulation::step() {
         bool lost = false;
         const Vec2 desired = a.waiting() ? Vec2{0.0f, 0.0f} : routes_->desiredVelocity(a, self, lost);
         if (lost) routes_->replan(id, a, tick_);
-        Vec2 push = separation;
-        // Keep right: the part of the separation that pushes straight back against the desired direction is turned
-        // to the right of it, so two agents meeting head-on step aside instead of stopping face to face.
-        const float desired2 = lengthSquared(desired);
-        const float against = dot(push, desired);
-        if (desired2 > 0.0f && against < 0.0f) {
-            const Vec2 right{desired.y, -desired.x};
-            push = push + right * (-against / desired2) * kKeepRight;
-        }
-        Vec2 force = (desired - velocity_[id]) * kWeightArrive + push * kWeightSeparation;
-        force = truncate(force, kMaxForce);
-        Vec2 velocity = truncate(velocity_[id] + force * kDt, kMaxSpeed);
+        Vec2 velocity = steerVelocity(velocity_[id], desired, keepRight(separation, desired));
         const Vec2 position = routes_->moveWithWalls(self, self + velocity * kDt, velocity);
         nextPosition_[id] = position;
         nextVelocity_[id] = velocity;
