@@ -630,3 +630,38 @@ it once those in the door are 1 m out. Those who wait stand 5 m away and leave t
 
 Limits: one door, 2 m wide, 150 agents on each side, and a gate that knows every agent. In the city it needs a cheap way to
 count who waits at each door.
+
+## 2026-12-22 — Step 6d: ORCA in the city jams at the density of the project
+
+`city-flow-orca` (scalar reference) and `city-flow-orca-simd` (same storage and threads as the fast city, ORCA one agent at a
+time). Both use the code of the scenes, now in `src/sim/avoid/orca_agent.h`; 18 scene runs give the same results as before the
+move. Same bits every tick for 1, 2 and 6 threads (3 crowds, 700 ticks).
+
+### Before coding: where separation gives up (seeds 1–3, 20,000 agents)
+About a third of the agents that move less than 1 m in 5 s are within 5 m of a door, half are on open ground. Those have 2
+neighbors within 1 m, about as many as anybody, and still move at 0.6 m/s: they are not in a jam.
+
+### Result, seeds 1–5 (`results/step6d/report.md`), medians per agent per minute
+
+| Agents | Per m² | Given up, separation | Given up, ORCA | Arrivals, separation | Arrivals, ORCA |
+|---:|---:|---:|---:|---:|---:|
+| 20,000 | 0.25 | 0.295 | 0.978 | 0.109 | 0.148 |
+| 5,000 | 0.25 | 0.256 | 1.472 | 0.404 | 0.495 |
+| 5,000 | 0.1 | 0.225 | 0.084 | 0.257 | 0.459 |
+| 5,000 | 0.05 | 0.114 | 0.019 | 0.190 | 0.316 |
+
+- **The criteria fixed before fail**: at most half the routes given up (3.3 times as many instead), and at most half near the
+  doors (1.9 times as many). Arrivals are up by a third.
+- **ORCA wins in thin crowds**: at 0.05 per m², 6 times fewer routes given up and 66 % more arrivals. At 0.1 it wins on the
+  median, but its worst seed gives up more than separation's (0.484 against 0.277).
+- **Dense, it jams.** Agents that stand still have 9 neighbors within 1 m after 80 s, half of them are in ten places, and
+  their number grows with time (seed 103: 570, 676, 925, 1,624 every 20 s). With separation it stays near 500: agents walk
+  through each other, so nothing can block. The counts for ORCA therefore depend on when they are taken (60 to 120 s here).
+- **Doors are a quarter of it.** Letting one group through at a time would leave the other three quarters.
+
+### Tried and dropped
+Turning the wanted velocity to the right (by 0.2 and 0.5 of its length, 5,000 agents at 0.25, seeds 101 and 103): given up
+0.54–0.58 against 0.57–0.59 without. No gain.
+
+### Indicative cost (three runs at once on a busy machine; not a result)
+Median tick at 20,000 agents, 5 threads: 13–14 ms with ORCA, 2.3–2.6 ms with separation.
