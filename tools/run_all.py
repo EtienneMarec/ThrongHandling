@@ -889,7 +889,96 @@ def step5(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5}
+# --------------------------------------------------------------------------------------------
+# Step 5b: the same city on the simd arrays and the job system: how many agents fit the budget.
+# --------------------------------------------------------------------------------------------
+
+CITY_SIMD_METHODS = [("city-hpa", "HPA*", [5_000, 10_000, 20_000, 40_000]),
+                     ("city-flow", "flow field", [20_000, 50_000, 100_000, 200_000])]
+CITY_SIMD_DESTINATIONS = 10
+
+
+def city_simd_warmup(impl: str, n: int) -> int:
+    """Ticks to get past the cold start: HPA* spends about 3,000 work units per agent, a flow field one per cell."""
+    work = 3_000 * n if impl == "city-hpa" else CITY_SIMD_DESTINATIONS * 4 * n  # 4 m2 per agent, cells of 1 m2
+    return 300 + round(1.3 * work / PATH_BUDGET)
+
+
+def step5b(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step5b")
+    runs = 1 if quick else 3
+    ticks = 200 if quick else 600
+    masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
+    checks = []
+    for _, impl, _ in PATH_METHODS:
+        _, out = headless("--impl", f"{impl}-simd", "--threads", 6, "--compare-with", impl, "--agents", 3000,
+                          "--warmup", 0, "--ticks", 300 if quick else 900, affinity=masks[6])
+        checks.append({"check": f"compare mode, {impl}-simd on 6 threads vs {impl}, 3000 agents, every tick, field by "
+                                "field", "passed": out.startswith("IDENTICAL"), "detail": out})
+
+    methods = [(impl, name, agents[:2] if quick else agents) for impl, name, agents in CITY_SIMD_METHODS]
+    configs = [(impl, name, t, n) for impl, name, agents in methods for t in (1, 6) for n in agents]
+    for r in range(runs):
+        for impl, _, t, n in configs[r % len(configs):] + configs[: r % len(configs)]:
+            bench("--impl", f"{impl}-simd", "--threads", t, "--agents", n, "--destinations", CITY_SIMD_DESTINATIONS,
+                  "--path-budget", PATH_BUDGET, "--seed", 1, "--warmup", city_simd_warmup(impl, n), "--ticks", ticks,
+                  "--ticks-csv", raw / f"{impl}_t{t}_n{n}_r{r}.csv", "--summary-csv", raw / "runs.csv",
+                  "--label", f"run{r}", affinity=masks[t])
+    per_run = list(csv.DictReader((raw / "runs.csv").open(newline="")))
+    rows = []
+    for impl, name, t, n in configs:
+        pooled: list[int] = []
+        for r in range(runs):
+            pooled += stats.read_tick_csv(raw / f"{impl}_t{t}_n{n}_r{r}.csv")[0]
+        s = stats.tick_stats(pooled)
+        # Same state and same path work for every run and thread count.
+        same = [row for row in per_run if row["impl"] == f"{impl}-simd" and int(row["agents"]) == n]
+        fps = {row["final_fingerprint"] for row in same}
+        rows.append({
+            "method": name, "threads": t, "agents": n, "runs": runs, "ticks_per_run": ticks,
+            "warmup": city_simd_warmup(impl, n), "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1),
+            "ns_per_agent_median": round(s.median_us * 1000.0 / n, 1),
+            "path_work_per_tick": round(float(same[0]["path_work_per_tick"]), 1),
+            "backlog_end": int(same[0]["path_queued_end"]),
+            "final_fingerprint": fps.pop() if len(fps) == 1 else "MISMATCH",
+        })
+    write_csv(out_dir / "summary.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    checks.append({"check": "sweep: same final fingerprint in every run and on 1 and 6 threads",
+                   "passed": all(r["final_fingerprint"] != "MISMATCH" for r in rows),
+                   "detail": f"{len(rows)} configurations"})
+
+    lines = ["# Step 5b: the city on the simd arrays and the job system", ""]
+    if not valid:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Machine: {info['cpu']}, {info['logical_cpus']} logical CPUs, AC power: {info['on_ac_power']}, "
+              f"CPU load before measuring: {info['cpu_load_before_percent']}%, power mode on AC: "
+              f"{info['power_mode_on_ac']}, commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, "
+              f"{info['date']}.", "", "## Checks", "", "| Check | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {c['check']} | {'PASS' if c['passed'] else 'FAIL'} | `{c['detail']}` |" for c in checks]
+    lines += ["", "## Agents in the budget", "",
+              f"{CITY_SIMD_DESTINATIONS} destinations, path budget {PATH_BUDGET:,} work units per tick (path work is "
+              "part of the tick and runs on one thread). Interpolated crossing: log-log, as in step 4.", "",
+              "| Method | Threads | Largest measured under budget | Interpolated crossing |", "|---|---:|---:|---:|"]
+    for _, name, _ in methods:
+        for t in (1, 6):
+            mine = [r for r in rows if r["method"] == name and r["threads"] == t]
+            largest, crossing = stats.budget_crossing([(r["agents"], r["p99_us"]) for r in mine], BUDGET_US)
+            cross = f"{crossing:,.0f}" if crossing else ("above every point" if largest else "below every point")
+            lines.append(f"| {name} | {t} | {f'{largest:,}' if largest else 'none'} | {cross} |")
+    lines += ["", "## Tick times", "",
+              "| Method | Threads | Agents | Median tick | p99 tick | ns per agent | Path work per tick | Backlog |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += [f"| {r['method']} | {r['threads']} | {r['agents']:,} | {r['median_us'] / 1000:.2f} ms | "
+              f"{r['p99_us'] / 1000:.2f} ms | {r['ns_per_agent_median']} | {r['path_work_per_tick']:,.0f} | "
+              f"{r['backlog_end']:,} |" for r in rows]
+    lines += ["", "A backlog above a few requests means the point is still in its cold start, or that the path budget "
+              "is too small for that many agents: its tick time then includes a full path budget.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b}
 
 
 def main() -> int:

@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
 #include <vector>
 
 using namespace throng;
@@ -126,5 +127,49 @@ TEST_CASE("city sim: A* and HPA* never spend more than the budget per tick") {
         }
         CHECK(sim.navStats()->served > 800);
         CHECK((sim.navStats()->setupWork > 0) == (m == NavMethod::Hpa));
+    }
+}
+
+TEST_CASE("city simd: same state every tick and same path statistics as the scalar city, for any thread count") {
+    struct Case {
+        std::uint32_t agents;
+        float density;
+        std::uint32_t destinations;
+    };
+    // Sparse, crowded (more than 8 neighbors: scalar separation), and an agent count that is not a multiple of 8.
+    for (const Case c : {Case{1500, 0.25f, 10}, Case{1203, 1.5f, 3}, Case{5, 0.01f, 1}}) {
+        for (const std::string base : {"city-astar", "city-hpa", "city-flow"}) {
+            const ScenarioConfig s = cityScenario(c.agents, c.density, c.destinations);
+            constexpr std::uint32_t kTicks = 700; // past two progress checks
+            std::vector<AgentSnapshot> snap;
+            auto hashes = [&](Simulation& sim) {
+                std::vector<std::uint64_t> out;
+                for (std::uint32_t t = 0; t < kTicks; ++t) {
+                    sim.step();
+                    sim.snapshot(snap);
+                    out.push_back(fingerprint(snap));
+                }
+                return out;
+            };
+            auto reference = makeSimulation(base, s, RunOptions{1, 3000});
+            REQUIRE(reference);
+            const std::vector<std::uint64_t> expected = hashes(*reference);
+            const NavStats& x = *reference->navStats();
+            for (const std::uint32_t threads : {1u, 2u, 6u}) {
+                auto sim = makeSimulation(base + "-simd", s, RunOptions{threads, 3000});
+                REQUIRE(sim);
+                INFO(base << ", " << c.agents << " agents, " << threads << " threads");
+                CHECK(hashes(*sim) == expected);
+                CHECK(reference->neighborTests() == sim->neighborTests());
+                const NavStats& y = *sim->navStats();
+                CHECK(x.requests == y.requests);
+                CHECK(x.work == y.work);
+                CHECK(x.arrivals == y.arrivals);
+                CHECK(x.stuck == y.stuck);
+                CHECK(x.replans == y.replans);
+                CHECK(x.queued == y.queued);
+                CHECK(x.waits == y.waits);
+            }
+        }
     }
 }

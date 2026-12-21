@@ -425,3 +425,37 @@ fingerprints; median / p99 in us:
 A and B are kept: p99 32 %, 28 % and 11 % lower. The medians are 1–4 % higher, which this load cannot tell from
 noise: to check on an idle machine. With the fix, waiting for a thread without work falls to 1–2 % of the lost time;
 what is left is mostly threads held up inside a task (55–77 %), as expected when other programs take the CPUs.
+
+## 2026-12-21 — The city on the simd arrays and the job system (built; not measured on an idle machine)
+
+### What was built
+`city-astar-simd`, `city-hpa-simd` and `city-flow-simd` (`src/sim/city/city_simd.h`): agents in cell order, separation
+and forces 8 at a time, the update split over threads. Following a route stays scalar. The rules (destinations, path
+service, walls) moved to `route_service.h` and the AVX2 separation to `separation8.h`: the reference and the fast
+version call the same code. An agent that asks for a route in the parallel update leaves an event; the events are
+applied on one thread, lost agents first, then by ascending id, which is the order of the reference's queue.
+
+### Checks
+Same fingerprint every tick, and same path statistics (requests, work, waits, arrivals, give-ups), as the scalar city:
+3 methods, 3 crowds (sparse, 1.5/m² with the scalar separation path, 5 agents), 1, 2 and 6 threads, 700 ticks. The
+split itself left the scalar city unchanged: same fingerprints and statistics as the build before it, 9 runs of 1,500
+ticks.
+
+### Indicative costs (load 50 % before the runs, not results)
+`--interleave`, 10 destinations, 300 warm-up ticks, 200 pairs, median tick in ms:
+
+| Method | Agents | Scalar | simd, 1 thread | Scalar (second run) | simd, 6 threads |
+|---|---:|---:|---:|---:|---:|
+| Flow field | 5,000 | 1.24 | 0.29 | 1.29 | 0.13 |
+| Flow field | 20,000 | 5.82 | 1.70 | 5.79 | 0.46 |
+| HPA* | 5,000 | 1.69 | 0.95 | 1.60 | 0.25 |
+| HPA* | 20,000 | 9.78 | 8.22 | 8.43 | 3.66 |
+| A* | 5,000 | 1.73 | 1.05 | 1.92 | 0.30 |
+| A* | 20,000 | 7.58 | 5.35 | 7.17 | 4.03 |
+
+- At 20,000 agents A* and HPA* are still serving the cold start after 300 ticks: a full path budget per tick, on one
+  thread, which threads on the steering cannot reduce. The next limit of this layer is there.
+- At 5,000 agents on 1 thread HPA* costs 0.66 ms more than flow fields: path work and walking the path (several lines
+  of sight per agent and per tick), not told apart yet.
+
+`python tools/run_all.py --steps 5b` gives the agent counts on 1 and 6 threads; it waits for an idle machine.

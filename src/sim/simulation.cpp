@@ -1,6 +1,7 @@
 #include "sim/simulation.h"
 
 #include "sim/city/city_sim.h"
+#include "sim/city/city_simd.h"
 #include "sim/drift/drift_sim.h"
 #include "sim/grid/grid_sim.h"
 #include "sim/naive/naive_sim.h"
@@ -13,7 +14,9 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 8> kNames = {"drift", "naive", "grid", "soa", "simd", "city-astar", "city-hpa", "city-flow"};
+constexpr std::array<std::string_view, 11> kNames = {
+    "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
+    "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd"};
 
 } // namespace
 
@@ -43,6 +46,13 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         if (options.threads != 1) return nullptr;
         const NavMethod m = impl == "city-astar" ? NavMethod::AStar : impl == "city-hpa" ? NavMethod::Hpa : NavMethod::Flow;
         return std::make_unique<CitySimulation>(scenario, options, m);
+    }
+    if (impl == "city-astar-simd" || impl == "city-hpa-simd" || impl == "city-flow-simd") {
+        if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
+        const NavMethod m = impl == "city-astar-simd" ? NavMethod::AStar
+                            : impl == "city-hpa-simd" ? NavMethod::Hpa
+                                                      : NavMethod::Flow;
+        return std::make_unique<CitySimdSimulation>(scenario, options, m);
     }
     return nullptr;
 }

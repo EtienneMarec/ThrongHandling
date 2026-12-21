@@ -9,6 +9,7 @@ target_link_libraries(throng_core PUBLIC throng_flags)
 add_library(throng_sim STATIC
     sim/simulation.cpp
     sim/city/city_sim.cpp
+    sim/city/city_simd.cpp
     sim/city/route_service.cpp
     sim/common/job_system.cpp
     sim/common/uniform_grid.cpp
