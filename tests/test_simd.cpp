@@ -52,9 +52,16 @@ TEST_CASE("simd: identical to naive at every tick, agent count not a multiple of
     CHECK(report.find("IDENTICAL") == 0);
 }
 
-TEST_CASE("simd: dense crowd, rows longer than 8 candidates, still matches naive") {
+TEST_CASE("simd: dense crowd, rows longer than 8 candidates and more than 8 terms (scalar path), still matches naive") {
     std::string report;
     CHECK(compareWith("naive", 1500, 3.0f, 200, report) == 0);
+    INFO(report);
+    CHECK(report.find("IDENTICAL") == 0);
+}
+
+TEST_CASE("simd: middle density, agents with up to 8 terms and agents with more mixed, still matches naive") {
+    std::string report;
+    CHECK(compareWith("naive", 2000, 0.7f, 200, report) == 0);
     INFO(report);
     CHECK(report.find("IDENTICAL") == 0);
 }

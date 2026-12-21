@@ -12,7 +12,9 @@
 // changes is how the work is laid out for the CPU:
 //   - Positions (and every other field) are split into x and y arrays, so 8 candidates load in one instruction.
 //   - The neighbor search tests 8 candidates of a row at once, without a branch: the in-range lanes are packed
-//     to the front of the vectors (compress through a permutation table) and appended to the agent's terms.
+//     (permutation table) and appended to the agent's terms, which stay in registers.
+//   - The terms are put in id order by a fixed sorting network on (id << 3 | lane) keys, so ids must stay below
+//     2^29; an agent with more than 8 terms (dense crowds only) takes a scalar path.
 //   - integrate runs on 8 agents at once; the rare goal change and the random draws stay scalar.
 // Square roots and divisions are correctly rounded in AVX2 as in scalar code, and no FMA is used, so each lane
 // computes the same bits as steer::integrate. Rejection sampling (new goals) keeps its scalar loop.
@@ -47,6 +49,8 @@ public:
 private:
     // Separation sum of sorted slot i, in ascending id order. Adds the candidates tested to `tested`.
     Vec2 separation(std::size_t i, std::uint64_t& tested);
+    // Same sum, scalar, for an agent with more than 8 terms (dense crowds only).
+    Vec2 separationScalar(std::size_t i);
     // Next state of the 8 sorted slots [i, i + 8), written to cur_ at the same slots.
     void integrate8(std::size_t i, const float* sepX, const float* sepY);
     // Same for one slot, with steer::integrate (tail of the array).
@@ -57,7 +61,7 @@ private:
     SimdArrays cur_;    // state at the start of the tick, in the cell order of the previous tick
     SimdArrays sorted_; // the same state copied into this tick's cell order; read-only during the update
     UniformGrid grid_;
-    // One agent's terms, packed: ids and term components. Sized for the worst case plus one vector of slack.
+    // One agent's terms for the scalar path: ids and term components, sized for the worst case.
     std::vector<std::uint32_t> termId_;
     std::vector<float> termX_, termY_;
     float side_ = 0.0f;

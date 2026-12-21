@@ -56,6 +56,26 @@ void truncate(__m256& x, __m256& y, float maxLength) {
     y = select(over, mul(y, k), y);
 }
 
+// One layer of a sorting network on 8 unsigned keys: each lane meets the lane `partner` names (itself if idle) and
+// keeps the min, or the max for the lanes set in Hi.
+template <int Hi>
+__m256i compareExchange(__m256i v, __m256i partner) {
+    const __m256i p = _mm256_permutevar8x32_epi32(v, partner);
+    return _mm256_blend_epi32(_mm256_min_epu32(v, p), _mm256_max_epu32(v, p), Hi);
+}
+
+// Sorts 8 unsigned keys, ascending. Batcher's 19-comparator network in 6 layers (Knuth, TAOCP vol. 3, 5.3.4),
+// checked on every 0-1 input.
+__m256i sortNetwork8(__m256i v) {
+    v = compareExchange<0xCC>(v, _mm256_setr_epi32(2, 3, 0, 1, 6, 7, 4, 5));
+    v = compareExchange<0xF0>(v, _mm256_setr_epi32(4, 5, 6, 7, 0, 1, 2, 3));
+    v = compareExchange<0xAA>(v, _mm256_setr_epi32(1, 0, 3, 2, 5, 4, 7, 6));
+    v = compareExchange<0x30>(v, _mm256_setr_epi32(0, 1, 4, 5, 2, 3, 6, 7));
+    v = compareExchange<0x50>(v, _mm256_setr_epi32(0, 4, 2, 6, 1, 5, 3, 7));
+    v = compareExchange<0x54>(v, _mm256_setr_epi32(0, 2, 1, 4, 3, 6, 5, 7));
+    return v;
+}
+
 void gather(const std::vector<float>& from, std::span<const std::uint32_t> order, std::vector<float>& to) {
     for (std::size_t k = 0; k < order.size(); ++k) to[k] = from[order[k]];
 }
@@ -124,9 +144,6 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
     const float* px = sorted_.px.data();
     const float* py = sorted_.py.data();
     const std::uint32_t* ids = sorted_.id.data();
-    std::uint32_t* outId = termId_.data();
-    float* outX = termX_.data();
-    float* outY = termY_.data();
 
     const __m256 sx = splat(px[i]);
     const __m256 sy = splat(py[i]);
@@ -134,10 +151,14 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
     const __m256 radius2 = splat(steer::kNeighborRadius2);
     const __m256 one = splat(1.0f);
     const __m256i laneIndex = _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);
+    const __m256i seven = _mm256_set1_epi32(7);
 
     // Same test and term as steer::separationTerm, on 8 candidates at once. Every lane computes its term; the
-    // lanes in range (and inside the row) are packed and appended, the others are dropped. No branch on the data.
-    std::uint32_t k = 0;
+    // lanes in range (and inside the row) are appended to the agent's terms, kept in registers: lane l of the
+    // accumulators holds term number l. No branch on the data.
+    __m256 accX = zero, accY = zero;
+    __m256i accId = _mm256_setzero_si256();
+    std::uint32_t k = 0; // terms so far; more than 8 sends the agent to the scalar path
     grid_.forEachNearbyRow({px[i], py[i]}, [&](std::uint32_t begin, std::uint32_t end) {
         tested += end - begin;
         for (std::uint32_t j = begin; j < end; j += 8) {
@@ -148,16 +169,62 @@ Vec2 SimdSimulation::separation(std::size_t i, std::uint64_t& tested) {
                 _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(end - j)), laneIndex));
             const __m256 keep = _mm256_and_ps(_mm256_and_ps(greater(d2, zero), less(d2, radius2)), inRow);
             const unsigned mask = static_cast<unsigned>(_mm256_movemask_ps(keep));
+            const auto count = static_cast<std::uint32_t>(_mm_popcnt_u32(mask));
             const __m256 inv = div(one, d2);
-            const __m256i perm = compressIndices(mask);
-            store(outX + k, _mm256_permutevar8x32_ps(mul(dx, inv), perm));
-            store(outY + k, _mm256_permutevar8x32_ps(mul(dy, inv), perm));
+
+            // Lane l of the accumulators takes kept candidate number l - k: the packing permutation, shifted by k.
+            const __m256i kv = _mm256_set1_epi32(static_cast<int>(k));
+            const __m256i from =
+                _mm256_permutevar8x32_epi32(compressIndices(mask), _mm256_and_si256(_mm256_sub_epi32(laneIndex, kv), seven));
+            const __m256i placeI = _mm256_andnot_si256(_mm256_cmpgt_epi32(kv, laneIndex),
+                                                       _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(k + count)), laneIndex));
+            const __m256 place = _mm256_castsi256_ps(placeI);
+            accX = select(place, _mm256_permutevar8x32_ps(mul(dx, inv), from), accX);
+            accY = select(place, _mm256_permutevar8x32_ps(mul(dy, inv), from), accY);
             const __m256i id8 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ids + j));
-            _mm256_storeu_si256(reinterpret_cast<__m256i*>(outId + k), _mm256_permutevar8x32_epi32(id8, perm));
-            k += static_cast<std::uint32_t>(_mm_popcnt_u32(mask));
+            accId = _mm256_blendv_epi8(accId, _mm256_permutevar8x32_epi32(id8, from), placeI);
+            k += count;
         }
     });
+    if (k > 8) return separationScalar(i);
 
+    // Ascending id order: sort the keys (id << 3 | lane) with a fixed network, then move the terms by their lane.
+    // Lanes past k get the largest key, so they end up past k, and their terms are set to +0.0f.
+    const __m256i valid = _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(k)), laneIndex);
+    __m256i key = _mm256_or_si256(_mm256_slli_epi32(accId, 3), laneIndex);
+    key = _mm256_or_si256(key, _mm256_andnot_si256(valid, _mm256_set1_epi32(-1)));
+    const __m256i from = _mm256_and_si256(sortNetwork8(key), seven);
+    alignas(32) float termX[8], termY[8];
+    _mm256_store_ps(termX, _mm256_and_ps(_mm256_permutevar8x32_ps(accX, from), _mm256_castsi256_ps(valid)));
+    _mm256_store_ps(termY, _mm256_and_ps(_mm256_permutevar8x32_ps(accY, from), _mm256_castsi256_ps(valid)));
+
+    // The sum in that order, as sumInIdOrder. The +0.0f lanes past k leave it unchanged: it starts at +0.0f and
+    // a round-to-nearest sum is -0.0f only when both operands are, so it is never -0.0f, and s + 0 = s.
+    Vec2 sum{0.0f, 0.0f};
+    for (std::size_t lane = 0; lane < 8; ++lane) sum = sum + Vec2{termX[lane], termY[lane]};
+    return sum;
+}
+
+Vec2 SimdSimulation::separationScalar(std::size_t i) {
+    const float* px = sorted_.px.data();
+    const float* py = sorted_.py.data();
+    const std::uint32_t* ids = sorted_.id.data();
+    std::uint32_t* outId = termId_.data();
+    float* outX = termX_.data();
+    float* outY = termY_.data();
+    const Vec2 self{px[i], py[i]};
+    std::uint32_t k = 0;
+    grid_.forEachNearbyRow(self, [&](std::uint32_t begin, std::uint32_t end) {
+        for (std::uint32_t j = begin; j < end; ++j) {
+            Vec2 term;
+            if (steer::separationTerm(self, {px[j], py[j]}, term)) {
+                outId[k] = ids[j];
+                outX[k] = term.x;
+                outY[k] = term.y;
+                ++k;
+            }
+        }
+    });
     // Ascending id order, then the sum, exactly as sumInIdOrder.
     for (std::uint32_t a = 1; a < k; ++a) {
         const std::uint32_t key = outId[a];
