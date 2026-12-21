@@ -1,6 +1,6 @@
 # Step 0: bench pipeline (drift placeholder)
 
-Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, 20 logical CPUs, AC power: True, CPU load before measuring: 9.0%, bench pinned to CPUs 0xfff (performance cores), power mode on AC: best performance, commit 0704392, 2026-12-20T22:38:57.
+Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, 20 logical CPUs, AC power: True, CPU load before measuring: 9.3%, bench pinned to CPUs 0xfff (performance cores), power mode on AC: best performance, commit c64769d, 2026-12-21T13:34:33.
 
 ## Determinism
 
@@ -13,6 +13,6 @@ Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, 20 logical CPUs, AC power: True,
 
 ## Budget
 
-Largest measured agent count with p99 under 4 ms: 1024000. Interpolated crossing (log-log): 2,183,148 agents.
+Largest measured agent count with p99 under 4 ms: 1024000. Interpolated crossing (log-log): 2,616,577 agents.
 
 The drift placeholder does no AI work; it only validates the pipeline.
