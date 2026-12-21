@@ -33,6 +33,7 @@ ideas: `docs/journal.md`. Measurement protocol: `docs/measurement.md`.
 
 ## Git
 - Small commits, one topic each, short imperative messages. Never a `Co-Authored-By` line or any AI mention.
+- Push to origin/main without asking once the tests pass. Never force-push.
 
 ## Scope
 - Part A first (steps 0–8). Tracks B/C: write the question, metrics and proof first, then wait for approval.
