@@ -53,7 +53,7 @@ Reports, CSV and figures: `results/step0` to `results/step3b`, `results/figures`
 | 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | done (identical to naive every tick) |
 | 3b | Same arrays on one thread with AVX2: 8 candidates and 8 agents at a time | same fingerprint, A/B gain of each change, curve | done (identical to naive every tick; 1-thread target met) |
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | |
-| 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | |
+| 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | code and tests done, idle measurement pending |
 | 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | |
 | 7 | AI level of detail by distance | cost saved and error measured | |
 | 8 | One-page summary, 30-second video | | |
@@ -87,6 +87,8 @@ build/vs2022/bin/Release/throng --agents 1000                                   
 build/vs2022/bin/Release/throng --impl drift --agents 100000                        # viewer, step 0 placeholder
 build/vs2022/bin/Release/throng --headless --impl naive --agents 1000 --ticks 600  # bench: median/p95/p99/max
 build/vs2022/bin/Release/throng --headless --impl grid --compare-with naive --agents 2000  # same state?
+build/vs2022/bin/Release/throng --impl city-hpa --agents 5000 --destinations 10  # viewer, city with HPA* routes
+build/vs2022/bin/Release/throng --headless --nav-bench hpa --agents 160000 --requests 200  # cost of one path request
 python tools/run_all.py                                              # everything, on an idle plugged-in machine
 ```
 

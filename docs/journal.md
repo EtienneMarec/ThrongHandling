@@ -277,3 +277,50 @@ passed. simd: 1,000 agents 33 µs median; 16,000: 521 µs (32.5 ns/agent); 64,00
 **100,000: 3.31 ms median, 3.73 ms p99**; 128,000: 4.30 / 4.82 ms; 1,024,000: 38.8 ms (37.9 ns/agent). Interpolated
 p99 crossing: 106,872 agents. Interleaved against soa: 0.301 at 16,000, 0.323 at 100,000, 0.326 at 256,000 (soa
 110–112 ns/agent in the same runs). The 1-thread target (100,000 agents, p99 ≤ 4 ms) is met, with about 7 % margin.
+
+## 2026-12-21 — Step 5: obstacles and path-finding (code done, idle measurement pending)
+
+### What was built
+- A city on a 1 m grid (`src/sim/nav/city.cpp`): streets 6 cells wide, blocks of 30, one block in five left open
+  as a square, buildings with doors. Walkable cells next to a wall cost 10 more to enter.
+- A* (integer costs 10 / 14 plus the extra cost of the entered cell, octile heuristic, no corner cutting), flow
+  fields (Dijkstra from the destination) and HPA* (clusters of 16, stored intra-cluster paths). All three are sliced
+  by a budget of work units, never by time, and checked against a plain Dijkstra in the tests.
+- `city-astar`, `city-hpa`, `city-flow`: the agents of steps 1–3 walk to one of 1, 10 or 100 places; A* and HPA*
+  share a first-in first-out request queue with 20,000 work units per tick; flow fields are built in destination
+  order with the same budget. Scalar and single-threaded: the reference of this layer.
+- `throng --headless --nav-bench`: times single requests without agents, and `run_all.py --steps 5`.
+
+### Agents that stopped (diagnosed with temporary tests, then removed)
+Each cause found, in order, with what fixed it:
+1. Agents orbiting a waypoint they could not quite reach. Fix: also advance when the agent is closer to the next
+   waypoint than the current waypoint is.
+2. The progress check counted the time spent waiting for a route. Fix: measure progress from the moment the
+   route is served.
+3. Optimal paths hug the walls, so agents slid onto the same line and blocked each other head-on. Fix: the extra
+   cost of 10 next to walls.
+4. Head-on deadlocks in streets. Fix: the head-on part of the separation is turned to the right.
+5. A* agents pushed off their path by the crowd aimed at a waypoint behind a wall. Fix: line-of-sight check
+   (grid traversal); if blocked, resync to the farthest visible path cell among waypoints [-2, +6], else replan.
+6. Destinations drawn inside buildings. Fix: destinations are street cells only.
+7. Agents arriving at a place piled up around it. Fix: an agent that arrives enters the place and comes back as a
+   new walker on a random walkable cell (sources and sinks).
+8. Agents walking cell center to cell center zig-zagged and met at the same cell centers. Fix: aim at the farthest
+   waypoint in sight within 5 m (one waypoint further per tick). At 5,000 agents, 10 places, 30 s after 20 s of
+   warm-up: A* 2,469 routes given up and 307 arrivals before, 694 and 638 after; HPA* 2,777 / 271 before,
+   728 / 631 after. Flow fields (no waypoints) stay at 616 / 536.
+
+What is left is crowding in doors and narrow places: at 20,000 agents a route is still given up about as often
+as one ends. Local avoidance (step 6) is the tool for that; step 5 reports it as "given up per agent per minute".
+
+### HPA*: where the transitions sit
+With one transition in the middle of each entrance, HPA* paths were 10 % longer than optimal on average
+(ratio 1.10, test bound 1.06). Two transitions, one cell in from each end, for entrances of 6 cells or more:
+1.026 / 1.027 / 1.028 for clusters of 8 / 16 / 32, at a cost of more abstract edges.
+
+### Indicative costs (busy machine, not results)
+One request on the 400,000-agent city (1,265 m): A* median 14.3 ms (83,000 expansions), HPA* 0.87 ms (5,200 work
+units, graph built once in 688 ms), one flow field 115 ms (1.47 million cells). At 20,000 agents and 100 places
+A* cannot keep up with 20,000 expansions per tick: 15,790 requests waiting, median wait 749 ticks; HPA* serves
+every route within a tick. The tick at 20,000 agents was 5–8 ms on that machine: the steering is the scalar
+version, so this layer's agent count will be set with the step 4 threads.
