@@ -102,12 +102,10 @@ def cpu_load_percent(seconds: float = 2.0) -> float | None:
     return 100.0 * (1.0 - (i1 - i0) / total) if total else None
 
 
-def performance_cpu_mask() -> int | None:
-    """Affinity mask of the logical CPUs of the highest efficiency class (the P-cores on a hybrid CPU).
+def cpu_sets() -> list[tuple[int, int, int]] | None:
+    """(logical CPU index, core index, efficiency class) of every logical CPU of processor group 0.
 
     Reads GetSystemCpuSetInformation (Windows 10+). Returns None elsewhere or on failure.
-    Left free, Windows ran the bench on efficient cores in most runs, 2.3x slower
-    (docs/journal.md, 2026-12-20), so the bench is pinned to these CPUs.
     """
     if sys.platform != "win32":
         return None
@@ -120,25 +118,75 @@ def performance_cpu_mask() -> int | None:
     if not kernel32.GetSystemCpuSetInformation(buf, needed, ctypes.byref(needed), None, 0):
         return None
     raw = buf.raw
-    cpus: list[tuple[int, int]] = []  # (logical index, efficiency class)
+    cpus: list[tuple[int, int, int]] = []
     offset = 0
     while offset < needed.value:
         size = int.from_bytes(raw[offset:offset + 4], "little")
         kind = int.from_bytes(raw[offset + 4:offset + 8], "little")
         group = int.from_bytes(raw[offset + 12:offset + 14], "little")
         if kind == 0 and group == 0:  # CpuSetInformation, processor group 0
-            cpus.append((raw[offset + 14], raw[offset + 18]))
+            cpus.append((raw[offset + 14], raw[offset + 15], raw[offset + 18]))
         if size == 0:
             break
         offset += size
+    return cpus or None
+
+
+def performance_cpu_mask() -> int | None:
+    """Affinity mask of the logical CPUs of the highest efficiency class (the P-cores on a hybrid CPU).
+
+    Left free, Windows ran the bench on efficient cores in most runs, 2.3x slower
+    (docs/journal.md, 2026-12-20), so the bench is pinned to these CPUs.
+    """
+    cpus = cpu_sets()
     if not cpus:
         return None
-    best = max(c for _, c in cpus)
+    best = max(c for _, _, c in cpus)
     mask = 0
-    for index, cls in cpus:
+    for index, _, cls in cpus:
         if cls == best:
             mask |= 1 << index
     return mask
+
+
+def thread_tiers() -> list[tuple[str, int]] | None:
+    """Affinity masks for multi-thread runs, smallest first: (description, mask).
+
+    1. one logical CPU per P-core (no two threads share a core);
+    2. the same plus one logical CPU per E-core;
+    3. every logical CPU (the second hyperthread of each P-core too).
+    A run with T threads uses the first tier with at least T CPUs, so threads fill the P-cores first, then the
+    E-cores, then the hyperthreads; Windows places the threads inside the mask.
+    """
+    cpus = cpu_sets()
+    if not cpus:
+        return None
+    best = max(c for _, _, c in cpus)
+    first_per_core: dict[int, int] = {}
+    for index, core, _ in sorted(cpus):
+        first_per_core.setdefault(core, index)
+    p_first = [i for core, i in first_per_core.items() if any(c == best for j, k, c in cpus if k == core)]
+    others = [i for core, i in first_per_core.items() if i not in p_first]
+    to_mask = lambda ids: sum(1 << i for i in ids)  # noqa: E731
+    tiers = [(f"{len(p_first)} P-cores, one thread per core", to_mask(p_first))]
+    if others:
+        tiers.append((f"{len(p_first)} P-cores and {len(others)} E-cores, one thread per core",
+                      to_mask(p_first + others)))
+    all_ids = [i for i, _, _ in cpus]
+    if len(all_ids) > len(p_first) + len(others):
+        tiers.append((f"all {len(all_ids)} logical CPUs (hyperthreads too)", to_mask(all_ids)))
+    return tiers
+
+
+def thread_mask(threads: int) -> tuple[str, int] | None:
+    """The tier of thread_tiers() for a run with `threads` threads (the largest tier if none is big enough)."""
+    tiers = thread_tiers()
+    if not tiers:
+        return None
+    for desc, mask in tiers:
+        if bin(mask).count("1") >= threads:
+            return desc, mask
+    return tiers[-1]
 
 
 def collect(repo: str) -> dict:

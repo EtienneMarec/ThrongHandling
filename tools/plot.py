@@ -160,3 +160,70 @@ def ns_per_agent_vs_agents(series: dict[str, list[dict]], title: str, subtitle: 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def versus_threads(
+    points: list[tuple[int, float]],
+    extra: list[tuple[int, float, str]],
+    ideal_per_thread: float,
+    ylabel: str,
+    yfmt: str,
+    title: str,
+    subtitle: str,
+    out: Path,
+) -> None:
+    """One measure against thread count, with the ideal (1-thread value x threads) as a reference line.
+
+    `extra` points (another placement of the threads) are drawn as hollow markers with their own label.
+    """
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    ax.grid(True, which="major", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(REFERENCE)
+    ax.tick_params(colors=TEXT_SECONDARY, labelsize=9)
+    if yfmt == "agents":
+        ax.yaxis.set_major_formatter(FuncFormatter(_agents_label))
+    else:
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:g}×"))
+
+    t = [p[0] for p in points]
+    v = [p[1] for p in points]
+    top_t = max(t + [e[0] for e in extra])
+    top_v = max(v + [e[1] for e in extra])
+    ideal_t = [1, top_t]
+    ideal_v = [ideal_per_thread * x for x in ideal_t]
+    ax.plot(ideal_t, ideal_v, color=REFERENCE, linewidth=1.2, linestyle=(0, (4, 3)))
+    label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
+    # Label the ideal line where it is still inside the plot.
+    ideal_label_t = min(top_t, top_v * 1.05 / ideal_per_thread)
+    ax.annotate("ideal: 1 thread × threads", (ideal_label_t, ideal_per_thread * ideal_label_t), xytext=(8, -2),
+                textcoords="offset points", ha="left", va="center", color=TEXT_SECONDARY, fontsize=9,
+                bbox=label_box)
+
+    color = SERIES["parallel"]
+    ax.plot(t, v, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white", markeredgewidth=1.5)
+    for x, y in zip(t, v):
+        text = _agents_label(y) if yfmt == "agents" else f"{y:.2f}×"
+        ax.annotate(text, (x, y), xytext=(0, -14), textcoords="offset points", ha="center", color=TEXT_PRIMARY,
+                    fontsize=8, bbox=label_box)
+    for x, y, name in extra:
+        ax.plot([x], [y], linestyle="none", marker="o", markersize=7, markerfacecolor="white", markeredgecolor=color,
+                markeredgewidth=2)
+        value = _agents_label(y) if yfmt == "agents" else f"{y:.2f}×"
+        ax.annotate(f"{value}: {name}", (x, y), xytext=(0, -16), textcoords="offset points", ha="center",
+                    color=TEXT_PRIMARY, fontsize=8, bbox=label_box)
+
+    ax.set_xlim(0, top_t + 1)
+    ax.set_ylim(0, top_v * 1.25)
+    ax.set_xticks(sorted(set(t + [e[0] for e in extra])))
+    ax.set_xlabel("threads", color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel(ylabel, color=TEXT_SECONDARY, fontsize=10)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9, wrap=True)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)

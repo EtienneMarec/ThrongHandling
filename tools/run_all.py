@@ -44,17 +44,18 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
 AFFINITY = sysinfo.performance_cpu_mask()
 
 
-def headless(*args: str | int) -> tuple[int, str]:
-    """Runs the bench pinned to the performance cores (see sysinfo.performance_cpu_mask)."""
+def headless(*args: str | int, affinity: int | None = None) -> tuple[int, str]:
+    """Runs the bench pinned to the performance cores (see sysinfo.performance_cpu_mask), or to `affinity`."""
+    mask = AFFINITY if affinity is None else affinity
     cmd = [str(c) for c in (EXE, "--headless", *args)]
     print("$", " ".join(cmd), flush=True)
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
-    if AFFINITY is not None and sys.platform == "win32":
+    if mask is not None and sys.platform == "win32":
         # Set right after start: the scenario build and the warm-up ticks come before any timed tick.
         import ctypes
 
         handle = ctypes.windll.kernel32.OpenProcess(0x0200 | 0x0400, False, proc.pid)  # SET_INFORMATION | QUERY
-        ok = handle and ctypes.windll.kernel32.SetProcessAffinityMask(handle, ctypes.c_size_t(AFFINITY))
+        ok = handle and ctypes.windll.kernel32.SetProcessAffinityMask(handle, ctypes.c_size_t(mask))
         if handle:
             ctypes.windll.kernel32.CloseHandle(handle)
         if not ok:
@@ -64,8 +65,8 @@ def headless(*args: str | int) -> tuple[int, str]:
     return proc.returncode, out.strip()
 
 
-def bench(*args: str | int) -> str:
-    code, out = headless(*args)
+def bench(*args: str | int, affinity: int | None = None) -> str:
+    code, out = headless(*args, affinity=affinity)
     print("  ", out, flush=True)
     if code != 0:
         raise RuntimeError(f"bench failed with exit code {code}")
@@ -83,23 +84,30 @@ def build_and_test() -> None:
 # --------------------------------------------------------------------------------------------
 
 
-def determinism_checks(impl: str, agents: int, ticks: int, raw: Path) -> list[dict]:
-    """Same seed twice -> same fingerprint at every tick; another seed -> another state; compare mode agrees."""
-    common = ["--impl", impl, "--agents", agents, "--warmup", 0, "--ticks", ticks, "--hash-every", 1]
+def determinism_checks(impl: str, agents: int, ticks: int, raw: Path, threads: int = 1,
+                       affinity: int | None = None) -> list[dict]:
+    """Same seed twice -> same fingerprint at every tick; another seed -> another state; compare mode agrees.
+
+    With threads > 1, compare mode runs `impl` on that many threads against `impl` on one."""
+    common = ["--impl", impl, "--threads", threads, "--agents", agents, "--warmup", 0, "--ticks", ticks,
+              "--hash-every", 1]
     a, b, c = raw / "det_seed1_a.csv", raw / "det_seed1_b.csv", raw / "det_seed2.csv"
-    bench(*common, "--seed", 1, "--ticks-csv", a)
-    bench(*common, "--seed", 1, "--ticks-csv", b)
-    bench(*common, "--seed", 2, "--ticks-csv", c)
+    bench(*common, "--seed", 1, "--ticks-csv", a, affinity=affinity)
+    bench(*common, "--seed", 1, "--ticks-csv", b, affinity=affinity)
+    bench(*common, "--seed", 2, "--ticks-csv", c, affinity=affinity)
     _, fa = stats.read_tick_csv(a)
     _, fb = stats.read_tick_csv(b)
     _, fc = stats.read_tick_csv(c)
-    _, out = headless("--impl", impl, "--compare-with", impl, "--agents", agents, "--warmup", 0, "--ticks", ticks)
+    _, out = headless("--impl", impl, "--threads", threads, "--compare-with", impl, "--agents", agents,
+                      "--warmup", 0, "--ticks", ticks, affinity=affinity)
+    name = impl if threads == 1 else f"{impl} on {threads} threads"
     return [
-        {"check": f"{impl}, {agents} agents, seed 1 run twice: fingerprint equal at every tick ({ticks} ticks)",
+        {"check": f"{name}, {agents} agents, seed 1 run twice: fingerprint equal at every tick ({ticks} ticks)",
          "passed": fa == fb and all(fa), "detail": f"final {fa[-1]} / {fb[-1]}"},
-        {"check": f"{impl}, {agents} agents, seed 1 vs seed 2: final fingerprints differ",
+        {"check": f"{name}, {agents} agents, seed 1 vs seed 2: final fingerprints differ",
          "passed": fa[-1] != fc[-1], "detail": f"final {fa[-1]} / {fc[-1]}"},
-        {"check": f"compare mode, {impl} vs {impl}, every tick, field by field",
+        {"check": f"compare mode, {name} vs {impl}" + ("" if threads == 1 else " on 1 thread")
+                  + ", every tick, field by field",
          "passed": out.startswith("IDENTICAL"), "detail": out},
     ]
 
@@ -510,7 +518,166 @@ def step3b(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b}
+# --------------------------------------------------------------------------------------------
+# Step 4: the simd version on several threads.
+# --------------------------------------------------------------------------------------------
+
+THREAD_COUNTS = [1, 2, 4, 6, 8, 14, 20]
+STEP4_AGENTS = [50_000, 100_000, 200_000, 400_000, 800_000, 1_600_000]
+SPEEDUP_AGENTS = 400_000
+
+PARALLEL_NOTE = (
+    "What changed from step 3b: a tick is three phases with a barrier between them, each split into tasks that "
+    "the threads claim from a shared counter (a small job system written for this, src/sim/common/job_system.h): "
+    "the counting sort of the grid (agents spread to bands of rows, then each band sorted by cell), the copy into "
+    "cell order (each band copies its own slots), and the update (chunks of 1,024 slots). Each agent is computed by "
+    "one thread with the 1-thread code, reading the copied state and writing its own slots (double buffering), so "
+    "the state is the same bits whatever the thread count. Threads are placed by Windows inside the process "
+    "affinity mask: one CPU per P-core up to 6 threads, then the E-cores too up to 14, then every logical CPU."
+)
+
+
+def step4_ticks(n: int, quick: bool) -> tuple[int, int]:
+    """(warm-up, measured ticks) per run: 600 up to 200,000 agents, then falling as 1/n."""
+    full = 200 if quick else 600
+    return 60, max(GRID_MIN_TICKS, min(full, round(full * 200_000 / n)))
+
+
+def step4(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step4")
+    tiers = sysinfo.thread_tiers()
+    threads_list = [1, 6, 20] if quick else THREAD_COUNTS
+    configs = []  # (tag, threads, placement, mask)
+    for t in threads_list:
+        desc, mask = sysinfo.thread_mask(t) or ("not pinned", None)
+        configs.append((f"t{t}", t, desc, mask))
+    p_mask = sysinfo.performance_cpu_mask()
+    if p_mask is not None and not quick:
+        configs.append(("t12ht", 12, "6 P-cores, both hyperthreads of each", p_mask))
+
+    checks = []
+    for t in ([6, 20] if quick else [2, 6, 14, 20]):
+        mask = (sysinfo.thread_mask(t) or ("", None))[1]
+        _, out = headless("--impl", "simd", "--threads", t, "--compare-with", "simd", "--agents", 20000,
+                          "--warmup", 0, "--ticks", 300, affinity=mask)
+        checks.append({"check": f"compare mode, simd on {t} threads vs simd on 1, 20000 agents, every tick, field "
+                                "by field (300 ticks)", "passed": out.startswith("IDENTICAL"), "detail": out})
+    mask6 = (sysinfo.thread_mask(6) or ("", None))[1]
+    _, out = headless("--impl", "simd", "--threads", 6, "--compare-with", "naive", "--agents", 2000, "--density", 3.0,
+                      "--warmup", 0, "--ticks", 200, affinity=mask6)
+    checks.append({"check": "compare mode, simd on 6 threads vs naive, 2000 agents at 3/m² (scalar path), every "
+                            "tick (200 ticks)", "passed": out.startswith("IDENTICAL"), "detail": out})
+    checks += determinism_checks("simd", 20000, 600, raw, threads=6, affinity=mask6)
+
+    agents = [100_000, 400_000] if quick else STEP4_AGENTS
+    runs = 2 if quick else 5
+    # Every run goes through every configuration and agent count, in a rotated order (slow drift of the machine
+    # spreads over all points).
+    for r in range(runs):
+        cfg_order = configs[r % len(configs):] + configs[: r % len(configs)]
+        for tag, t, _, mask in cfg_order:
+            for n in agents[r % len(agents):] + agents[: r % len(agents)]:
+                warmup, ticks = step4_ticks(n, quick)
+                bench("--impl", "simd", "--threads", t, "--agents", n, "--seed", 1, "--warmup", warmup,
+                      "--ticks", ticks, "--ticks-csv", raw / f"{tag}_n{n}_r{r}.csv",
+                      "--summary-csv", raw / f"runs_{tag}.csv", "--label", f"run{r}", affinity=mask)
+
+    rows = []
+    for tag, t, desc, mask in configs:
+        per_run = list(csv.DictReader((raw / f"runs_{tag}.csv").open(newline="")))
+        for n in agents:
+            pooled: list[int] = []
+            for r in range(runs):
+                ns, _ = stats.read_tick_csv(raw / f"{tag}_n{n}_r{r}.csv")
+                pooled += ns
+            s = stats.tick_stats(pooled)
+            mine = [row for row in per_run if int(row["agents"]) == n]
+            fps = {row["final_fingerprint"] for row in mine}
+            rows.append({
+                "config": tag, "threads": t, "cpus": desc, "affinity_mask": hex(mask) if mask else "",
+                "agents": n, "runs": runs, "ticks_per_run": step4_ticks(n, quick)[1],
+                "median_us": round(s.median_us, 3), "p95_us": round(s.p95_us, 3), "p99_us": round(s.p99_us, 3),
+                "max_us": round(s.max_us, 3),
+                "ns_per_agent_median": round(s.median_us * 1000.0 / n, 3),
+                "final_fingerprint": fps.pop() if len(fps) == 1 else "MISMATCH",
+            })
+    write_csv(out_dir / "summary.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    checks.append({"check": "sweep: same final fingerprint in every run, and for every thread count, at each agent "
+                            "count", "passed": all(len({r["final_fingerprint"] for r in rows if r["agents"] == n}) == 1
+                                                   and "MISMATCH" not in {r["final_fingerprint"] for r in rows}
+                                                   for n in agents),
+                   "detail": f"{len(configs)} configurations x {len(agents)} agent counts"})
+
+    # Budget and speedup per configuration.
+    def of(tag: str) -> list[dict]:
+        return sorted((r for r in rows if r["config"] == tag), key=lambda r: r["agents"])
+
+    base = {r["agents"]: r["median_us"] for r in of("t1")}
+    speed_n = SPEEDUP_AGENTS if SPEEDUP_AGENTS in agents else agents[-1]
+    summary = []
+    for tag, t, desc, _ in configs:
+        largest, crossing = stats.budget_crossing([(r["agents"], r["p99_us"]) for r in of(tag)], BUDGET_US)
+        at = next(r for r in of(tag) if r["agents"] == speed_n)
+        summary.append({"tag": tag, "threads": t, "cpus": desc, "largest": largest, "crossing": crossing,
+                        "speedup": base[speed_n] / at["median_us"], "median_us": at["median_us"],
+                        "p99_us": at["p99_us"]})
+
+    lines = [f"# Step 4: the simd version on several threads", ""]
+    if not valid:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Machine: {info['cpu']}, {info['logical_cpus']} logical CPUs, AC power: {info['on_ac_power']}, "
+              f"CPU load before measuring: {info['cpu_load_before_percent']}%, power mode on AC: "
+              f"{info['power_mode_on_ac']}, commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, "
+              f"{info['date']}. Placement tiers: "
+              + "; ".join(f"{d} (mask {hex(m)})" for d, m in (tiers or [])) + ".", "",
+              "## Determinism", "", "| Check | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {c['check']} | {'PASS' if c['passed'] else 'FAIL'} | `{c['detail']}` |" for c in checks]
+    lines += ["", "## Budget and speedup", "",
+              f"Agents with p99 under {BUDGET_US / 1000:g} ms (largest measured, and interpolated crossing, log-log), "
+              f"and speedup of the median tick at {speed_n:,} agents over 1 thread.", "",
+              "| Threads | CPUs | Largest measured under budget | Interpolated crossing | "
+              f"Median at {speed_n:,} | p99 at {speed_n:,} | Speedup | Efficiency |",
+              "|---:|---|---:|---:|---:|---:|---:|---:|"]
+    for s in summary:
+        cross = f"{s['crossing']:,.0f}" if s["crossing"] else "above every point"
+        largest = f"{s['largest']:,}" if s["largest"] else "none"
+        lines.append(f"| {s['threads']} | {s['cpus']} | {largest} | {cross} | "
+                     f"{s['median_us'] / 1000:.2f} ms | {s['p99_us'] / 1000:.2f} ms | {s['speedup']:.2f} | "
+                     f"{s['speedup'] / s['threads']:.0%} |")
+    lines += ["", f"Measured ticks per run: {step4_ticks(agents[0], quick)[1]} up to 200,000 agents, then falling as "
+              f"1/n (at least {GRID_MIN_TICKS}); {runs} runs per point, pooled. Full table: results/step4/summary.csv.",
+              "", PARALLEL_NOTE, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+
+    suffix = "" if valid else NOT_A_RESULT
+    main_cfg = [s for s in summary if not s["tag"].endswith("ht")]
+    ht = [s for s in summary if s["tag"].endswith("ht")]
+    one = next(s for s in summary if s["tag"] == "t1")
+    sub_common = f"{runs} runs per point · {short_cpu(info['cpu'])}" + suffix
+    if one["crossing"]:
+        plot.versus_threads(
+            [(s["threads"], s["crossing"]) for s in main_cfg if s["crossing"]],
+            [(s["threads"], s["crossing"], "12 threads on the 6 P-cores (hyperthreads)") for s in ht if s["crossing"]],
+            ideal_per_thread=one["crossing"], ylabel="agents with p99 under 4 ms", yfmt="agents",
+            title="Step 4 · agents that fit the 4 ms budget, by thread count",
+            subtitle="interpolated p99 crossing · threads on P-cores first, then E-cores, then hyperthreads · "
+                     + sub_common,
+            out=FIGURES / "step4_capacity.png",
+        )
+    plot.versus_threads(
+        [(s["threads"], s["speedup"]) for s in main_cfg],
+        [(s["threads"], s["speedup"], "12 threads on the 6 P-cores (hyperthreads)") for s in ht],
+        ideal_per_thread=1.0, ylabel=f"speedup of the median tick at {speed_n:,} agents", yfmt="x",
+        title=f"Step 4 · speedup over 1 thread at {speed_n:,} agents",
+        subtitle="median tick time on 1 thread / on T threads · same placement as the budget figure · " + sub_common,
+        out=FIGURES / "step4_speedup.png",
+    )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4}
 
 
 def main() -> int:
