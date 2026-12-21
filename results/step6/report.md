@@ -2,13 +2,13 @@
 
 Run on a busy machine or on battery: the cost is left out. The other columns depend on the seed only.
 
-Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit ee0ba53, 2026-12-21T23:48:40. Medians over 5 seeds (worst seed for the deepest overlap); at most 120 s simulated.
+Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit 28e65b3, 2026-12-22T00:07:41. Medians over 5 seeds (worst seed for the deepest overlap); at most 120 s simulated.
 
 ## Checks
 
 | Check | Result | Detail |
 |---|---|---|
-| every scene run twice (metrics, then timed): same final fingerprint | PASS | `75 runs, checked by --scene-report` |
+| every scene run twice (metrics, then timed): same final fingerprint | PASS | `90 runs, checked by --scene-report` |
 | agents start apart and on open ground, never enter a wall; metrics checked on hand-made positions (ctest: test_avoid) | PASS | `run by the build step (ctest)` |
 
 ## Scenes
@@ -30,6 +30,9 @@ Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit ee0ba53, 2026-12-21T23:48
 | door-lanes | separation | 300 | 94.3 % | 3.15, 8.78 | 0.2078 | 47.9 cm | 50.0 cm | 2.66 /s | 29.7 % | 1.09 m/s² | – |
 | door-lanes | ORCA | 300 | 54.3 % | 4.45, 9.34 | 0.6053 | 0.3 cm | 17.9 cm | 1.59 /s | 84.3 % | 0.45 m/s² | – |
 | door-lanes | RVO | 300 | 21.0 % | 3.56, 8.29 | 0.0028 | 11.8 cm | 21.4 cm | 0.66 /s | 94.3 % | 0.58 m/s² | – |
+| door-turns | separation | 300 | 76.3 % | 3.77, 8.26 | 0.1261 | 48.0 cm | 50.0 cm | 2.10 /s | 40.3 % | 1.16 m/s² | – |
+| door-turns | ORCA | 300 | 100.0 % | 2.82, 6.30 | 0.3382 | 0.6 cm | 18.7 cm | 4.03 /s | 63.7 % | 0.40 m/s² | – |
+| door-turns | RVO | 300 | 87.3 % | 3.73, 8.13 | 0.0032 | 13.5 cm | 25.5 cm | 2.37 /s | 79.0 % | 0.81 m/s² | – |
 
 Agents are disks of radius 0.25 m: two of them overlap below 0.5 m, and an overlap 50 cm deep means the same point. Depth p99 is over the overlapping pairs of every tick. Stuck: less than 1 m in 5 s, which also counts agents that queue at the door. Mean acceleration: how much agents keep changing their velocity.
 
@@ -44,8 +47,10 @@ Fixed before measuring, on the worst seed. A method that fails one is reported a
 | ORCA | door both ways: at most half as many stuck agents as separation (median) | FAIL | 92.0 % against 38.7 % |
 | ORCA | door both ways, keeping right: at most half as many stuck agents as separation without the rule (median) | FAIL | 84.3 % against 38.7 % |
 | ORCA | door both ways, keeping right: 95 % finished in 120 s | FAIL | 47.3 % |
+| ORCA | door both ways, one group at a time: 95 % finished in 120 s | PASS | 100.0 % |
 | RVO | overlap depth p99 under 5 cm in the four first scenes | FAIL | crossing 20.9 cm, door 20.0 cm, door-both-ways 17.4 cm, circle 33.3 cm |
 | RVO | 95 % finished in 120 s: crossing, door one way, circle | FAIL | crossing 86.5 %, door 99.3 %, circle 100.0 % |
 | RVO | door both ways: at most half as many stuck agents as separation (median) | FAIL | 99.3 % against 38.7 % |
 | RVO | door both ways, keeping right: at most half as many stuck agents as separation without the rule (median) | FAIL | 94.3 % against 38.7 % |
 | RVO | door both ways, keeping right: 95 % finished in 120 s | FAIL | 10.7 % |
+| RVO | door both ways, one group at a time: 95 % finished in 120 s | FAIL | 69.3 % |

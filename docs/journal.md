@@ -592,3 +592,41 @@ least once against 92 %. RVO goes from 1 % to 21 %. Separation loses a little (9
   has 46 % of the agents stuck at least once: they queue. The bar was 19 %. It is reported as failed, and needs to be
   replaced (finished share and flow measure the jam; the stuck share measures the queue).
 - Next idea: let the door pass one group at a time.
+
+## 2026-12-22 — Step 6: one group at a time clears the door with ORCA
+
+Second rule for the door used both ways (`door-turns`, `DoorGate` in `src/sim/avoid/scene.h`). The door is open to one group
+for 1,200 ticks at most (20 s), less if nobody of that group is left; it closes only if the other group waits, and opens to
+it once those in the door are 1 m out. Those who wait stand 5 m away and leave the way out free. Criterion fixed before:
+95 % finished in 120 s on the worst seed. No criterion on stuck agents, for the reason given in the previous entry.
+
+### What went wrong on the way (ORCA, seeds 101–110, finished by seed)
+- **First version, 14–41 %, worse than no rule.** The door closed at tick 600 and, in the traced runs, never opened again: it
+  waited for the ground around it to be empty, and that is where the others were waiting. They also stood 1 m from the wall,
+  in the way out.
+- **Waiting farther away, only those who come through count: 36–100 %** (600 ticks), 82–100 % (1,200 ticks). Waiting agents
+  still slipped into the closed door; one closing lasted 4,500 ticks.
+- **A closed door is a wall for those it is closed to**: settings compared below.
+- **The test then found both groups in the door for 157 ticks, with RVO only.** The way left open was going back in after
+  coming out; making the door a wall behind them too brought it to 0. ORCA's trial results did not change.
+
+| Open, ticks | Way out, half width | Waiting distance | Finished, worst of 10 seeds | Slowest seed that finished everyone |
+|---:|---:|---:|---:|---:|
+| 600 | 1.5 m | 3 m | 74 % | 115 s |
+| 1,200 | 1.5 m | 3 m | 54 % | 93 s |
+| 1,200 | 2 m | 3 m | 100 % | 113 s |
+| 1,200 | 2 m | 5 m | 100 % | 91 s |
+| 1,200 (kept) | 1.5 m | 5 m | 100 % | 88 s |
+
+(1,800 ticks at 3 m also finishes at least 99.5 % everywhere, but one seed needs the whole 120 s.)
+
+### Result, seeds 1–5 (`results/step6/report.md`)
+- **ORCA passes: everybody has finished on every seed**, in 81 to 88 s, against 53 % (median) without the rule. Overlap depth
+  p99 0.6 cm. Door flow 4.0/s, against 5.4/s one way.
+- **RVO fails**: 87 % (median), 69 % on the worst seed, up from 1 %.
+- **Separation loses**: 76 % against 96 % without the rule. Its agents squeeze through each other anyway, so taking turns
+  only costs them time.
+- Tested: the two groups are never in the door together (three methods, 4,800 ticks, one seed).
+
+Limits: one door, 2 m wide, 150 agents on each side, and a gate that knows every agent. In the city it needs a cheap way to
+count who waits at each door.
