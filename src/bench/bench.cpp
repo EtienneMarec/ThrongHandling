@@ -24,10 +24,11 @@ std::string hex64(std::uint64_t v) {
     return buf;
 }
 
-std::unique_ptr<Simulation> make(const std::string& impl, const Options& o, std::ostream& err) {
-    auto sim = makeSimulation(impl, o.scenario, o.run);
+std::unique_ptr<Simulation> make(const std::string& impl, const Options& o, const RunOptions& run,
+                                 std::ostream& err) {
+    auto sim = makeSimulation(impl, o.scenario, run);
     if (!sim) {
-        err << "unknown implementation or unsupported options: " << impl << " (threads=" << o.run.threads
+        err << "unknown implementation or unsupported options: " << impl << " (threads=" << run.threads
             << "). Known:";
         for (std::string_view n : implementationNames()) err << ' ' << n;
         err << '\n';
@@ -43,7 +44,7 @@ void ensureParentDir(const std::string& path) {
 } // namespace
 
 int runBench(const Options& o, std::ostream& out, std::ostream& err) {
-    auto sim = make(o.impl, o, err);
+    auto sim = make(o.impl, o, o.run, err);
     if (!sim) return 2;
 
     for (std::uint32_t t = 0; t < o.warmup; ++t) sim->step();
@@ -121,8 +122,8 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
 }
 
 int runCompare(const Options& o, std::ostream& out, std::ostream& err) {
-    auto a = make(o.impl, o, err);
-    auto b = make(o.compareWith, o, err);
+    auto a = make(o.impl, o, o.run, err);
+    auto b = make(o.compareWith, o, o.runB, err);
     if (!a || !b) return 2;
 
     std::vector<AgentSnapshot> sa, sb;
@@ -147,7 +148,7 @@ int runCompare(const Options& o, std::ostream& out, std::ostream& err) {
 }
 
 int runPhases(const Options& o, std::ostream& out, std::ostream& err) {
-    auto sim = make(o.impl, o, err);
+    auto sim = make(o.impl, o, o.run, err);
     if (!sim) return 2;
     auto* soa = dynamic_cast<SoaSimulation*>(sim.get());
     if (!soa) {
@@ -220,8 +221,8 @@ int runPhases(const Options& o, std::ostream& out, std::ostream& err) {
 }
 
 int runInterleave(const Options& o, std::ostream& out, std::ostream& err) {
-    auto a = make(o.impl, o, err);
-    auto b = make(o.interleaveWith, o, err);
+    auto a = make(o.impl, o, o.run, err);
+    auto b = make(o.interleaveWith, o, o.runB, err);
     if (!a || !b) return 2;
 
     for (std::uint32_t t = 0; t < o.warmup; ++t) {
@@ -258,18 +259,20 @@ int runInterleave(const Options& o, std::ostream& out, std::ostream& err) {
             return 2;
         }
         if (fresh) {
-            f << "impl_a,impl_b,agents,seed,warmup,ticks,median_us_a,median_us_b,p99_us_a,p99_us_b,ns_per_agent_a,"
+            f << "impl_a,impl_b,threads_a,threads_b,agents,seed,warmup,ticks,median_us_a,median_us_b,p99_us_a,p99_us_b,ns_per_agent_a,"
                  "ns_per_agent_b,pair_ratio_median,same_fingerprint,label\n";
         }
         f << std::fixed << std::setprecision(3);
-        f << o.impl << ',' << o.interleaveWith << ',' << o.scenario.agentCount << ',' << o.scenario.seed << ','
+        f << o.impl << ',' << o.interleaveWith << ',' << o.run.threads << ',' << o.runB.threads << ','
+          << o.scenario.agentCount << ',' << o.scenario.seed << ','
           << o.warmup << ',' << o.ticks << ',' << s1.medianUs << ',' << s2.medianUs << ',' << s1.p99Us << ','
           << s2.p99Us << ',' << s1.medianUs * 1000.0 / n << ',' << s2.medianUs * 1000.0 / n << ',' << ratioMedian
           << ',' << (fa == fb ? 1 : 0) << ',' << o.label << '\n';
     }
 
     out << std::fixed << std::setprecision(1);
-    out << "interleave agents=" << o.scenario.agentCount << " ticks=" << o.ticks << '\n';
+    out << "interleave agents=" << o.scenario.agentCount << " ticks=" << o.ticks << " threads=" << o.run.threads
+        << '/' << o.runB.threads << '\n';
     out << "  " << o.impl << ": median_us=" << s1.medianUs << " p99_us=" << s1.p99Us
         << " ns_per_agent=" << s1.medianUs * 1000.0 / n << '\n';
     out << "  " << o.interleaveWith << ": median_us=" << s2.medianUs << " p99_us=" << s2.p99Us

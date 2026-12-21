@@ -25,6 +25,7 @@ std::string usage() {
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
            "  --threads K           worker threads (default 1)\n"
+           "  --threads-b K         worker threads of the --compare-with or --interleave version (default 1)\n"
            "\n"
            "Headless bench (--headless):\n"
            "  --ticks T             measured ticks (default 600)\n"
@@ -80,6 +81,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--seed") ok = number(o.scenario.seed);
         else if (a == "--density") ok = number(o.scenario.density);
         else if (a == "--threads") ok = number(o.run.threads);
+        else if (a == "--threads-b") ok = number(o.runB.threads);
         else if (a == "--ticks") ok = number(o.ticks);
         else if (a == "--warmup") ok = number(o.warmup);
         else if (a == "--hash-every") ok = number(o.hashEvery);
@@ -101,7 +103,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
 
     if (o.scenario.agentCount == 0) r.error = "--agents must be at least 1";
     else if (!(o.scenario.density > 0.0f)) r.error = "--density must be positive";
-    else if (o.run.threads == 0) r.error = "--threads must be at least 1";
+    else if (o.run.threads == 0 || o.runB.threads == 0) r.error = "--threads and --threads-b must be at least 1";
     else if (o.headless && o.ticks == 0) r.error = "--ticks must be at least 1";
     else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";
     r.ok = r.error.empty();

@@ -19,6 +19,7 @@ struct Options {
     std::string impl = "naive";
     ScenarioConfig scenario;
     RunOptions run;
+    RunOptions runB;                 // options of the second version in --compare-with and --interleave
 
     // Headless bench.
     std::uint32_t ticks = 600;       // measured ticks
