@@ -427,7 +427,90 @@ def step3(info: dict, quick: bool, valid: bool) -> bool:
     return all(c["passed"] for c in checks)
 
 
-STEPS = {"0": step0, "1": step1, "2": step2, "3": step3}
+# --------------------------------------------------------------------------------------------
+# Step 3b: the same structure of arrays, optimized on one thread with AVX2 (bit-identical).
+# --------------------------------------------------------------------------------------------
+
+SIMD_NOTE = (
+    "What changed from step 3 (same grid, same cell order, same arithmetic, so the same bits): x and y in separate "
+    "arrays; the distance tests run on 8 candidates of a row at once, the kept terms are packed into registers "
+    "and put in id order by a fixed sorting network; the sums of 8 agents are added at once after a transpose; "
+    "integrate, the random draws and the grid cell of the new position are computed for 8 agents at once. "
+    "Square roots and divisions are correctly rounded in AVX2 as in scalar code and no FMA is used. The gain "
+    "of each change, measured A/B, is in docs/journal.md."
+)
+
+
+def ab_table(base: str, impl: str, agents: list[int], ticks: int, raw: Path, out_dir: Path) -> list[str]:
+    """Runs `--interleave` (both versions stepped in turn) and returns a markdown table for the report."""
+    csv_path = raw / "ab.csv"
+    for n in agents:
+        bench("--impl", base, "--interleave", impl, "--agents", n, "--seed", 1, "--warmup", 60,
+              "--ticks", max(30, round(ticks * 16000 / n)), "--summary-csv", csv_path)
+    shutil.copy(csv_path, out_dir / "ab.csv")
+    rows = list(csv.DictReader(csv_path.open(newline="")))
+    lines = [f"## {impl} against {base}, interleaved", "",
+             "Both versions on the same scenario, one tick each in turn; median of the per-pair time ratio.", "",
+             f"| Agents | {base} ns/agent | {impl} ns/agent | ratio {impl}/{base} | same final state |",
+             "|---:|---:|---:|---:|---|"]
+    for r in rows:
+        lines.append(f"| {int(r['agents']):,} | {float(r['ns_per_agent_a']):.1f} | {float(r['ns_per_agent_b']):.1f} "
+                     f"| {float(r['pair_ratio_median']):.3f} | {'yes' if r['same_fingerprint'] == '1' else 'NO'} |")
+    return lines
+
+
+def step3b(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step3b")
+    checks = []
+    for other, n, density, t in (("naive", 2000, 0.25, 1000), ("soa", 20000, 0.25, 300), ("naive", 2000, 0.7, 300),
+                                 ("naive", 1500, 3.0, 200)):
+        _, out = headless("--impl", "simd", "--compare-with", other, "--agents", n, "--density", density,
+                          "--warmup", 0, "--ticks", t)
+        checks.append({"check": f"compare mode, simd vs {other}, {n} agents at {density:g}/m², every tick, field by "
+                                f"field ({t} ticks)", "passed": out.startswith("IDENTICAL"), "detail": out})
+    checks += determinism_checks("simd", 20000, 600, raw)
+    agents = [1000, 16000, 100000, 256000] if quick else [1000, 4000, 16000, 64000, 100000, 128000, 256000,
+                                                          1024000]
+    runs = 2 if quick else 5
+    full = 200 if quick else 600
+    rows = sweep("simd", agents, runs, lambda n: grid_ticks(n, full), raw)
+    ab = ab_table("soa", "simd", [16000, 100000, 256000], 200 if quick else 600, raw, out_dir)
+    checks.append({"check": "interleaved A/B: simd and soa end in the same state at every measured agent count",
+                   "passed": all(r["same_fingerprint"] == "1" for r in csv.DictReader((raw / "ab.csv").open())),
+                   "detail": "results/step3b/ab.csv"})
+    write_report(out_dir, "Step 3b: structure of arrays, one thread, AVX2", info, valid, checks, rows,
+                 [f"Measured ticks per run: {full} up to {GRID_FULL_TICKS_UP_TO:,} agents, then falling as 1/n "
+                  f"(at least {GRID_MIN_TICKS}), as in steps 2 and 3. The 2,000-agent comparisons at 0.7 and 3 "
+                  "agents/m² reach the scalar path of agents with more than 8 terms.", SIMD_NOTE, "", *ab])
+    suffix = "" if valid else NOT_A_RESULT
+    plot.tick_time_vs_agents(
+        rows, "simd", BUDGET_US,
+        title="Step 3b · structure of arrays with AVX2: tick time vs agents",
+        subtitle=f"1 thread on a P-core · {runs} runs × {full} ticks per point "
+                 f"(fewer above {GRID_FULL_TICKS_UP_TO:,} agents) · {short_cpu(info['cpu'])}" + suffix,
+        out=FIGURES / "step3b_simd.png",
+    )
+    series = {"naive": read_summary("step1"), "grid": read_summary("step2"), "soa": read_summary("step3"),
+              "simd": rows}
+    series = {k: v for k, v in series.items() if v}
+    plot.p99_vs_agents(
+        series, BUDGET_US,
+        title="Step 3b · every version so far: p99 tick time",
+        subtitle="1 thread on a P-core · from results/step1 to results/step3b · " + short_cpu(info["cpu"]) + suffix,
+        out=FIGURES / "step3b_versions.png",
+    )
+    per_agent = {k: series[k] for k in ("grid", "soa", "simd") if k in series}
+    plot.ns_per_agent_vs_agents(
+        per_agent,
+        title="Step 3b · cost per agent: objects, arrays, arrays with AVX2",
+        subtitle="median tick time / agents, 1 thread · same ~10 candidates per agent in all three · "
+                 + short_cpu(info["cpu"]) + suffix,
+        out=FIGURES / "step3b_ns_per_agent.png",
+    )
+    return all(c["passed"] for c in checks)
+
+
+STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b}
 
 
 def main() -> int:

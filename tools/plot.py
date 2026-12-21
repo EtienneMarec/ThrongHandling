@@ -25,6 +25,7 @@ SERIES = {
     "naive": "#257de0",
     "grid": "#f47230",
     "soa": "#00b894",
+    "simd": "#f2a600",
     "parallel": "#6a4ce2",
 }
 MEDIAN_DASH = (0, (5, 3))  # median drawn dashed in the series color, p99 solid: color stays the version's
