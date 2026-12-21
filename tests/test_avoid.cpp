@@ -24,7 +24,8 @@ struct Case {
     SceneKind kind;
     std::uint32_t agents;
 };
-const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200}};
+const Case kCases[] = {{SceneKind::Crossing, 400}, {SceneKind::Door, 300}, {SceneKind::DoorBothWays, 300}, {SceneKind::Circle, 200},
+                       {SceneKind::DoorLanes, 300}};
 
 const AvoidMethod kMethods[] = {AvoidMethod::Separation, AvoidMethod::Orca, AvoidMethod::Rvo};
 
@@ -88,7 +89,8 @@ TEST_CASE("scenes: an agent alone reaches its finish in the time of the shortest
             CHECK(r.finishedShare == 1.0);
             // Plus the time to get to full speed (0.5 s at 3 m/s2 would lose 0.25 s; "arrive" eases in slower).
             CHECK(r.timeRatioP50 > 0.99);
-            CHECK(r.timeRatioP50 < 1.25);
+            // Keeping right makes an agent that starts on the wrong side of the door walk around: up to 45 % longer.
+            CHECK(r.timeRatioP50 < (c.kind == SceneKind::DoorLanes ? 1.5 : 1.25));
             CHECK(r.stuckEvents == 0);
         }
     }
@@ -117,6 +119,10 @@ TEST_CASE("avoid sim (RVO) both ways: same seed, same run; never inside a wall; 
 
 TEST_CASE("avoid sim (RVO) circle: same seed, same run; never inside a wall; whoever leaves stays out") {
     checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(3, 1));
+}
+
+TEST_CASE("avoid sim (RVO) lanes: same seed, same run; never inside a wall; whoever leaves stays out") {
+    checkRun(AvoidMethod::Rvo, std::span(kCases).subspan(4, 1));
 }
 
 TEST_CASE("avoid: two agents that meet face to face pass without touching (ORCA, RVO)") {

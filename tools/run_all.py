@@ -983,7 +983,7 @@ def step5b(info: dict, quick: bool, valid: bool) -> bool:
 # Step 6: local avoidance on fixed scenes. Everything but the cost depends on the seed only, not on the machine.
 # --------------------------------------------------------------------------------------------
 
-SCENES = [("crossing", 400), ("door", 300), ("door-both-ways", 300), ("circle", 200)]
+SCENES = [("crossing", 400), ("door", 300), ("door-both-ways", 300), ("circle", 200), ("door-lanes", 300)]
 AVOID_METHODS = [("avoid-separation", "separation"), ("avoid-orca", "ORCA"), ("avoid-rvo", "RVO")]
 SCENE_SEEDS = 5
 SCENE_TICKS = 7200  # 120 s
@@ -1065,16 +1065,21 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
               "passes.", "", "| Method | Criterion | Result | Measured |", "|---|---|---|---|"]
     by = {(r["method"], r["scene"]): r for r in rows}
     for _, name in AVOID_METHODS[1:]:
-        depth = {scene: by[name, scene]["depth_p99_worst_seed_m"] for scene, _ in SCENES}
+        depth = {scene: by[name, scene]["depth_p99_worst_seed_m"] for scene, _ in SCENES if scene != "door-lanes"}
         done = {scene: by[name, scene]["finished_share_min"] for scene in ("crossing", "door", "circle")}
         stuck, base = by[name, "door-both-ways"]["stuck_share"], by["separation", "door-both-ways"]["stuck_share"]
+        lanes = by[name, "door-lanes"]
         for text, passed, measured in (
-            ("overlap depth p99 under 5 cm in every scene", max(depth.values()) < 0.05,
+            ("overlap depth p99 under 5 cm in the four first scenes", max(depth.values()) < 0.05,
              ", ".join(f"{k} {100 * v:.1f} cm" for k, v in depth.items())),
             ("95 % finished in 120 s: crossing, door one way, circle", min(done.values()) >= 0.95,
              ", ".join(f"{k} {100 * v:.1f} %" for k, v in done.items())),
             ("door both ways: at most half as many stuck agents as separation (median)", stuck <= base / 2,
              f"{100 * stuck:.1f} % against {100 * base:.1f} %"),
+            ("door both ways, keeping right: at most half as many stuck agents as separation without the rule (median)",
+             lanes["stuck_share"] <= base / 2, f"{100 * lanes['stuck_share']:.1f} % against {100 * base:.1f} %"),
+            ("door both ways, keeping right: 95 % finished in 120 s", lanes["finished_share_min"] >= 0.95,
+             f"{100 * lanes['finished_share_min']:.1f} %"),
         ):
             lines.append(f"| {name} | {text} | {'PASS' if passed else 'FAIL'} | {measured} |")
     lines.append("")

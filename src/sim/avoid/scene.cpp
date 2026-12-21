@@ -16,6 +16,8 @@ constexpr std::uint32_t kJitterY = 2;
 
 constexpr float kJitter = 0.2f; // m around the center of a 1 m cell: two agents start at least 0.6 m apart
 constexpr float kFinishRadius = 1.0f;
+constexpr float kQueueDistance = 3.0f; // m from the wall, where agents from the wrong side join their queue
+constexpr float kQueueOffset = 1.0f;   // m from the door's axis
 constexpr float kCircleRadius = 20.0f, kCircleCenter = 32.0f;
 constexpr std::uint32_t kCircleCapacity = 200; // 0.63 m apart on the circle
 
@@ -54,7 +56,7 @@ void addGroup(Scene& s, std::uint32_t count, std::uint32_t x0, std::uint32_t y0,
         if (s.hasDoor()) {
             // Straight to the nearest point of the near side of the door, then straight on.
             const float doorX = direction > 0.0f ? kDoorWallX : kDoorWallX + 1.0f;
-            const float doorY = steer::clampf(a.start.y, kDoorLow + kAgentRadius, kDoorHigh - kAgentRadius);
+            const float doorY = s.doorTarget(direction, a.start.y);
             a.pathLength = std::sqrt(lengthSquared(Vec2{doorX, doorY} - a.start)) + std::fabs(finishX - doorX);
         } else {
             a.pathLength = std::fabs(finishX - a.start.x);
@@ -81,7 +83,8 @@ std::uint32_t sceneCapacity(SceneKind kind) {
     switch (kind) {
     case SceneKind::Crossing: return 400;     // 200 cells per group
     case SceneKind::Door: return 400;         // one room
-    case SceneKind::DoorBothWays: return 800; // two rooms
+    case SceneKind::DoorBothWays:
+    case SceneKind::DoorLanes: return 800;    // two rooms
     case SceneKind::Circle: return kCircleCapacity;
     case SceneKind::None: break;
     }
@@ -100,7 +103,7 @@ Scene makeScene(SceneKind kind, std::uint32_t agents, std::uint64_t seed) {
         const auto wall = static_cast<std::uint32_t>(kDoorWallX);
         wallRect(s.grid, wall, 1, wall + 1, static_cast<std::uint32_t>(kDoorLow));
         wallRect(s.grid, wall, static_cast<std::uint32_t>(kDoorHigh), wall + 1, 21);
-        const std::uint32_t back = kind == SceneKind::DoorBothWays ? agents / 2 : 0;
+        const std::uint32_t back = s.bothWays() ? agents / 2 : 0;
         addGroup(s, agents - back, 1, 1, 21, 21, 1.0f, 32.0f, seed);
         addGroup(s, back, 22, 1, 42, 21, -1.0f, 11.0f, seed);
     } else if (kind == SceneKind::Circle) {
@@ -122,6 +125,17 @@ Scene makeScene(SceneKind kind, std::uint32_t agents, std::uint64_t seed) {
     return s;
 }
 
+float Scene::doorTarget(float direction, float y) const {
+    float low = kDoorLow, high = kDoorHigh;
+    if (kind == SceneKind::DoorLanes) {
+        // Right of +x is -y, as in steer::keepRight.
+        const float middle = 0.5f * (kDoorLow + kDoorHigh);
+        if (direction > 0.0f) high = middle;
+        else low = middle;
+    }
+    return steer::clampf(y, low + kAgentRadius, high - kAgentRadius);
+}
+
 Vec2 Scene::desiredVelocity(const SceneAgent& a, Vec2 p) const {
     Vec2 to{a.direction, 0.0f};
     if (kind == SceneKind::Circle) {
@@ -129,7 +143,18 @@ Vec2 Scene::desiredVelocity(const SceneAgent& a, Vec2 p) const {
     } else if (hasDoor()) {
         const bool before = a.direction > 0.0f ? p.x < kDoorWallX : p.x >= kDoorWallX + 1.0f;
         if (before) {
-            to = Vec2{kDoorWallX + 0.5f, steer::clampf(p.y, kDoorLow + kAgentRadius, kDoorHigh - kAgentRadius)} - p;
+            Vec2 target{kDoorWallX + 0.5f, doorTarget(a.direction, p.y)};
+            if (kind == SceneKind::DoorLanes) {
+                // Keep right in the queue too: from the other side of the door's axis, first come to this side at some
+                // distance from the wall. Otherwise the queue closes the way out of those who come through.
+                const float middle = 0.5f * (kDoorLow + kDoorHigh);
+                const float ownSide = (middle - p.y) * a.direction; // m into the side this group keeps to
+                if (ownSide < kAgentRadius) {
+                    const float wall = a.direction > 0.0f ? kDoorWallX : kDoorWallX + 1.0f;
+                    target = {wall - a.direction * kQueueDistance, middle - a.direction * kQueueOffset};
+                }
+            }
+            to = target - p;
         }
     }
     const float d2 = lengthSquared(to);

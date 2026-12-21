@@ -60,7 +60,7 @@ Reports, CSV and figures: `results/step0` to `results/step5`, `results/figures`.
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | done (identical on 1 to 20 threads); 6 threads: 333,684 agents, 6-thread target not met |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | done (HPA* 0.53 ms per request at 1,265 m; A* cannot keep up at 20,000 agents) |
 | 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | built (identical every tick on 1, 2 and 6 threads); agent count to be measured |
-| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | in progress: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways |
+| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | in progress: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right eases the jam without clearing it |
 | 7 | AI level of detail by distance | cost saved and error measured | |
 | 8 | One-page summary, 30-second video | | |
 
