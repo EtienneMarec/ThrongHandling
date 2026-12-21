@@ -49,6 +49,7 @@ Reports, CSV and figures: `results/step0` to `results/step3`, `results/figures`.
 | 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | done |
 | 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | done (identical to naive every tick) |
 | 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | done (identical to naive every tick) |
+| 3b | Same arrays on one thread with AVX2: 8 candidates and 8 agents at a time | same fingerprint, A/B gain of each change, curve | code and tests done (identical to naive every tick); idle-machine measurement pending |
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | |
 | 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | |

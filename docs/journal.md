@@ -233,3 +233,39 @@ the split tick), 16,000 / 256,000 agents:
   (about 10 candidates per agent), then as much again to keep the terms. The busy machine had doubled both.
 - To reach about 37 ns: the search must go from 66 to about 20, integrate from 28 to about 10, and the sum
   from 15 to a few. No single phase is enough, as expected.
+
+## 2026-12-21 — Step 3b: the structure of arrays on one thread, AVX2
+
+### Method
+A new version, `simd` (`src/sim/simd/`), leaves `soa` as the step 3 reference so that both run in one binary.
+Every change was measured with `--interleave` (soa and simd stepped in turn on the same scenario, median of the
+per-tick ratio simd/soa), on a machine in light use: the ratio holds, the absolute times do not. Every kept
+change is bit-identical to naive at every tick (tests at 0.25, 0.7 and 3 agents/m²). Costs of parts were found
+by timing-only builds with a part removed (wrong state, never committed).
+
+### Changes, in order, with their A/B ratio simd/soa (16,000 / 256,000 agents)
+
+| Change | Ratio | ns/agent at 16,000 (soa ≈ 108) |
+|---|---|---:|
+| x and y in separate arrays; distance tests on 8 candidates of a row at once, kept lanes packed through a permutation table and appended to memory; insertion sort by id; integrate on 8 agents at once (blends instead of branches, scalar random draws and new goals) | 0.499 / 0.522 | 52 |
+| — of which the search alone (same build with the scalar integrate) | 0.703 | 77 |
+| Terms kept in registers instead of memory, put in id order by a sorting network on (id << 3 \| lane) keys (Batcher, 19 comparators, 6 layers, checked on every 0-1 input); more than 8 terms: scalar path | 0.450 / 0.467 | 48 |
+| Row loop written out: one pass of 8 per row whatever its length, a loop only for longer rows (the lambda of `forEachNearbyRow` cost about 10 %) | 0.399 / 0.420 | 43 |
+| The sums of 8 agents at once: 8×8 transpose, then 8 vector adds (each lane still adds in id order; +0.0f padding is exact because the sum is never -0.0f) | 0.368 / 0.388 | 40 |
+| Grid cell of the new position computed in integrate (8 at once), so the counting sort and the row lookup no longer convert floats | 0.319 / 0.343 | 34 |
+| Wander draws vectorized: splitmix64 on 4 lanes with a 64-bit multiply built from three 32-bit ones; the (seed, agent, tick) hash shared by both draws | 0.309 / 0.328 | 34 |
+
+At 100,000 agents the last version runs at 0.322 of soa: about 35 ns per agent on an idle machine if soa stays
+at its idle 108–110 ns. That is the 1-thread target (about 37 ns); the idle sweep of step 3b decides it.
+
+### Tried and dropped
+- One fused copy of the 10 arrays into cell order instead of 10 passes: slower (0.317 / 0.337 against 0.309 /
+  0.328). Ten streams read and ten written at once do worse than one stream pair at a time.
+- The division of the separation term costs nothing measurable (0.395 without it, 0.398 with it): the search is
+  bound by its dependency chains (row bounds → loads → mask → packing → sort network), not by arithmetic.
+
+### Where the time goes now (timing-only builds, 16,000 agents)
+Counting sort about 4.5 ns per agent, copy into cell order 2.5 ns (5 ns at 256,000), the update loop the rest:
+the row passes are the largest part. Lane use is low: about 9.6 candidates per agent spread over 3 passes of 8
+lanes. Ideas not tried yet: agents of one cell share their rows; the pair term is exactly antisymmetric
+(term(j, i) = -term(i, j) in IEEE arithmetic), so half of the distance tests could serve two agents.
