@@ -26,6 +26,7 @@ target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
 # throng_bench : headless runner that writes the CSV files.
 add_library(throng_bench STATIC
     bench/bench.cpp
+    bench/nav_bench.cpp
     bench/options.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)
 

@@ -23,6 +23,9 @@ int runPhases(const Options& options, std::ostream& out, std::ostream& err);
 // the ratio of their times holds better than either time alone. Reports the median and p99 of each, and the
 // median of the per-pair ratio B/A. Also checks that both end with the same fingerprint. Returns 0 on success,
 // 1 if the final fingerprints differ, 2 on a setup error.
+// Step 5: times single path requests on the scenario's city (--nav-bench astar|hpa|flow, --requests R).
+int runNavBench(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

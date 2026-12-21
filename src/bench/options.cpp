@@ -28,6 +28,9 @@ std::string usage() {
            "  --threads K           worker threads (default 1)\n"
            "  --destinations D      step 5: shared destinations (default 10)\n"
            "  --path-budget N       step 5: path work per tick, node expansions or settled cells (default 20000)\n"
+           "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
+           "                        --warmup requests first, then --requests R, default 200)\n"
+           "  --hpa-cluster C       cluster side for --nav-bench hpa (default 16)\n"
            "  --threads-b K         worker threads of the --compare-with or --interleave version (default 1)\n"
            "\n"
            "Headless bench (--headless):\n"
@@ -87,6 +90,9 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--threads-b") ok = number(o.runB.threads);
         else if (a == "--destinations") ok = number(o.scenario.destinations);
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
+        else if (a == "--nav-bench") ok = text(o.navBench);
+        else if (a == "--requests") ok = number(o.requests);
+        else if (a == "--hpa-cluster") ok = number(o.hpaCluster);
         else if (a == "--ticks") ok = number(o.ticks);
         else if (a == "--warmup") ok = number(o.warmup);
         else if (a == "--hash-every") ok = number(o.hashEvery);
@@ -113,6 +119,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.run.threads == 0 || o.runB.threads == 0) r.error = "--threads and --threads-b must be at least 1";
     else if (o.headless && o.ticks == 0) r.error = "--ticks must be at least 1";
     else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";
+    else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();
     return r;
 }

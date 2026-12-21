@@ -31,6 +31,9 @@ struct Options {
     std::string compareWith;         // run `impl` and this one in lock-step, report the first divergence
     bool phases = false;             // profile: time each phase of a tick (soa only)
     std::string interleaveWith;      // A/B timing: run `impl` and this one on the same scenario, ticks alternating
+    std::string navBench;            // step 5: cost of single path requests (astar, hpa, flow), no agents
+    std::uint32_t requests = 200;    // requests measured by --nav-bench (--warmup requests before them)
+    std::uint32_t hpaCluster = 16;   // cluster side for --nav-bench hpa
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens
