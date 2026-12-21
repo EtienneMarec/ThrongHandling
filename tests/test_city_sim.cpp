@@ -43,24 +43,33 @@ std::vector<std::uint64_t> run(const ScenarioConfig& s, NavMethod m, std::uint32
 
 } // namespace
 
-TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner") {
+TEST_CASE("city sim: agents never stand in a wall and never cross a wall corner (except to respawn)") {
     for (const NavMethod m : {NavMethod::AStar, NavMethod::Hpa, NavMethod::Flow}) {
         CitySimulation sim(cityScenario(3000, 0.25f, 10), RunOptions{}, m);
         const NavGrid& g = *sim.navGrid();
         std::vector<AgentSnapshot> before, after;
         sim.snapshot(before);
         for (const AgentSnapshot& a : before) REQUIRE(g.walkable(g.cellAt(a.position)));
-        std::uint32_t bad = 0;
+        std::uint32_t inWall = 0, jumpsOverArrivals = 0;
+        std::uint64_t arrivals = 0;
         for (std::uint32_t t = 0; t < 1500; ++t) {
             sim.step();
             sim.snapshot(after);
+            std::uint64_t jumps = 0;
             for (std::size_t i = 0; i < after.size(); ++i) {
                 const std::uint32_t c = g.cellAt(after[i].position);
-                if (!g.walkable(c) || !legalMove(g, g.cellAt(before[i].position), c)) ++bad;
+                if (!g.walkable(c)) ++inWall;
+                if (!legalMove(g, g.cellAt(before[i].position), c)) ++jumps;
             }
+            // A move that is not one legal step is a respawn: at most one per arrival.
+            const std::uint64_t arrived = sim.navStats()->arrivals - arrivals;
+            arrivals = sim.navStats()->arrivals;
+            if (jumps > arrived) ++jumpsOverArrivals;
             std::swap(before, after);
         }
-        CHECK(bad == 0);
+        CHECK(inWall == 0);
+        CHECK(jumpsOverArrivals == 0);
+        CHECK(arrivals > 0);
     }
 }
 

@@ -12,14 +12,16 @@ namespace throng {
 namespace {
 
 // Streams, added to steer::kNavBase.
-constexpr std::uint32_t kSpawnCell = 0;       // + attempt: random cell, until a walkable one
+constexpr std::uint32_t kSpawnCell = 0;       // + attempt (< kSpawnAttempts): random cell, until a walkable one
+constexpr std::uint32_t kSpawnAttempts = 64;
 constexpr std::uint32_t kSpawnOffsetX = 100;  // position inside the cell
 constexpr std::uint32_t kSpawnOffsetY = 101;
 constexpr std::uint32_t kDestinationCell = 200; // + attempt, drawn with agent = destination index, tick 0
-constexpr std::uint32_t kNextDestination = 300; // drawn when an agent arrives (and at spawn, tick 0)
+constexpr std::uint32_t kNextDestination = 300; // drawn at each (re)spawn and when a route is given up
 
 constexpr float kWaypointRadius = 0.75f; // m; a waypoint counts as passed inside this distance
 constexpr float kPlaceRadius = 4.0f;     // m; a destination is a place: reached anywhere inside this distance
+constexpr float kLookAhead = 5.0f;          // m; farthest waypoint an agent aims at
 constexpr std::uint32_t kResyncBack = 2;  // path cells looked at behind the waypoint when pushed off the path
 constexpr std::uint32_t kResyncAhead = 6; // and ahead of it
 constexpr float kKeepRight = 1.0f;       // share of the head-on separation turned to the right
@@ -72,16 +74,26 @@ CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions&
     nextVelocity_.resize(scenario.agentCount);
     for (std::uint32_t id = 0; id < scenario.agentCount; ++id) {
         Agent& a = agents_[id];
-        const std::uint32_t cell = randomWalkableCell(grid_, seed_, id, kSpawnCell);
-        const Vec2 corner = grid_.center(cell) - Vec2{0.5f, 0.5f} * grid_.cellSize;
-        a.position = corner + Vec2{rng::uniform(0.1f, 0.9f, seed_, id, 0, steer::kNavBase + kSpawnOffsetX),
-                                   rng::uniform(0.1f, 0.9f, seed_, id, 0, steer::kNavBase + kSpawnOffsetY)} *
-                                  grid_.cellSize;
+        a.position = spawnPosition(id, 0);
         a.velocity = {0.0f, 0.0f};
         a.destination = destinationCount; // none yet: chooseDestination draws any of them
         chooseDestination(id, 0);
         positions_[id] = a.position;
     }
+}
+
+Vec2 CitySimulation::spawnPosition(std::uint32_t id, std::uint32_t tick) const {
+    const auto cells = static_cast<std::uint32_t>(grid_.blocked.size());
+    std::uint32_t cell = 0;
+    for (std::uint32_t attempt = 0; attempt < kSpawnAttempts; ++attempt) {
+        cell = uniformBelow(rng::bits(seed_, id, tick, steer::kNavBase + kSpawnCell + attempt), cells);
+        if (grid_.walkable(cell)) break;
+    }
+    while (!grid_.walkable(cell)) cell = (cell + 1) % cells; // (never reached in practice: 9 cells in 10 are open)
+    const Vec2 corner = grid_.center(cell) - Vec2{0.5f, 0.5f} * grid_.cellSize;
+    return corner + Vec2{rng::uniform(0.1f, 0.9f, seed_, id, tick, steer::kNavBase + kSpawnOffsetX),
+                         rng::uniform(0.1f, 0.9f, seed_, id, tick, steer::kNavBase + kSpawnOffsetY)} *
+                        grid_.cellSize;
 }
 
 void CitySimulation::chooseDestination(std::uint32_t id, std::uint32_t tick) {
@@ -223,6 +235,11 @@ Vec2 CitySimulation::desiredVelocity(std::uint32_t id, Agent& a) {
                 return {0.0f, 0.0f};
             }
         }
+        // Smoothing: one waypoint further each tick while the next one is in sight and within kLookAhead.
+        if (a.waypoint + 1 < a.path.size()) {
+            const Vec2 next = grid_.center(a.path[a.waypoint + 1]);
+            if (lengthSquared(next - a.position) < kLookAhead * kLookAhead && clearLine(a.position, next)) ++a.waypoint;
+        }
         last = a.waypoint + 1 >= a.path.size();
         if (!last) target = grid_.center(a.path[a.waypoint]);
     } else {
@@ -323,6 +340,12 @@ void CitySimulation::step() {
         const Vec2 goal = grid_.center(destinations_[a.destination]);
         if (a.waitingSince != kNotWaiting) continue;
         if (lengthSquared(goal - a.position) < kPlaceRadius * kPlaceRadius) {
+            // Arrived: the agent enters the place; another one comes into the city somewhere else (same id).
+            ++stats_.arrivals;
+            a.position = spawnPosition(id, tick_);
+            a.velocity = {0.0f, 0.0f};
+            positions_[id] = a.position;
+            a.destination = static_cast<std::uint32_t>(destinations_.size()); // any destination may come next
             chooseDestination(id, tick_);
         } else if (tick_ - a.checkTick >= kProgressTicks) {
             if (lengthSquared(a.position - a.checkpoint) < kMinProgress * kMinProgress) {

@@ -14,8 +14,10 @@
 // Step 5: agents walking between shared destinations through the city of sim/nav/city.h. Single-thread scalar
 // reference of this layer: later versions of the layer must match its fingerprint.
 //
-// Each agent walks to one of `destinations` points (cell centers drawn from the seed), then draws another one. Its
-// route comes from a path service with a budget of work per tick (RunOptions::pathBudget):
+// Each agent walks to one of `destinations` places (cell centers on streets, drawn from the seed; reached within
+// 4 m). Sources and sinks: an agent that arrives enters the place, and comes back as a new walker on a random
+// walkable cell, with a new destination (any of them). Its route comes from a path service with a budget of work
+// per tick (RunOptions::pathBudget):
 //   - A*: one search per route, from the agent's cell to the destination's. Requests wait in a first-in first-out
 //     queue; a search too long for what is left of a tick's budget goes on at the next tick (time slicing).
 //   - HPA*: the same queue and budget, searches on the abstract graph of sim/nav/hpa.h (clusters of kHpaCluster
@@ -81,7 +83,9 @@ private:
     // Next position from p moving to `to`, with the walls (velocity components zeroed where a wall stops it).
     Vec2 moveWithWalls(Vec2 p, Vec2 to, Vec2& velocity) const;
     bool open(Vec2 p) const;
-    // Draws a destination other than the current one and asks for a route.
+    // Random point in a random walkable cell, drawn from (seed, id, tick).
+    Vec2 spawnPosition(std::uint32_t id, std::uint32_t tick) const;
+    // Draws a destination other than the current one (when there is another) and asks for a route.
     void chooseDestination(std::uint32_t id, std::uint32_t tick);
     // The agent has its route: records the wait, starts the progress checks.
     void routeServed(Agent& a, std::uint32_t tick);

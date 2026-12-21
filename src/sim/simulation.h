@@ -29,6 +29,7 @@ struct NavStats {
     std::uint64_t requests = 0; // routes asked for
     std::uint64_t served = 0;   // routes delivered
     std::uint64_t work = 0;     // node expansions (A*) or settled cells (flow fields)
+    std::uint64_t arrivals = 0; // agents that reached their destination
     std::uint64_t stuck = 0;    // routes given up because the agent stopped making progress
     std::uint64_t replans = 0;  // A*, HPA*: new routes to the same destination after being pushed off the path
     std::uint64_t setupWork = 0; // HPA*: cells settled to build the abstract graph, once, before the first tick
