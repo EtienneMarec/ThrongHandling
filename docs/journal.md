@@ -324,3 +324,70 @@ units, graph built once in 688 ms), one flow field 115 ms (1.47 million cells). 
 A* cannot keep up with 20,000 expansions per tick: 15,790 requests waiting, median wait 749 ticks; HPA* serves
 every route within a tick. The tick at 20,000 agents was 5–8 ms on that machine: the steering is the scalar
 version, so this layer's agent count will be set with the step 4 threads.
+
+## 2026-12-21 — Step 4: the simd version on several threads (idle machine)
+
+### What was built
+A tick is three phases with a barrier between them, each split into tasks that the threads claim from a shared
+counter (`src/sim/common/job_system.h`, fork-join, written for this): the counting sort of the grid (agents
+spread to bands of rows, then each band sorted by cell), the copy into cell order, and the update (chunks of
+1,024 slots). Each agent is computed by one thread with the 1-thread code and writes only its own slots, so the
+state is the same bits whatever the thread count. `--threads 1` keeps the serial path of step 3b (no job system).
+
+### Results
+`python tools/run_all.py --steps 4,5`, load before measuring 7.1 %, commit c3475d2, 5 runs per point. All
+determinism checks passed: identical to 1 thread every tick on 2, 6, 14 and 20 threads, and identical to naive on
+6 threads. Interpolated p99 crossing of the 4 ms budget, and speedup of the median at 400,000 agents:
+
+| Threads | CPUs | Agents with p99 ≤ 4 ms | Speedup at 400,000 | Efficiency |
+|---:|---|---:|---:|---:|
+| 1 | one P-core | 90,002 | 1.00 | 100 % |
+| 2 | P-cores | 167,318 | 1.75 | 87 % |
+| 4 | P-cores | 290,024 | 3.12 | 78 % |
+| 6 | the 6 P-cores | 333,684 | 4.35 | 73 % |
+| 8 | 6 P + 2 E | 296,788 | 4.15 | 52 % |
+| 12 | the 6 P-cores, both hyperthreads | 355,856 | 4.80 | 40 % |
+| 14 | 6 P + 8 E | 397,508 | 5.23 | 37 % |
+| 20 | every logical CPU | 410,364 | 4.98 | 25 % |
+
+- **The 6-thread target is not met**: 333,684 agents, 83 % of 400,000. At 400,000 agents the median fits
+  (3.51 ms) but the p99 does not (4.72 ms). The p99 / median ratio on 6 threads is 2.6 at 50,000 agents
+  (0.40 / 1.04 ms), 1.4 at 100,000 and 1.3 at 400,000, against about 1.2 on 1 thread: the spikes come with the
+  threads (barrier waits, a thread descheduled for a moment), not with the work. Not diagnosed yet.
+- Two E-cores on top of the six P-cores lower the capacity (8 threads: 296,788). Probable cause, not verified:
+  each phase ends with a barrier, and the last chunks taken by the slower cores delay everyone.
+- Using both hyperthreads of the P-cores (12 threads) gains 7 % over 6 threads; every logical CPU (20) reaches
+  410,364, but the budget rule counts 6 threads, the others being left to the rest of a game.
+
+### The 1-thread number moved with the machine's heat
+The same serial code gave 106,872 agents at step 3b (100,000 agents: 3.31 ms median, 3.73 ms p99) and 90,002
+here (100,000 agents: 3.65 / 4.49 ms). In this sweep the 1-thread runs alternate with 20-thread runs. Check right
+after the batch, 100,000 agents, 600 ticks, 3 runs each: after 20 s of rest 3.34–3.56 ms median, p99 4.01–4.21 ms;
+right after 30 s of 20-thread load 3.58–3.66 ms, p99 4.18–4.33 ms. Heat costs about 5 % on the median, and a
+machine warm from a long batch is slower again than the cool one of step 3b. So the 1-thread target (100,000)
+holds on a cool machine with about 7 % margin and fails on a warm one: it is at the edge, not comfortably met.
+
+## 2026-12-21 — Step 5 on an idle machine
+
+Same batch (load 7.1 %, commit c3475d2), all checks passed (determinism of the three city versions, valid paths,
+every start reaches its goal, same final fingerprint in every run).
+
+- **Cost of one request** (median, 1,265 m city, the 400,000-agent size): A* 9.5 ms (58,951 expansions, p99
+  66 ms), HPA* 0.53 ms (3,242 work units, p99 4.1 ms, abstract graph built once in 706 ms), one flow field
+  118 ms (1.47 million cells, shared by every agent going to that destination). The busy-machine figures of the
+  previous entry were 50 % too high for A* (14.3 ms) and 65 % for HPA* (0.87 ms), right for flow fields. Time per work unit grows with the city
+  (A* 132 → 167 ns, flow field 65 → 82 ns): the open lists and cost arrays leave the caches.
+- **HPA* cluster size** (800 m): 8 cells 0.62 ms, 16 cells 0.23 ms, 32 cells 0.19 ms median with a better p99
+  (0.87 vs 1.9 ms) but a setup of 396 ms instead of 271 ms. 16 is kept; 32 is worth a look if setup time is free.
+- **The service keeps up or not.** With 20,000 agents and 20,000 work units per tick, A* never catches up after
+  the start: steady waits of 34–40 s at the median and a backlog of 4,670–6,548 requests for 10 and 100
+  destinations. HPA* serves every route within one tick in steady state with about 1,700–2,300 units per tick,
+  about a tenth of the budget. Flow fields cost nothing in steady state once built.
+- **Cold start, everyone asks at tick 0** (20,000 agents): p99 wait 29.8 s with A* (still 7,000–11,500 waiting
+  after 30 s), 9.6–9.9 s with HPA*, and with flow fields 0.05 s for 1 destination, 0.62 s for 10, 6.1 s for 100:
+  a field per destination is cheap when destinations are few and expensive when they are many.
+- **Tick time** (steering scalar, 1 thread, path work included): 5,000 agents 1.15–1.90 ms; 20,000 agents
+  5.2–8.1 ms, over the budget. The steering of this layer is the scalar reference, not the simd one, so these are
+  not capacity numbers: moving the city onto the simd and threaded steering is what sets this layer's count.
+- Given up (less than 1 m of progress in 5 s): 0.09–0.62 per agent per minute at 20,000 agents, several times the
+  arrivals (0.02–0.08 per agent per minute in the cold-start runs). Crowding in doors, the subject of step 6.
