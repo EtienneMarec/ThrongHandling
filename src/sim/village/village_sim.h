@@ -52,7 +52,13 @@ public:
     VillageSimulation(const ScenarioConfig& scenario, const RunOptions& options, MindKind mind);
 
     std::string_view name() const override { return mindName(mind_); }
-    void step() override;
+    void step() override {
+        stepMinds();
+        stepBodies();
+    }
+    // The two halves of a tick, to be called in turn: decisions and reservations (1 and 2 above), then moves (3 and 4).
+    void stepMinds();
+    void stepBodies();
     std::uint32_t tick() const override { return walkers_.tick(); }
     std::uint32_t agentCount() const override { return static_cast<std::uint32_t>(people_.size()); }
     float worldSide() const override { return static_cast<float>(village_.grid.width) * village_.grid.cellSize; }
@@ -75,6 +81,8 @@ public:
     void endCount();
     const DayLog& log(std::uint32_t id) const { return logs_[id]; }
     std::uint64_t decisions() const { return decisions_; }
+    // What this person would decide on now, with needs as of its last decision. The candidates are written to `room`.
+    Situation look(std::uint32_t id, std::span<Candidate, kMaxCandidates> room) const;
 
     // Positions, needs, actions and reservations: everything a decision depends on.
     std::uint64_t stateHash() const;

@@ -42,6 +42,10 @@ std::string usage() {
            "  --lod-far D           others (city-flow-orca versions; default: all of them every tick)\n"
            "  --village-report      track B1: run a village-commute version until everyone has arrived (at most --ticks),\n"
            "                        or another village version from 4:00 to 6:00 of the next day\n"
+           "  --village-cost        track B1: time every tick of a village version from 6:00, for --ticks (a day: 172800);\n"
+           "                        one summary row per hour, then one for all of them\n"
+           "  --mind-bench          track B1: time each architecture on the situations met by --impl at 8 hours of the day,\n"
+           "                        as far as --ticks goes, from 6:00 too\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
@@ -124,6 +128,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         }
         else if (a == "--scene-report") o.sceneReport = true;
         else if (a == "--village-report") o.villageReport = true;
+        else if (a == "--village-cost") o.villageCost = true;
+        else if (a == "--mind-bench") o.mindBench = true;
         else if (a == "--lod-near") ok = number(o.run.lod.near);
         else if (a == "--lod-middle") ok = number(o.run.lod.middle);
         else if (a == "--lod-far") ok = number(o.run.lod.far);

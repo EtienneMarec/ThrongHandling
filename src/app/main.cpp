@@ -27,6 +27,8 @@ int main(int argc, char** argv) {
         if (o.phases) return throng::runPhases(o, std::cout, std::cerr);
         if (o.sceneReport) return throng::runSceneReport(o, std::cout, std::cerr);
         if (o.villageReport) return throng::runVillageReport(o, std::cout, std::cerr);
+        if (o.villageCost) return throng::runVillageCost(o, std::cout, std::cerr);
+        if (o.mindBench) return throng::runMindBench(o, std::cout, std::cerr);
         if (!o.navBench.empty()) return throng::runNavBench(o, std::cout, std::cerr);
         if (!o.interleaveWith.empty()) return throng::runInterleave(o, std::cout, std::cerr);
         return throng::runBench(o, std::cout, std::cerr);

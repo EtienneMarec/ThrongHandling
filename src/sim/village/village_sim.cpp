@@ -175,13 +175,11 @@ std::uint32_t VillageSimulation::findCandidates(std::uint32_t id, std::uint64_t 
     return count;
 }
 
-void VillageSimulation::think(std::uint32_t id, std::vector<Request>& ask) {
-    advance(id, tick());
+Situation VillageSimulation::look(std::uint32_t id, std::span<Candidate, kMaxCandidates> room) const {
     const Person& p = people_[id];
-    Candidate candidates[kMaxCandidates];
     Situation s;
     s.random = rng::bits(seed_, id, tick(), steer::kVillageBase + kDecision);
-    s.candidates = {candidates, findCandidates(id, s.random, candidates)};
+    s.candidates = {room.data(), findCandidates(id, s.random, room.data())};
     s.needs = p.needs;
     s.minute = minuteOfDay();
     s.workStart = p.workStart;
@@ -189,11 +187,18 @@ void VillageSimulation::think(std::uint32_t id, std::vector<Request>& ask) {
     s.object = reservations_.holding(id).object;
     s.arrived = p.arrived;
     s.usedMinutes = p.arrived ? (tick() - p.usedSince) / kTicksPerMinute : 0;
+    return s;
+}
+
+void VillageSimulation::think(std::uint32_t id, std::vector<Request>& ask) {
+    advance(id, tick());
+    Candidate candidates[kMaxCandidates];
+    const Situation s = look(id, candidates);
     const Choice c = decide(mind_, s);
     if (c.object != s.object) ask.push_back({id, c.object});
 }
 
-void VillageSimulation::step() {
+void VillageSimulation::stepMinds() {
     const std::uint32_t now = tick();
     // Ids whose turn it is, and the urgent ones.
     deciding_.clear();
@@ -232,7 +237,9 @@ void VillageSimulation::step() {
         if (q.object == kNone) walkers_.stand(q.inhabitant);
         else walkers_.walkTo(q.inhabitant, q.object);
     }
+}
 
+void VillageSimulation::stepBodies() {
     walkers_.step();
     const std::uint32_t after = tick();
     for (const std::uint32_t id : walkers_.stuck()) logs_[id].stuck += kProgressTicks;

@@ -34,6 +34,12 @@ int runSceneReport(const Options& options, std::ostream& out, std::ostream& err)
 // or for --ticks: trips, crowding, time spent stuck. The others, for a day: needs, work, conflicts, time lost. Returns 0 on success, 2 on a setup error.
 int runVillageReport(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track B1: what the decisions cost. runVillageCost times the ticks of a day and the share of the decisions in them
+// (--village-cost); runMindBench gives the same recorded situations to every architecture (--mind-bench). Returns 0 on
+// success, 2 on a setup error.
+int runVillageCost(const Options& options, std::ostream& out, std::ostream& err);
+int runMindBench(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

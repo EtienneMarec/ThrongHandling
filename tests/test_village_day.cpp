@@ -1,3 +1,4 @@
+#include "bench/bench.h"
 #include "sim/village/mind.h"
 #include "sim/village/village_sim.h"
 
@@ -5,6 +6,7 @@
 
 #include <algorithm>
 #include <random>
+#include <sstream>
 #include <vector>
 
 using namespace throng;
@@ -115,6 +117,21 @@ TEST_CASE("village day: the random control only chooses between two actions, amo
         ++chosen[decideRandom(s).object];
     }
     CHECK(*std::min_element(chosen.begin(), chosen.end()) > 150);
+}
+
+// What they measure is checked by a quick run of the step: python tools/run_all.py --quick --steps b1e.
+TEST_CASE("village day: the cost benches refuse what they cannot time") {
+    Options o;
+    o.scenario = smallVillage(1);
+    o.ticks = 7200;
+    std::ostringstream out, err;
+    o.impl = "village-commute"; // decides nothing
+    CHECK(runVillageCost(o, out, err) == 2);
+    CHECK(runMindBench(o, out, err) == 2);
+    o.impl = "village-fsm";
+    o.ticks = 7199; // stops before the first hour
+    CHECK(runMindBench(o, out, err) == 2);
+    CHECK(out.str().empty());
 }
 
 TEST_CASE("village life: no conflict at any tick, every minute accounted for, same bits on 1, 2 and 6 threads") {

@@ -1,9 +1,12 @@
 #include "bench/bench.h"
+#include "core/clock.h"
 #include "core/fingerprint.h"
+#include "core/stats.h"
 #include "sim/village/village_commute.h"
 #include "sim/village/village_sim.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -123,6 +126,119 @@ int runVillageReport(const Options& o, std::ostream& out, std::ostream& err) {
     if (auto* day = dynamic_cast<village::VillageSimulation*>(sim.get())) return reportDay(o, *day, out, err);
     err << "--village-report needs a village version, and a city with at least 3 buildings\n";
     return 2;
+}
+
+int runVillageCost(const Options& o, std::ostream& out, std::ostream& err) {
+    using namespace village;
+    constexpr std::uint32_t kHour = 60 * kTicksPerMinute;
+    const auto sim = makeSimulation(o.impl, o.scenario, o.run);
+    auto* day = dynamic_cast<VillageSimulation*>(sim.get());
+    if (!day) {
+        err << "--village-cost needs a village version that decides, and a city with at least 3 buildings\n";
+        return 2;
+    }
+    while (day->tick() < 2 * kHour) day->step();
+
+    std::vector<std::int64_t> tickNs(o.ticks), mindNs(o.ticks);
+    std::vector<std::uint64_t> decisions{day->decisions()};
+    std::vector<std::uint32_t> ground;
+    for (std::uint32_t t = 0; t < o.ticks; ++t) {
+        const std::int64_t start = nowNs();
+        day->stepMinds();
+        const std::int64_t between = nowNs();
+        day->stepBodies();
+        tickNs[t] = nowNs() - start;
+        mindNs[t] = between - start;
+        if ((t + 1) % kHour == 0 || t + 1 == o.ticks) {
+            decisions.push_back(day->decisions());
+            ground.push_back(day->walkers().groundCount());
+        }
+    }
+
+    std::ostringstream rows;
+    const auto row = [&](const std::string& hour, std::size_t begin, std::size_t end, std::uint64_t decided) {
+        const TickStats tick = computeStats(std::span(tickNs).subspan(begin, end - begin));
+        const TickStats mind = computeStats(std::span(mindNs).subspan(begin, end - begin));
+        rows << o.impl << ',' << day->agentCount() << ',' << o.scenario.seed << ',' << o.run.threads << ',' << o.label << ',' << hour
+             << ',' << end - begin << ',' << tick.medianUs << ',' << tick.p99Us << ',' << tick.maxUs << ',' << mind.medianUs << ','
+             << mind.p99Us << ',' << static_cast<double>(decided) / static_cast<double>(end - begin);
+    };
+    for (std::size_t h = 0; h < ground.size(); ++h) {
+        const std::size_t begin = h * kHour, end = std::min<std::size_t>(begin + kHour, o.ticks);
+        row(std::to_string((6 + h) % 24), begin, end, decisions[h + 1] - decisions[h]);
+        rows << ',' << ground[h] << ",\n";
+    }
+    row("day", 0, o.ticks, decisions.back() - decisions.front());
+    rows << ",," << std::hex << std::setw(16) << std::setfill('0') << day->stateHash();
+    return write(o, "impl,agents,seed,threads,label,hour,ticks,tick_median_us,tick_p99_us,tick_max_us,minds_median_us,minds_p99_us,"
+                    "decisions_per_tick,on_ground_at_end,final_state", rows.str(), out, err);
+}
+
+int runMindBench(const Options& o, std::ostream& out, std::ostream& err) {
+    using namespace village;
+    constexpr std::uint32_t kHour = 60 * kTicksPerMinute;
+    constexpr std::array kHours = {3u, 6u, 9u, 12u, 15u, 18u, 21u, 24u}; // since 4:00
+    constexpr std::array kMinds = {MindKind::Random, MindKind::StateMachine, MindKind::BehaviorTree, MindKind::Utility};
+    if (o.ticks < kHour) {
+        err << "--mind-bench needs --ticks of at least an hour of the village (7200)\n";
+        return 2;
+    }
+    constexpr std::uint32_t kBatch = 500; // situations: about 170 KB with their candidates, so they stay in the L2 cache
+    constexpr int kRounds = 40;
+    const auto sim = makeSimulation(o.impl, o.scenario, o.run);
+    auto* day = dynamic_cast<VillageSimulation*>(sim.get());
+    if (!day) {
+        err << "--mind-bench needs a village version that decides, and a city with at least 3 buildings\n";
+        return 2;
+    }
+
+    const std::uint32_t n = day->agentCount();
+    std::vector<std::array<Candidate, kMaxCandidates>> rooms(n);
+    std::vector<Situation> situations(n);
+    std::uint64_t sink = 0;
+    std::ostringstream rows;
+    for (const std::uint32_t hour : kHours) {
+        if ((hour - 2) * kHour > o.ticks) break;
+        while (day->tick() < hour * kHour) day->step();
+        const auto lookAt = [&](std::uint32_t begin, std::uint32_t end) {
+            for (std::uint32_t id = begin; id < end; ++id) situations[id] = day->look(id, rooms[id]);
+        };
+        lookAt(0, n);
+        double candidates = 0;
+        for (const Situation& s : situations) candidates += static_cast<double>(s.candidates.size()) / n;
+
+        // Building the situations of a batch brings it into the cache; then every architecture sees it, each round in another
+        // order. A round goes over everyone, so the branch predictor cannot learn a batch by heart.
+        std::array<std::vector<std::int64_t>, kMinds.size() + 1> ns; // by architecture, then the search for candidates
+        for (int round = 0; round < kRounds; ++round) {
+            std::array<std::int64_t, kMinds.size() + 1> sum{};
+            for (std::uint32_t begin = 0; begin < n; begin += kBatch) {
+                const std::uint32_t end = std::min(n, begin + kBatch);
+                std::int64_t start = nowNs();
+                lookAt(begin, end);
+                sum.back() += nowNs() - start;
+                for (std::size_t k = 0; k < kMinds.size(); ++k) {
+                    const std::size_t m = (k + static_cast<std::size_t>(round)) % kMinds.size();
+                    start = nowNs();
+                    for (std::uint32_t id = begin; id < end; ++id) {
+                        const Choice c = decide(kMinds[m], situations[id]);
+                        sink += c.object + static_cast<std::uint32_t>(c.action);
+                    }
+                    sum[m] += nowNs() - start;
+                }
+            }
+            for (std::size_t m = 0; m < sum.size(); ++m) ns[m].push_back(sum[m]);
+        }
+        for (std::size_t m = 0; m < ns.size(); ++m) {
+            std::sort(ns[m].begin(), ns[m].end());
+            rows << (rows.tellp() > 0 ? "\n" : "") << (m < kMinds.size() ? mindName(kMinds[m]) : "candidates") << ',' << n << ','
+                 << o.scenario.seed << ',' << (4 + hour) % 24 << ',' << candidates << ','
+                 << static_cast<double>(percentileNearestRank(ns[m], 50.0)) / n << ','
+                 << static_cast<double>(ns[m].front()) / n;
+        }
+    }
+    out << "choices " << sink << '\n'; // keeps them from being optimized away
+    return write(o, "what,agents,seed,hour,candidates_mean,ns_median,ns_min", rows.str(), out, err);
 }
 
 } // namespace throng

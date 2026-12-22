@@ -1629,8 +1629,83 @@ def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
     return minds_pass and control_fails and same
 
 
+VILLAGE_COST_TICKS = 24 * 60 * 120  # a day, from 6:00
+MIND_BUDGET_US = 400.0  # a tenth of the budget
+
+
+def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
+    """What a day costs: the tick hour by hour with levels of detail, and a decision of each architecture."""
+    raw, out_dir = fresh_dirs("b1e")
+    agents, runs = 10_000, 1 if quick else 3
+    ticks = 7200 if quick else VILLAGE_COST_TICKS
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    common = ["--agents", agents, "--seed", 1, "--lod-near", near, "--lod-middle", middle, "--lod-far", far]
+    minds = MINDS[:3]
+    # On one thread the three only differ by their decisions, already timed on 6: the state machine is enough.
+    points = [(impl, 6) for impl, _ in minds] + [(minds[0][0], 1)]
+    masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
+    path = raw / "ticks.csv"
+    for r in range(runs):
+        for impl, t in points:
+            bench("--impl", impl, *common, "--threads", t, "--village-cost", "--ticks", ticks, "--label", r, "--summary-csv", path,
+                  affinity=masks[t])
+    bench("--impl", minds[0][0], *common, "--threads", 6, "--mind-bench", "--ticks", ticks, "--summary-csv", raw / "minds.csv", affinity=masks[6])
+    ticked = list(csv.DictReader(path.open(newline="")))
+    decided = list(csv.DictReader((raw / "minds.csv").open(newline="")))
+
+    # Every run does the same work, tick by tick: the median of the runs sets aside one disturbed by another program.
+    keys = ["tick_median_us", "tick_p99_us", "minds_median_us", "minds_p99_us"]
+    rows = []
+    for impl, t in points:
+        for hour in dict.fromkeys(r["hour"] for r in ticked):
+            mine = [r for r in ticked if (r["impl"], int(r["threads"]), r["hour"]) == (impl, t, hour)]
+            rows.append({"impl": impl, "threads": t, "hour": hour, "runs": len(mine), "decisions_per_tick": mine[0]["decisions_per_tick"],
+                         **{k: round(median_of([float(r[k]) for r in mine]), 1) for k in keys}})
+    write_csv(out_dir / "ticks.csv", rows)
+    write_csv(out_dir / "minds.csv", decided)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    names = dict(MINDS)
+    whole = [r for r in rows if r["hour"] == "day"]
+    states = {impl: {r["final_state"] for r in ticked if r["impl"] == impl and r["hour"] == "day"} for impl, _ in minds}
+    checks = [("same final state in every run of an architecture, on 1 and 6 threads", all(len(v) == 1 for v in states.values()), "")]
+    table = ["| Whole day | Threads | Tick, median | Tick, p99 | Decisions, median | Decisions, p99 | Worst hour, p99 of the tick |",
+             "|---|---:|---:|---:|---:|---:|---:|"]
+    for r in whole:
+        hours = [h for h in rows if (h["impl"], h["threads"]) == (r["impl"], r["threads"]) and h["hour"] != "day"]
+        worst = max(hours, key=lambda h: h["tick_p99_us"])
+        table.append(f"| {names[r['impl']]} | {r['threads']} | {r['tick_median_us'] / 1000:.2f} ms | {r['tick_p99_us'] / 1000:.2f} ms | "
+                     f"{r['minds_median_us'] / 1000:.3f} ms | {r['minds_p99_us'] / 1000:.3f} ms | "
+                     f"{worst['tick_p99_us'] / 1000:.2f} ms, from {worst['hour']}:00 |")
+        if r["threads"] == 6:
+            checks.append((f"{names[r['impl']]}: tick p99 of at most {BUDGET_US / 1000:.0f} ms on 6 threads",
+                           r["tick_p99_us"] <= BUDGET_US, f"{r['tick_p99_us'] / 1000:.2f} ms"))
+            checks.append((f"{names[r['impl']]}: decisions p99 of at most {MIND_BUDGET_US / 1000:.1f} ms on 6 threads",
+                           r["minds_p99_us"] <= MIND_BUDGET_US, f"{r['minds_p99_us'] / 1000:.3f} ms"))
+    hours = list(dict.fromkeys(r["hour"] for r in decided))
+    each = ["| ns per decision, on the same situations | median of the hours | " + " | ".join(f"{h}:00" for h in hours) + " |",
+            "|---|" + "---:|" * (len(hours) + 1)]
+    for what, name in [(i, n) for i, n in MINDS] + [("candidates", "Finding the candidates")]:
+        ns = [float(next(r for r in decided if (r["what"], r["hour"]) == (what, h))["ns_median"]) for h in hours]
+        each.append(f"| {name} | {median_of(ns):.1f} | " + " | ".join(f"{v:.1f}" for v in ns) + " |")
+    lines = ["# Track B1e: what the day of 10,000 people costs", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
+              f"measuring {info['cpu_load_before_percent']} %. {agents:,} people, seed 1, levels of detail of step 7 (every 4 ticks "
+              f"beyond {near} m, without looking at the others beyond {far} m), {ticks:,} ticks from 6:00, median of {runs} run(s).", "",
+              *table, "", "Decisions: needs, search for a place, choice and reservations of a tick, about a thirtieth of the people.", "",
+              *each, "", f"The same {agents:,} situations, met by the state machine at {len(hours)} hours, on one thread, already in the "
+              "cache. The search for candidates is the same for all.", "",
+              "| Criterion, fixed before the runs | Result | Detail |", "|---|---|---|",
+              *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    # On a busy machine only the states can be judged.
+    return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1e": step_b1e}
 
 
 def main() -> int:

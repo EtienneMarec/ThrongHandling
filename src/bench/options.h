@@ -45,6 +45,8 @@ struct Options {
     std::string framesBin;            // city: map, then the position of every agent every positionsEvery measured ticks
 
     bool villageReport = false;       // track B1: metrics of a village-commute version
+    bool villageCost = false;         // track B1: tick times of a day, hour by hour
+    bool mindBench = false;           // track B1: ns per decision of every architecture on the same situations
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens

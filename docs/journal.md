@@ -1076,3 +1076,17 @@ to 5 (`results/b1d/report.md`): 10,000 people, from 6:00 to 6:00 the next day.
   blocked at worst (`results/b1b/report.md`).
 - Not judged yet: the cost (criterion 6), which needs an idle machine, and the same bits on 1 and 6 threads for a whole day (seen
   on 2 and 4; the tests check 1, 2 and 6 on a village of 900 people).
+
+## 2026-12-22 — Track B1e: timing the decisions, and what it showed at once
+
+`--village-cost` times every tick of a day and the share of the decisions in it; `--mind-bench` gives the same 10,000 situations, met
+at 8 hours of the day, to every architecture. `python tools/run_all.py --steps b1e` needs an idle machine and has not been run on
+one yet: the times below come from a busy machine and only show orders of magnitude.
+
+- **In the evening, looking for a seat cost 7,200 ns per person, against 160 to 370 at the other hours.** All the seats were taken, and
+  everyone went through every object of every full room to find out. Each room now counts its objects with room, by need, and a full
+  one is skipped: 210 ns at the same hour. An average over the day would have hidden it.
+- **The decisions ran on one thread whatever the number of threads**: they were handed out by tasks of 512, and there are 333 per
+  tick. Tasks of 32 now.
+- Neither changes a choice: a whole day ends in the published state (seed 1, state machine and utility AI), and the four ways to
+  choose pick the same places at the 8 hours.
