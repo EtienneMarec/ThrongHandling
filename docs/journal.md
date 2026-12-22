@@ -697,3 +697,44 @@ largest count measured, so the limit is close above).
 | Circle | 108 | 1,068 | 2,449 |
 
 ORCA costs 6 to 10 times the separation (guess of the plan: 3 to 10), and RVO 2.0 to 2.4 times ORCA.
+
+## 2026-12-22 — Step 6d: ORCA with separation in the crowd
+
+`city-flow-mixed` and `city-flow-mixed-simd`: an agent with at least K neighbors within R uses the separation at that tick, ORCA
+otherwise (`orca::crowded`). Same criteria as for ORCA. Same bits as the scalar version for 1, 2 and 6 threads. The bench can
+now count overlaps in the city (`--overlap-every`), checked against every pair on random positions.
+
+### Choice of K and R (seeds 101–103, medians per agent per minute)
+
+| Rule | Given up, 5,000 agents | Arrivals | Given up, 20,000 agents | Arrivals |
+|---|---:|---:|---:|---:|
+| Separation | 0.244 | 0.406 | 0.282 | 0.111 |
+| ORCA | 0.588 | 0.534 | 0.963 | 0.162 |
+| 2 within 0.7 m | 0.271 | 0.543 | 0.288 | 0.166 |
+| 3 within 0.7 m | 0.298 | 0.571 | 0.316 | 0.175 |
+| 3 within 1 m | 0.291 | 0.506 | – | – |
+| 4 within 1 m (kept) | 0.295 | 0.557 | 0.291 | 0.173 |
+| 6 within 1 m | 0.341 | 0.581 | – | – |
+| 8 within 1 m | 0.382 | 0.594 | – | – |
+
+The rules kept for the second round are close to each other: the choice between them is not a finding.
+
+### Result, seeds 1–5, 20,000 agents at 0.25 per m² (`results/step6d/report.md`)
+
+| Method | Given up | Arrivals | Overlaps per agent | Overlap depth p99 |
+|---|---:|---:|---:|---:|
+| Separation | 0.295 | 0.109 | 0.071 | 40 cm |
+| ORCA | 0.978 | 0.148 | 0.619 | under 1 cm |
+| Mixed | 0.322 | 0.157 | 0.200 | 35 cm |
+
+- **The main criterion fails**: as many routes given up as with separation (9 % more), not half.
+- **The jams are gone, and arrivals are up by 44 %.** It is the best of the three for arrivals at this density.
+- The price: agents walk through each other again in the crowd, and overlap more often than with separation alone.
+- In thin crowds (0.05 and 0.1 per m²) plain ORCA stays ahead of the mix on both medians.
+
+### Who still gives up (two seeds, 40 to 80 s)
+With the mix they are not stuck in place: they move at 0.8 m/s, three quarters of them in a street, with 1.6 agents walking
+against them within 1.5 m (0.4 with separation). A guess, not tested: the flow fields send both directions along the same
+line, and no avoidance method can fix that.
+
+The cost of the mix is not measured yet: the machine was busy.
