@@ -1667,6 +1667,34 @@ def step_b1f(info: dict, quick: bool, valid: bool) -> bool:
     return True  # a comparison: nothing has to pass
 
 
+
+DAY_VIDEO_SECONDS = 40
+
+
+def step_b1v(info: dict, quick: bool, valid: bool) -> bool:
+    """The video of a day in the village (seed 1, utility AI). Nothing is timed: a busy machine draws the same one."""
+    raw = RAW / "b1v"
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    frames = DAY_VIDEO_SECONDS * door_video.FPS
+    bench("--impl", "village-utility", "--village-report", "--agents", 10_000, "--seed", 1, "--threads", 6, "--frames-bin",
+          raw / "day.bin", "--positions-every", village_video.TICKS_PER_DAY // frames)
+    day = village_video.read_day(raw / "day.bin")
+    assert len(day.frames) == frames, len(day.frames)
+    figures = raw if quick else FIGURES
+
+    def images():
+        for i, img in enumerate(village_video.day_frames(day, "ThrongHandling")):
+            if i == round(6.6 / 24 * frames):  # 12:36, the meal
+                img.save(figures / "village_day.png", optimize=True)
+            yield img
+
+    door_video.encode(images(), figures / "village_day.mp4", crf=30)
+    del day  # closes the file, 72 MB
+    (raw / "day.bin").unlink()
+    return True
+
+
 VILLAGE_COST_TICKS = 24 * 60 * 120  # a day, from 6:00
 MIND_BUDGET_US = 400.0  # a tenth of the budget
 
@@ -1743,7 +1771,8 @@ def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
 
 
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1e": step_b1e}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1v": step_b1v,
+         "b1e": step_b1e}
 
 
 def main() -> int:

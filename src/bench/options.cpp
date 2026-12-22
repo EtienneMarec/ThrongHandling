@@ -49,6 +49,7 @@ std::string usage() {
            "                        as far as --ticks goes, from 6:00 too\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
+           "                        with --village-report: what everyone is doing too, from 6:00\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
@@ -180,8 +181,9 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (!(o.run.lod.near <= o.run.lod.middle && o.run.lod.middle <= o.run.lod.far))
         r.error = "--lod-near, --lod-middle and --lod-far must be in this order";
     else if (!o.tilesCsv.empty() && o.overlapEvery == 0) r.error = "--tiles-csv requires --overlap-every";
-    else if (!o.framesBin.empty() && !(o.headless && o.impl.substr(0, 5) == "city-" && !o.sceneReport))
-        r.error = "--frames-bin requires --headless and a city version";
+    else if (!o.framesBin.empty() && !(o.headless && !o.sceneReport &&
+                                       (o.impl.substr(0, 5) == "city-" || (o.villageReport && o.impl.substr(0, 8) == "village-"))))
+        r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();
