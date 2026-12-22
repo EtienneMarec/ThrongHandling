@@ -78,7 +78,7 @@ inline constexpr std::uint32_t kWashstandEvery = 16;    // one object in 16 of h
 // In the evening everyone wants a seat at the same time.
 inline constexpr std::uint32_t kHomeTableEvery = 3;     // one object in 3 of homes is a table
 inline constexpr std::uint32_t kBenchEvery = 8;         // one cell in 8 of the squares is a bench
-inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlaces = 2, kWashstandPlaces = 3;
+inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlaces = 2, kWashstandPlaces = 6;
 
 struct Village {
     NavGrid grid;
