@@ -1,5 +1,6 @@
 #include "bench/bench.h"
 
+#include "bench/scene_metrics.h"
 #include "core/clock.h"
 #include "core/fingerprint.h"
 #include "core/stats.h"
@@ -95,6 +96,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     std::vector<std::int64_t> tickNs(o.ticks);
     std::vector<std::uint64_t> tickHash(o.ticks, 0);
     std::vector<bool> hashed(o.ticks, false);
+    OverlapCounter overlaps;
     std::vector<AgentSnapshot> snap;
     const std::uint64_t testsBefore = sim->neighborTests();
     const NavStats* nav = sim->navStats();
@@ -112,6 +114,10 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
             firstPhase[t + 1] = traced->tracedPhases();
         }
 
+        if (o.overlapEvery != 0 && t % o.overlapEvery == 0) {
+            sim->snapshot(snap);
+            overlaps.add(snap, sim->worldSide());
+        }
         // Outside the timed region. Hashing walks the whole state, which changes what is in the
         // caches for the next tick, so timing runs use --hash-every 0 (see docs/measurement.md).
         if (o.hashEvery != 0 && (t % o.hashEvery == 0 || t + 1 == o.ticks)) {
@@ -194,7 +200,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
                  "final_tick,final_fingerprint,label,tests_per_agent_tick,path_requests,path_served,"
-                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals,stuck_near_door\n";
+                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals,stuck_near_door,overlaps_per_agent_tick,overlap_depth_p99_m\n";
         }
         std::string label = o.label;
         for (char& c : label) {
@@ -204,7 +210,10 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         f << o.impl << ',' << o.scenario.agentCount << ',' << o.run.threads << ',' << o.scenario.seed << ','
           << o.scenario.density << ',' << o.warmup << ',' << o.ticks << ',' << s.medianUs << ',' << s.p95Us << ','
           << s.p99Us << ',' << s.maxUs << ',' << s.meanUs << ',' << sim->tick() << ',' << hex64(finalHash) << ','
-          << label << ',' << testsPerAgentTick << navCsv << '\n';
+          << label << ',' << testsPerAgentTick << navCsv << ',';
+        if (o.overlapEvery != 0) f << overlaps.perAgentTick() << ',' << std::setprecision(4) << overlaps.depthP99();
+        else f << ',';
+        f << '\n';
     }
 
     out << o.impl << " agents=" << o.scenario.agentCount << " threads=" << o.run.threads

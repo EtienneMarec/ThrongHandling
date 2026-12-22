@@ -21,7 +21,7 @@
 //   4. the events, on one thread, in the order the reference handles them: ascending id, lost agents first.
 //
 // With CityAvoidance::Orca the storage, the threads and the rest of the tick are the same, but each agent's velocity comes
-// from sim/avoid/orca_agent.h, one agent at a time.
+// from sim/avoid/orca_agent.h, one agent at a time. With CityAvoidance::Mixed, those in a crowd use the separation.
 
 namespace throng {
 
@@ -32,6 +32,7 @@ public:
 
     std::string_view name() const override {
         if (avoidance_ == CityAvoidance::Orca) return "city-flow-orca-simd";
+        if (avoidance_ == CityAvoidance::Mixed) return "city-flow-mixed-simd";
         return method_ == NavMethod::AStar ? "city-astar-simd"
                : method_ == NavMethod::Hpa ? "city-hpa-simd"
                                            : "city-flow-simd";
@@ -69,11 +70,11 @@ private:
     void gatherRange(std::size_t begin, std::size_t end);
     // Next state of slots [begin, end); begin is a multiple of 8.
     void updateRange(std::size_t begin, std::size_t end, Worker& worker);
-    // New velocities of slots [i, i + lanes) from the ones they want: separation and forces, or ORCA.
+    // New velocities of slots [i, i + lanes) from the ones they want: separation and forces, or ORCA and Mixed.
     void steerSeparation(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
                          __m256& outX, __m256& outY) const;
-    void steerOrca(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
-                   __m256& outX, __m256& outY) const;
+    void steerBodies(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
+                     __m256& outX, __m256& outY) const;
     void applyEvents();
     std::uint32_t packCell(Vec2 p) const { return neighbors_.cellCoord(p.x) | neighbors_.cellCoord(p.y) << 16; }
 

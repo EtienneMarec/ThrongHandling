@@ -30,7 +30,7 @@ void CitySimulation::step() {
     // Routes first, so a route found this tick is walked this tick.
     routes_->serve(agents_, tick_);
 
-    const bool bodies = avoidance_ == CityAvoidance::Orca;
+    const bool bodies = avoidance_ != CityAvoidance::Separation;
     struct ById {
         const CitySimulation& sim;
         Vec2 position(std::uint32_t j) const { return sim.positions_[j]; }
@@ -45,19 +45,21 @@ void CitySimulation::step() {
         bool lost = false;
         const Vec2 desired = a.waiting() ? Vec2{0.0f, 0.0f} : routes_->desiredVelocity(a, self, lost);
         if (lost) routes_->replan(id, a, tick_);
-        Vec2 velocity;
+        const orca::Body body{self, velocity_[id], id};
         if (bodies) {
-            const orca::Body body{self, velocity_[id], id};
             orca::findBodies(body, ById{*this}, [&](auto&& f) {
                 neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
                     for (const std::uint32_t j : cell) f(j);
                 });
             }, body_);
+        }
+        Vec2 velocity;
+        if (bodies && !(avoidance_ == CityAvoidance::Mixed && orca::crowded(body, body_))) {
             velocity = orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, body_));
         } else {
             terms_.clear();
             neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
-                tested += cell.size();
+                if (!bodies) tested += cell.size(); // findBodies counts the same candidates
                 for (const std::uint32_t j : cell) {
                     Vec2 term;
                     if (separationTerm(self, positions_[j], term)) terms_.push_back({j, term});

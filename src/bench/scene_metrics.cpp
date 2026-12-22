@@ -111,4 +111,31 @@ SceneReport SceneMetrics::report() const {
     return r;
 }
 
+void OverlapCounter::add(const std::vector<AgentSnapshot>& agents, float side) {
+    constexpr float touch = 2.0f * kAgentRadius;
+    positions_.clear();
+    for (const AgentSnapshot& a : agents) positions_.push_back(a.position);
+    grid_.build(positions_, side, touch);
+    agentTicks_ += agents.size();
+    for (std::uint32_t i = 0; i < positions_.size(); ++i) {
+        grid_.forEachNearbyCell(positions_[i], [&](std::span<const std::uint32_t> cell) {
+            for (const std::uint32_t j : cell) {
+                const float d2 = lengthSquared(positions_[i] - positions_[j]);
+                if (j > i && d2 < touch * touch) depths_.push_back(touch - std::sqrt(d2));
+            }
+        });
+    }
+}
+
+double OverlapCounter::perAgentTick() const {
+    return agentTicks_ == 0 ? 0.0 : 2.0 * static_cast<double>(depths_.size()) / static_cast<double>(agentTicks_);
+}
+
+double OverlapCounter::depthP99() {
+    if (depths_.empty()) return 0.0;
+    const auto at = static_cast<std::ptrdiff_t>(std::ceil(0.99 * static_cast<double>(depths_.size()))) - 1;
+    std::nth_element(depths_.begin(), depths_.begin() + at, depths_.end());
+    return depths_[static_cast<std::size_t>(at)];
+}
+
 } // namespace throng

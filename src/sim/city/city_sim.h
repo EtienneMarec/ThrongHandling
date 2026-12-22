@@ -31,7 +31,7 @@
 // destination.
 //
 // With CityAvoidance::Orca (step 6), agents are bodies that avoid each other and the walls with sim/avoid/orca_agent.h
-// instead of the separation; everything else is the same.
+// instead of the separation; everything else is the same. With CityAvoidance::Mixed, those in a crowd use the separation.
 
 namespace throng {
 
@@ -42,6 +42,7 @@ public:
 
     std::string_view name() const override {
         if (avoidance_ == CityAvoidance::Orca) return "city-flow-orca";
+        if (avoidance_ == CityAvoidance::Mixed) return "city-flow-mixed";
         return method_ == NavMethod::AStar ? "city-astar" : method_ == NavMethod::Hpa ? "city-hpa" : "city-flow";
     }
     void step() override;

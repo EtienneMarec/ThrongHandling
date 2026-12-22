@@ -24,6 +24,7 @@ struct Options {
     // Headless bench.
     std::uint32_t ticks = 600;       // measured ticks
     std::uint32_t warmup = 120;      // ticks run before measuring, not recorded
+    std::uint32_t overlapEvery = 0;  // count overlaps every K measured ticks; 0 = never
     std::uint32_t hashEvery = 0;     // fingerprint every K measured ticks; 0 = final state only
     std::string ticksCsv;            // one row per measured tick (empty = not written)
     std::string threadTraceCsv;      // one row per tick, phase and thread (empty = not traced)

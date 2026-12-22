@@ -61,6 +61,17 @@ void findBodies(const Body& self, const Agents& agents, ForEachCandidate&& forEa
     }
 }
 
+// CityAvoidance::Mixed: an agent with this many bodies this close is in a crowd, where ORCA jams (docs/journal.md).
+inline constexpr std::uint32_t kCrowdCount = 4;
+inline constexpr float kCrowdRadius = 1.0f; // m
+static_assert(kCrowdCount <= kMaxNeighbors && kCrowdRadius <= kNeighborRadius);
+
+// After findBodies.
+inline bool crowded(const Body& self, const AgentScratch& scratch) {
+    return scratch.bodies.size() >= kCrowdCount &&
+           lengthSquared(scratch.bodies[kCrowdCount - 1].position - self.position) < kCrowdRadius * kCrowdRadius;
+}
+
 // The velocity ORCA gives an agent that wants `desired` among scratch.bodies and the walls of `grid`.
 inline Vec2 chooseVelocity(const NavGrid& grid, const Body& self, Vec2 desired, AgentScratch& scratch) {
     scratch.planes.clear();

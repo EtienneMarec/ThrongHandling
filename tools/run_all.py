@@ -1091,12 +1091,16 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
 
 
 # --------------------------------------------------------------------------------------------
-# Step 6d: separation or ORCA in the city. Counts only: they depend on the seed, not on the machine or its threads.
+# Step 6d: separation, ORCA or both in the city. Counts depend on the seed only, not on the machine or its threads; the
+# cost is measured only on an idle machine.
 # --------------------------------------------------------------------------------------------
 
-CITY_AVOID_METHODS = [("city-flow-simd", "separation"), ("city-flow-orca-simd", "ORCA")]
+CITY_AVOID_METHODS = [("city-flow-simd", "separation"), ("city-flow-orca-simd", "ORCA"),
+                      ("city-flow-mixed-simd", "mixed")]
 CITY_AVOID_CASES = [(20000, 0.25), (5000, 0.25), (5000, 0.1), (5000, 0.05)]  # agents, agents per square meter
 CITY_AVOID_WARMUP = CITY_AVOID_TICKS = 3600  # 60 s
+CITY_AVOID_COST = [(1, 2_000), (1, 5_000), (1, 10_000), (6, 5_000), (6, 10_000), (6, 20_000)]  # threads, agents
+CITY_AVOID_COST_WARMUP = 1800  # 30 s: the crowds have formed; ORCA's jams go on growing after that
 
 
 def step6d(info: dict, quick: bool, valid: bool) -> bool:
@@ -1110,7 +1114,26 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
     def run_city(job: tuple[str, int, float, int]) -> None:
         impl, n, density, seed = job
         bench("--impl", impl, "--agents", n, "--density", density, "--seed", seed, "--threads", 4, "--warmup",
-              CITY_AVOID_WARMUP, "--ticks", CITY_AVOID_TICKS, "--hash-every", 0, "--summary-csv", path(*job))
+              CITY_AVOID_WARMUP, "--ticks", CITY_AVOID_TICKS, "--overlap-every", 60, "--summary-csv", path(*job))
+
+    # The cost first, while the machine is cool; one run at a time.
+    cost_runs, cost_ticks = 3, 300
+    if valid:
+        masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
+        for r in range(cost_runs):
+            for t, n in CITY_AVOID_COST:
+                for impl, _ in CITY_AVOID_METHODS:
+                    bench("--impl", impl, "--agents", n, "--seed", 1, "--threads", t, "--warmup", CITY_AVOID_COST_WARMUP,
+                          "--ticks", cost_ticks, "--ticks-csv", raw / f"cost_{impl}_t{t}_n{n}_r{r}.csv", affinity=masks[t])
+    costs = []
+    for impl, name in CITY_AVOID_METHODS if valid else []:
+        for t, n in CITY_AVOID_COST:
+            pooled: list[int] = []
+            for r in range(cost_runs):
+                pooled += stats.read_tick_csv(raw / f"cost_{impl}_t{t}_n{n}_r{r}.csv")[0]
+            c = stats.tick_stats(pooled)
+            costs.append({"method": name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
+                          "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1)})
 
     # Longest first, so that no long run is left alone at the end.
     jobs = [(impl, n, d, seed) for impl, _ in reversed(CITY_AVOID_METHODS) for n, d in cases for seed in seeds]
@@ -1131,38 +1154,67 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
                 "given_up_per_agent_min": round(median_of(given_up), 4), "given_up_worst_seed": round(max(given_up), 4),
                 "given_up_near_door": round(median_of(door), 4),
                 "arrivals_per_agent_min": round(median_of(arrivals), 4), "arrivals_worst_seed": round(min(arrivals), 4),
+                "overlaps_per_agent_tick": round(median_of([float(r["overlaps_per_agent_tick"]) for r in runs]), 4),
+                "overlap_depth_p99_m": round(median_of([float(r["overlap_depth_p99_m"]) for r in runs]), 4),
             })
     write_csv(out_dir / "summary.csv", rows)
+    if costs:
+        write_csv(out_dir / "cost.csv", costs)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
-    lines = ["# Step 6d: separation or ORCA in the city", ""]
+    lines = ["# Step 6d: separation, ORCA or both in the city", ""]
     if quick:
         lines += ["**Not a result: quick run, fewer seeds. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}. Flow fields, 10 "
               f"destinations, medians over {len(list(seeds))} seeds, {CITY_AVOID_TICKS // 60} s counted after "
-              f"{CITY_AVOID_WARMUP // 60} s. No time is measured here: these counts depend on the seed only. Same bits as the "
+              f"{CITY_AVOID_WARMUP // 60} s. These counts depend on the seed only. Same bits as the "
               "scalar version for 1, 2 and 6 threads: checked by ctest (test_city_sim).", "",
               "| Agents | Agents per m² | Method | Given up per agent per min (worst seed) | of which near a door | "
-              "Arrivals per agent per min (worst seed) |", "|---:|---:|---|---:|---:|---:|"]
+              "Arrivals per agent per min (worst seed) | Overlaps per agent per tick | Overlap depth p99 |",
+              "|---:|---:|---|---:|---:|---:|---:|---:|"]
     lines += [f"| {r['agents']:,} | {r['density']} | {r['method']} | {r['given_up_per_agent_min']:.3f} "
               f"({r['given_up_worst_seed']:.3f}) | {r['given_up_near_door']:.3f} | {r['arrivals_per_agent_min']:.3f} "
-              f"({r['arrivals_worst_seed']:.3f}) |" for r in rows]
+              f"({r['arrivals_worst_seed']:.3f}) | {r['overlaps_per_agent_tick']:.3f} | "
+              f"{100 * r['overlap_depth_p99_m']:.0f} cm |" for r in rows]
     lines += ["", "Given up: less than 1 m of progress in 5 s, the agent draws another destination. Near a door: within 5 m "
-              "of its middle.", "", "## Criteria", "",
+              "of its middle. Overlaps: neighbors closer than 0.5 m, sampled every second; 50 cm deep means the same point. "
+              "Mixed: ORCA, but separation for an agent with 4 neighbors or more within 1 m.", ""]
+    lines += ["## Cost", ""]
+    if costs:
+        lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. "
+                  f"{cost_ticks} ticks after {CITY_AVOID_COST_WARMUP // 60} s, {cost_runs} runs pooled, seed 1. The counts "
+                  "above are 60 to 120 s into the run, when ORCA's jams have grown further.", "",
+                  "| Method | Threads | Agents | Median tick | p99 tick | ns per agent |", "|---|---:|---:|---:|---:|---:|"]
+        lines += [f"| {c['method']} | {c['threads']} | {c['agents']:,} | {c['median_us'] / 1000:.2f} ms | "
+                  f"{c['p99_us'] / 1000:.2f} ms | {c['ns_per_agent_median']:.0f} |" for c in costs]
+        lines += ["", "Agents in the budget (p99 at most 4 ms):", "",
+                  "| Method | Threads | Largest measured under budget | Interpolated crossing |", "|---|---:|---:|---:|"]
+        for _, name in CITY_AVOID_METHODS:
+            for t in (1, 6):
+                largest, crossing = stats.budget_crossing(
+                    [(c["agents"], c["p99_us"]) for c in costs if c["method"] == name and c["threads"] == t], BUDGET_US)
+                cross = f"{crossing:,.0f}" if crossing else ("above every point" if largest else "below every point")
+                lines.append(f"| {name} | {t} | {f'{largest:,}' if largest else 'none'} | {cross} |")
+        lines.append("")
+    else:
+        lines += ["Not measured: the machine was busy or on battery.", ""]
+    lines += ["## Criteria", "",
               "Fixed before measuring, for 20,000 agents at 0.25 per m². The other rows were added after, to see where ORCA "
-              "starts to jam.", "", "| Criterion | Result | Measured |", "|---|---|---|"]
+              "starts to jam.", "", "| Method | Criterion | Result | Measured |", "|---|---|---|---|"]
     by = {(r["agents"], r["density"], r["method"]): r for r in rows}
     main_case = cases[0]
-    sep, orca = by[(*main_case, "separation")], by[(*main_case, "ORCA")]
-    for text, passed, key in (
-        ("ORCA: at most half the routes given up with separation",
-         orca["given_up_per_agent_min"] <= sep["given_up_per_agent_min"] / 2, "given_up_per_agent_min"),
-        ("ORCA: at least as many arrivals", orca["arrivals_per_agent_min"] >= sep["arrivals_per_agent_min"],
-         "arrivals_per_agent_min"),
-        ("ORCA: at most half the routes given up near a door (otherwise the doors need a rule)",
-         orca["given_up_near_door"] <= sep["given_up_near_door"] / 2, "given_up_near_door"),
-    ):
-        lines.append(f"| {text} | {'PASS' if passed else 'FAIL'} | {orca[key]:.3f} against {sep[key]:.3f} |")
+    sep = by[(*main_case, "separation")]
+    for name in ("ORCA", "mixed"):
+        mine = by[(*main_case, name)]
+        for text, passed, key in (
+            ("at most half the routes given up with separation",
+             mine["given_up_per_agent_min"] <= sep["given_up_per_agent_min"] / 2, "given_up_per_agent_min"),
+            ("at least as many arrivals", mine["arrivals_per_agent_min"] >= sep["arrivals_per_agent_min"],
+             "arrivals_per_agent_min"),
+            ("at most half the routes given up near a door (otherwise the doors need a rule)",
+             mine["given_up_near_door"] <= sep["given_up_near_door"] / 2, "given_up_near_door"),
+        ):
+            lines.append(f"| {name} | {text} | {'PASS' if passed else 'FAIL'} | {mine[key]:.3f} against {sep[key]:.3f} |")
     lines.append("")
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return True

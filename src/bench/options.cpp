@@ -23,6 +23,7 @@ std::string usage() {
            "  --impl NAME           simulation version: drift, naive, grid, soa, simd, city-astar,\n"
            "                        city-hpa, city-flow, city-astar-simd, city-hpa-simd,\n"
            "                        city-flow-simd, city-flow-orca, city-flow-orca-simd,\n"
+           "                        city-flow-mixed, city-flow-mixed-simd,\n"
            "                        avoid-separation, avoid-orca, avoid-rvo (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
@@ -41,6 +42,7 @@ std::string usage() {
            "Headless bench (--headless):\n"
            "  --ticks T             measured ticks (default 600)\n"
            "  --warmup W            unrecorded ticks before measuring (default 120)\n"
+           "  --overlap-every K     count overlapping agents (disks of radius 0.25 m) every K ticks, untimed (default 0: never)\n"
            "  --hash-every K        fingerprint every K ticks; 0 = final state only (default 0)\n"
            "  --ticks-csv PATH      write one row per measured tick\n"
            "  --thread-trace PATH   diagnosis: write one row per tick, phase and thread (simd, --threads > 1)\n"
@@ -114,6 +116,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--hpa-cluster") ok = number(o.hpaCluster);
         else if (a == "--ticks") ok = number(o.ticks);
         else if (a == "--warmup") ok = number(o.warmup);
+        else if (a == "--overlap-every") ok = number(o.overlapEvery);
         else if (a == "--hash-every") ok = number(o.hashEvery);
         else if (a == "--ticks-csv") ok = text(o.ticksCsv);
         else if (a == "--thread-trace") ok = text(o.threadTraceCsv);

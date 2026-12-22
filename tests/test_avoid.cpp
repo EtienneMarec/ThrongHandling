@@ -1,9 +1,11 @@
 #include "bench/scene_metrics.h"
+#include "core/rng.h"
 #include "sim/avoid/avoid_sim.h"
 #include "sim/nav/walls.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 #include <vector>
@@ -210,4 +212,23 @@ TEST_CASE("scene metrics: overlaps, stuck agents, door flow and travel times on 
     // Still during the first 5 s, through the door during the next: one period each.
     CHECK(r.stuckEvents == 10);
     CHECK(r.stuckShare == 1.0);
+}
+
+TEST_CASE("scene metrics: the overlap counter agrees with every pair tested by hand") {
+    std::vector<AgentSnapshot> agents;
+    for (std::uint32_t id = 0; id < 400; ++id) {
+        agents.push_back({id, {rng::uniform(0.0f, 10.0f, 7, id, 0, 0), rng::uniform(0.0f, 10.0f, 7, id, 0, 1)}, {}});
+    }
+    std::vector<float> depths;
+    for (std::size_t i = 0; i < agents.size(); ++i)
+        for (std::size_t j = i + 1; j < agents.size(); ++j) {
+            const float d = std::sqrt(lengthSquared(agents[i].position - agents[j].position));
+            if (d < 2.0f * kAgentRadius) depths.push_back(2.0f * kAgentRadius - d);
+        }
+    std::sort(depths.begin(), depths.end());
+    OverlapCounter counter;
+    counter.add(agents, 10.0f);
+    REQUIRE(depths.size() > 100);
+    CHECK(counter.perAgentTick() == doctest::Approx(2.0 * static_cast<double>(depths.size()) / 400.0));
+    CHECK(counter.depthP99() == doctest::Approx(depths[static_cast<std::size_t>(std::ceil(0.99 * static_cast<double>(depths.size()))) - 1]));
 }

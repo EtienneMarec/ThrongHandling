@@ -27,7 +27,7 @@ CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const Run
     : method_(method), avoidance_(avoidance), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
     routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget);
-    neighbors_.configure(side_, avoidance == CityAvoidance::Orca ? orca::kNeighborRadius : steer::kNeighborRadius);
+    neighbors_.configure(side_, avoidance != CityAvoidance::Separation ? orca::kNeighborRadius : steer::kNeighborRadius);
     if (options.threads > 1) jobs_ = std::make_unique<JobSystem>(options.threads);
     workers_.resize(options.threads);
 
@@ -55,7 +55,7 @@ void CitySimdSimulation::step() {
     } else {
         neighbors_.buildFromCellsParallel(cells, *jobs_,
                                           [&](std::size_t begin, std::size_t end) { gatherRange(begin, end); });
-        const std::size_t chunk = avoidance_ == CityAvoidance::Orca ? kOrcaChunk : kUpdateChunk;
+        const std::size_t chunk = avoidance_ != CityAvoidance::Separation ? kOrcaChunk : kUpdateChunk;
         const auto tasks = static_cast<std::uint32_t>((n + chunk - 1) / chunk);
         jobs_->run(tasks, [&](std::uint32_t task, std::uint32_t worker) {
             const std::size_t begin = task * chunk;
@@ -107,8 +107,8 @@ void CitySimdSimulation::steerSeparation(std::size_t i, std::size_t lanes, const
     truncate(outX, outY, kMaxSpeed);
 }
 
-void CitySimdSimulation::steerOrca(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY,
-                                   Worker& worker, __m256& outX, __m256& outY) const {
+void CitySimdSimulation::steerBodies(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY,
+                                     Worker& worker, __m256& outX, __m256& outY) const {
     // Agents are numbered by slot.
     struct Slots {
         const Agents& a;
@@ -117,6 +117,7 @@ void CitySimdSimulation::steerOrca(std::size_t i, std::size_t lanes, const float
         std::uint32_t id(std::uint32_t j) const { return a.id[j]; }
     };
     const Slots slots{sorted_};
+    const SeparationInput in{sorted_.px.data(), sorted_.py.data(), sorted_.id.data(), sorted_.cell.data(), &neighbors_};
     alignas(32) float x[8] = {}, y[8] = {};
     for (std::size_t l = 0; l < lanes; ++l) {
         const auto k = static_cast<std::uint32_t>(i + l);
@@ -126,8 +127,11 @@ void CitySimdSimulation::steerOrca(std::size_t i, std::size_t lanes, const float
                 for (std::uint32_t j = begin; j < end; ++j) f(j);
             });
         }, worker.body);
-        const Vec2 v = orca::turnTowards(body.velocity,
-                                         orca::chooseVelocity(grid_, body, {desiredX[l], desiredY[l]}, worker.body));
+        const Vec2 desired{desiredX[l], desiredY[l]};
+        const Vec2 v = avoidance_ == CityAvoidance::Mixed && orca::crowded(body, worker.body)
+                           ? steer::steerVelocity(body.velocity, desired,
+                                                  steer::keepRight(separationScalar(in, k, worker.separation), desired))
+                           : orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, worker.body));
         x[l] = v.x;
         y[l] = v.y;
     }
@@ -169,7 +173,7 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
 
         const __m256 px = load(&sorted_.px[i]), py = load(&sorted_.py[i]);
         __m256 nvx, nvy;
-        if (avoidance_ == CityAvoidance::Orca) steerOrca(i, lanes, desiredX, desiredY, worker, nvx, nvy);
+        if (avoidance_ != CityAvoidance::Separation) steerBodies(i, lanes, desiredX, desiredY, worker, nvx, nvy);
         else steerSeparation(i, lanes, desiredX, desiredY, worker, nvx, nvy);
         const __m256 npx = add(px, mul(nvx, splat(kDt)));
         const __m256 npy = add(py, mul(nvy, splat(kDt)));

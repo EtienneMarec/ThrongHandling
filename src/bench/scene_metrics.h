@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/fingerprint.h"
+#include "sim/common/uniform_grid.h"
 #include "sim/avoid/scene.h"
 
 #include <cstdint>
@@ -49,6 +51,20 @@ private:
     std::vector<std::uint32_t> finishTick_;   // by id, 0 = still there
     std::vector<std::uint32_t> doorTick_;     // by id, 0 = not through yet
     std::vector<Vec2> present_;
+};
+
+// Overlapping pairs of a crowd of any size, on the ticks it is given.
+class OverlapCounter {
+public:
+    void add(const std::vector<AgentSnapshot>& agents, float side);
+    double perAgentTick() const; // neighbors closer than 2 * kAgentRadius
+    double depthP99();           // m, over every overlapping pair seen
+
+private:
+    std::uint64_t agentTicks_ = 0;
+    std::vector<float> depths_;
+    std::vector<Vec2> positions_;
+    UniformGrid grid_;
 };
 
 } // namespace throng
