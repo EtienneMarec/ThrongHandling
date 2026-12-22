@@ -1669,6 +1669,52 @@ def step_b1f(info: dict, quick: bool, valid: bool) -> bool:
 
 
 
+def step_b1g(info: dict, quick: bool, valid: bool) -> bool:
+    """Is a day still a good one with the levels of detail whose cost step b1e measures? Same seeds and criteria as step b1d. Counts only."""
+    raw, out_dir = resumable_dirs("b1g", info)
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    agents, minds = 10_000, MINDS[:3]
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    jobs = [(impl, seed, 4) for seed in seeds for impl, _ in minds] + [(minds[0][0], 1, 2)]
+
+    def go(job: tuple[str, int, int]) -> dict:
+        impl, seed, threads = job
+        path = raw / f"{impl}_{seed}_{threads}.csv"
+        if not path.exists():
+            bench("--impl", impl, "--village-report", "--agents", agents, "--seed", seed, "--threads", threads, "--lod-near", near,
+                  "--lod-middle", middle, "--lod-far", far, "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(go, jobs))
+    again, rows = rows[-1], rows[:-1]
+    same = again["final_state"] == next(r for r in rows if r["impl"] == again["impl"] and r["seed"] == "1")["final_state"]
+    write_csv(out_dir / "summary.csv", rows)
+    full = [r for r in csv.DictReader((RESULTS / "b1d" / "summary.csv").open(newline="")) if int(r["seed"]) in seeds]
+    columns = [(name, detail, [r for r in source if r["impl"] == impl]) for impl, name in minds
+               for detail, source in (("full", full), ("levels", rows))]
+    head = " | ".join(f"{name}, {detail}" for name, detail, _ in columns)
+    table = [f"| Criterion, on the worst seed | {head} |", "|---|" + "---:|" * len(columns)]
+    passed = True
+    for what, key, worst, ok, text in DAY_CRITERIA:
+        values = [worst(float(r[key]) for r in mine) for _, _, mine in columns]
+        passed = passed and all(ok(v) for v, (_, detail, _) in zip(values, columns) if detail == "levels")
+        table.append(f"| {what} | " + " | ".join(f"{'PASS' if ok(v) else 'FAIL'}, {text.format(v)}" for v in values) + " |")
+    more = [f"| Median seed | {head} |", "|---|" + "---:|" * len(columns)]
+    for key, name, text in [("sleep_h", "hours asleep", "{:.2f}"), ("work_h", "hours at work", "{:.2f}"), ("meet_h", "hours with others", "{:.2f}"),
+                            ("walk_h", "hours walking", "{:.2f}"), ("blocked_share", "share of the waking time blocked", "{:.2%}"),
+                            ("most_on_ground", "most people walking at once", "{:,.0f}")]:
+        more.append(f"| {name} | " + " | ".join(text.format(median_of([float(r[key]) for r in mine])) for _, _, mine in columns) + " |")
+    lines = ["# Track B1g: is the day still a good one with levels of detail?", "",
+             f"{agents:,} people, {len(seeds)} seeds. Full: every walker decides its velocity at every tick (results/b1d). Levels: those "
+             f"measured in results/b1e, every 4 ticks beyond {near} m from the middle of the village, without looking at the others beyond "
+             f"{far} m. Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, "
+             f"{info['date']}.", "", *table, "", *more, "",
+             f"- Same final state on 2 and 4 threads (state machine, seed 1, levels): {'PASS' if same else 'FAIL'}.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return passed and same
+
+
 DAY_VIDEO_SECONDS = 40
 
 
@@ -1772,7 +1818,7 @@ def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
 
 
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1v": step_b1v,
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e}
 
 
