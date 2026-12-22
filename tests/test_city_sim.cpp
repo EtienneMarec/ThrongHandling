@@ -198,22 +198,24 @@ TEST_CASE("city sim: A* and HPA* never spend more than the budget per tick") {
     }
 }
 
-TEST_CASE("city simd: same state every tick and same path statistics as the scalar city, for any thread count") {
+namespace {
+
+struct Version {
+    std::string base;
+    bool crowdRoutes = false;
+    Lod lod = {};
+};
+
+// Same state every tick and same path statistics as the scalar city, for any thread count.
+void checkSimdCity(const std::vector<Version>& versions) {
     struct Case {
         std::uint32_t agents;
         float density;
         std::uint32_t destinations;
     };
-    struct Version {
-        std::string base;
-        bool crowdRoutes = false;
-        Lod lod = {};
-    };
     // Sparse, crowded (more than 8 neighbors: scalar separation), and an agent count that is not a multiple of 8.
     for (const Case c : {Case{1500, 0.25f, 10}, Case{1203, 1.5f, 3}, Case{5, 0.01f, 1}}) {
-        for (const Version v : {Version{"city-astar"}, Version{"city-hpa"}, Version{"city-flow"}, Version{"city-flow-orca"},
-                                Version{"city-flow-mixed"}, Version{"city-flow", true}, Version{"city-flow-mixed", true},
-                                Version{"city-flow-orca", true, {5.0f, 12.0f, 25.0f}}}) {
+        for (const Version& v : versions) {
             const std::string base = v.base;
             const ScenarioConfig s = cityScenario(c.agents, c.density, c.destinations);
             constexpr std::uint32_t kTicks = 700; // past two progress checks
@@ -248,4 +250,23 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
             }
         }
     }
+}
+
+} // namespace
+
+// In several tests, so that ctest can run them at the same time (tests/CMakeLists.txt).
+TEST_CASE("city simd: searches: same state and path statistics as the scalar city, for any thread count") {
+    checkSimdCity({{"city-astar"}, {"city-hpa"}});
+}
+
+TEST_CASE("city simd: flow fields: same state and path statistics as the scalar city, for any thread count") {
+    checkSimdCity({{"city-flow"}, {"city-flow", true}});
+}
+
+TEST_CASE("city simd: ORCA: same state and path statistics as the scalar city, for any thread count") {
+    checkSimdCity({{"city-flow-orca"}, {"city-flow-orca", true, {5.0f, 12.0f, 25.0f}}});
+}
+
+TEST_CASE("city simd: mixed: same state and path statistics as the scalar city, for any thread count") {
+    checkSimdCity({{"city-flow-mixed"}, {"city-flow-mixed", true}});
 }
