@@ -53,7 +53,7 @@ std::string usage() {
            "  --talk-control C      with it: omniscient (everyone knows everything) or plant (one false memory, at 18:00): the\n"
            "                        checker must object\n"
            "  --talk-picker P       with it: scan, sorted or bits (default scan)\n"
-           "  --talk-events E       with it: events per day (default 20)\n"
+           "  --talk-events E       with it: events per day (default: one for 20 people)\n"
            "  --transcript PATH     with it: write a sample of the conversations\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
