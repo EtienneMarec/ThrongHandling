@@ -10,6 +10,10 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 
 *Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [How it works](#how-it-works) ·
+[Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
+[Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
+
 ## Results
 
 ![Agents in the budget, version by version](results/figures/agents_in_budget.png)
@@ -36,7 +40,7 @@ threads. Tests check it.
   density; with flow fields rebuilt around the crowd it no longer does: half the routes given up, 86 % more arrivals than with
   separation.
 - **An agent that nobody sees can ignore the others.** Deciding every 4 ticks beyond 40 m, and following the route without
-  avoidance beyond 80 m, fits 10 times more agents. Still avoiding, but every 16 ticks only,
+  avoidance beyond 80 m, fits 10 times more agents. Still avoiding, but only every 16 ticks,
   was worse: 14 % fewer arrivals.
 - **The p99 finds what the median hides.** One tick in 15 counted the crowd on a single thread. The median never showed it; sharing
   that work between threads took the last row from 50,654 to 128,926 agents, without changing one bit.
@@ -51,35 +55,78 @@ threads. Tests check it.
 - One machine, one kind of city, a camera that does not move.
 - Costs are measured on an idle machine. A real game shares its caches and memory with everything else.
 
-## Read more
+## How it works
 
-- [docs/steps.md](docs/steps.md): the steps one by one, with their proof, the budget and the rules of determinism.
-- [docs/journal.md](docs/journal.md): what was tried, measured and dropped.
-- [docs/measurement.md](docs/measurement.md): how things are measured. Reports and CSV of every step: `results/`.
+The simulation advances by fixed steps of 1/60 s. It knows nothing of the window: drawing is never timed with the AI. One tick of
+the full city goes through these stages:
+
+1. **Crowd count**, every 15 ticks: how many agents stand in each cell of 1 m, and which way they walk.
+2. **Routes.** One flow field per destination gives every cell the direction of the shortest way. The fields are rebuilt in turn,
+   for ever, with an extra cost where the crowd is dense or walks the other way. The work per tick is limited by a number of
+   cells, never by a time.
+3. **Sort.** Agents are put in the order of the cells they stand in, so that neighbors in the city are neighbors in memory.
+4. **Update**, in small tasks shared between the threads. Each agent reads its direction, looks at the agents around it, chooses a
+   velocity with ORCA, then moves without going through walls. All threads read the state of the previous tick and each writes only
+   its own agents.
+5. **Events**, on one thread, in the order of the agent numbers: arrivals, routes given up, new destinations.
+
+| Layer | What it does | Where |
+|---|---|---|
+| Spatial grid | finds the neighbors, rebuilt every tick by counting sort | `src/sim/common/uniform_grid.*` |
+| Job system | tasks and barriers, written by hand | `src/sim/common/job_system.*` |
+| Paths | A*, HPA*, flow fields, crowd map | `src/sim/nav/` |
+| Avoidance | separation, RVO, ORCA | `src/sim/avoid/` |
+| City | all of the above together, scalar and AVX2 | `src/sim/city/` |
+| Levels of detail | every tick, every 4 ticks, or without the others, by distance | `src/sim/city/lod.h` |
+
+No AI library is used: grid, paths, avoidance and job system are written here, from the papers cited in the code.
+
+## Same bits everywhere
+
+An optimization that changes the result proves nothing. Every version is therefore compared with a simpler one:
+
+- the state of every agent is hashed at every tick, from the raw bits of its fields, in the order of the agent numbers;
+- a random number depends only on the seed, the agent, the tick and its use, so the order of the updates cannot change it;
+- sums over neighbors are done in the order of the agent numbers; no fused or reordered floating-point operations;
+- limits per tick count units of work, never milliseconds.
+
+The same fingerprints come out on 1, 2 and 6 threads, with and without AVX2, and in WebAssembly. The full rules are in
+[docs/steps.md](docs/steps.md#determinism).
 
 ## Build and run
 
-Requires CMake ≥ 3.25, Visual Studio 2022 (MSVC) and Python 3 with matplotlib; ffmpeg for the video of step 6. The
-simulation library has no OS-specific code.
+You need Windows, CMake ≥ 3.25 and Visual Studio 2022 (C++ tools), and a processor with AVX2. raylib and doctest are downloaded at
+fixed versions during the first configuration. The simulation itself contains no Windows code.
 
 ```
 cmake --preset vs2022
 cmake --build --preset release
 ctest --preset release
-
-build/vs2022/bin/Release/throng --agents 1000                                      # viewer, naive version
-build/vs2022/bin/Release/throng --impl drift --agents 100000                        # viewer, step 0 placeholder
-build/vs2022/bin/Release/throng --headless --impl naive --agents 1000 --ticks 600  # bench: median/p95/p99/max
-build/vs2022/bin/Release/throng --headless --impl grid --compare-with naive --agents 2000  # same state?
-build/vs2022/bin/Release/throng --impl city-hpa --agents 5000 --destinations 10  # viewer, city with HPA* routes
-build/vs2022/bin/Release/throng --headless --nav-bench hpa --agents 160000 --requests 200  # cost of one path request
-build/vs2022/bin/Release/throng --impl city-flow-orca-simd --crowd-routes --agents 5000 --threads 4  # viewer, ORCA in the city
-python tools/run_all.py                                              # everything, on an idle plugged-in machine
 ```
 
-### In a web page
+The program is `build/vs2022/bin/Release/throng.exe`. Without `--headless` it opens a window:
 
-The city also runs in a browser, on one thread, with [Emscripten](https://emscripten.org) (7.0.5 tested) and Ninja:
+```
+throng --impl city-flow-orca-simd --crowd-routes --agents 5000 --threads 4       # the city: ORCA, routes that avoid the crowd
+throng --impl city-flow-orca-simd --crowd-routes --agents 40000 --threads 6 --lod-near 40 --lod-middle 80 --lod-far 80
+throng --impl avoid-orca --scene door-both-ways --agents 300                     # two groups, one door
+throng --impl naive --agents 1000                                                # where it started
+```
+
+With `--headless` it measures:
+
+```
+throng --headless --impl simd --agents 100000 --threads 6 --ticks 600             # median, p95, p99 and maximum of the tick
+throng --headless --impl grid --compare-with naive --agents 2000                  # same state? first difference, if any
+throng --headless --nav-bench hpa --agents 160000 --requests 200                  # cost of one path request
+```
+
+`throng --help` lists every option.
+
+## Web page
+
+The city also runs in a browser, in WebAssembly and on one thread. The page lets one choose the number of agents, switch the levels
+of detail, pause, move and zoom. It needs [Emscripten](https://emscripten.org) (tested with 7.0.5) and Ninja:
 
 ```
 emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Web -DTHRONG_BUILD_TESTS=OFF
@@ -87,14 +134,61 @@ cmake --build build/web --target throng_web
 python -m http.server --directory build/web/bin        # then open http://localhost:8000
 ```
 
-`tools/web_check.py` checks that WebAssembly computes the same state as the native program, bit for bit. It needs a build
-without the viewer that runs in Node:
+**To publish it**, copy these three files, side by side, to any static host. They weigh 400 KB together:
+
+| File | Content |
+|---|---|
+| `index.html` | the page: texts, controls and style |
+| `index.js` | loader written by Emscripten |
+| `index.wasm` | the simulation and its drawing |
+
+- Paths are relative, so the page works from a subfolder, such as `https://<user>.github.io/<repository>/`.
+- No special HTTP header is needed, because it uses one thread. It cannot be opened from the disk (`file://`): browsers refuse to
+  load WebAssembly that way.
+- The browser must support WebAssembly SIMD and WebGL.
+- To put it inside another page: `<iframe src="…/index.html" width="100%" height="640" title="ThrongHandling"></iframe>`.
+- Texts and style are in `src/web/page.html`, the program in `src/web/main.cpp`.
+
+The times shown in the page are those of the visitor's browser; the results above come from the native program.
+
+`tools/web_check.py` checks that WebAssembly computes the same state as the native program. It needs a build that runs in Node:
 
 ```
 emcmake cmake -S . -B build/web-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DTHRONG_BUILD_APP=OFF -DTHRONG_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-sALLOW_MEMORY_GROWTH=1 -sNODERAWFS=1 -sSTACK_SIZE=1MB"
 cmake --build build/web-headless
 python tools/web_check.py
 ```
+
+## Reproduce the measurements
+
+One command builds, tests, measures and draws everything. It takes hours, and needs Python 3 with `matplotlib`, `numpy` and
+`pillow`, and `ffmpeg` for the videos:
+
+```
+python tools/run_all.py                      # everything
+python tools/run_all.py --steps 6d,7         # some steps only
+python tools/run_all.py --quick --allow-busy # short check of the pipeline, not a result
+```
+
+It refuses to measure on battery or when the processor is already busy (more than 10 %). Times are given as median and p99 over
+several runs; the machine, its load and the commit are stored next to each result. [docs/measurement.md](docs/measurement.md) has the
+rules.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| `src/core` | vectors, random numbers, fingerprint, statistics |
+| `src/sim` | every version of the simulation; no window, no system code |
+| `src/bench` | the headless program that measures |
+| `src/app`, `src/web` | the window and the web page |
+| `tests` | doctest tests: same bits, paths, walls, avoidance |
+| `tools` | measurements, figures, videos |
+| `results` | reports, CSV and figures of every step |
+
+- [docs/steps.md](docs/steps.md): the steps one by one, with their proof.
+- [docs/journal.md](docs/journal.md): what was tried, measured and dropped, with numbers.
+- [docs/measurement.md](docs/measurement.md): how things are measured.
 
 ## Reference machine
 
