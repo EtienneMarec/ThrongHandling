@@ -900,3 +900,43 @@ ticks, mostly in one run out of three. Which program caused them is not known.
   4.1 ms at 40,000.
 
 A second sweep was stopped early because another program had filled the memory. The costs are still to be measured.
+
+## 2026-12-22 — Steps 6d and 7: the costs, on an idle machine
+
+New sweep, load 3.6 % and 8.3 % before the runs. No point out of 81 was disturbed, so nothing was measured again and the new
+rule changed no number. The same configuration appears in both steps, with 30 s and 10 s of warm-up: 11,775 and 11,794 agents.
+
+### Agents in the budget (p99 ≤ 4 ms, interpolated)
+
+| City at 0.25 agents per m², flow fields | 1 thread | 6 threads | ns per agent, 10,000 agents, 1 / 6 threads |
+|---|---:|---:|---:|
+| separation | above 10,000 | above 20,000 | 102 / 21 |
+| ORCA | 2,866 | 16,076 | 1,034 / 200 |
+| mixed | 2,808 | 15,771 | 1,073 / 210 |
+| ORCA + crowd routes | 2,550 | 11,775 | 1,026 / 298 |
+| mixed + crowd routes | 2,546 | 11,569 | 1,036 / 302 |
+
+- In the city ORCA costs about 10 times the separation, the top of the guess of the plan (3 to 10).
+- The mix is not cheaper than ORCA: it saves nothing on the budget.
+- Crowd routes add 1.1 to 1.2 ms per tick to separation on 6 threads, at 5,000, 10,000 and 20,000 agents alike. This fixed cost
+  is more than a quarter of the budget: ORCA loses 27 % of its agents on 6 threads. That is the price of a city that does not jam.
+
+### Levels of detail
+
+| Setting | 1 thread | 6 threads | against full, 6 threads (criterion: 2) |
+|---|---:|---:|---:|
+| full | 2,816 | 11,794 | 1 |
+| 1/4 | 5,986 | 28,663 | 2.43, PASS |
+| 1/4, 1/16 | 7,009 | 38,643 | 3.28, PASS |
+| 1/4, 1/16, abstract | 6,451 | 48,916 | 4.15, PASS |
+| 1/4, abstract | 8,649 | 50,654 | 4.29, PASS |
+
+- **1/4 beyond 40 m, then abstract beyond 80 m, passes every criterion and is also the fastest setting on 6 threads.** The two
+  settings with 1/16 pass on cost and still fail on arrivals.
+- The first sweep had 1/4 at 1.14 (FAIL). It was the bursts.
+- **With abstract agents the crowd count sets the p99.** At 40,000 agents the 20 slowest ticks of 300 are exactly the ticks
+  0, 15, 30..., when the agents are counted for the crowd routes: 3.4 ms on average against 1.7 to 2.0 ms for the others. One
+  tick in 15 is more than 1 % of the ticks, so the p99 is a counting tick. Spreading or splitting this work is the next thing to
+  try. At 80,000 another slow tick appears every 30 ticks, not explained.
+- The gain depends on the scene: the area around the camera keeps the same number of agents whatever the size of the city, so the
+  ratio grows with the agent count.

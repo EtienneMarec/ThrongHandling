@@ -50,6 +50,9 @@ sweep on 1 thread gives 98,684 agents, just under its target of 100,000, which s
 In the city (step 5b: walls, 10 destinations, separation), on 6 threads: 173,345 agents with flow fields, and at least 40,000
 with HPA* (the largest count measured). On 1 thread: 42,841 and 13,914.
 
+With agents that avoid each other (ORCA) and routes that avoid the crowd (step 6), the same budget holds 11,775 agents on 6
+threads and 2,550 on 1. Levels of detail by distance (step 7) bring this to **50,654** and 8,649.
+
 Reports, CSV and figures: `results/step0` to `results/step7`, `results/figures`.
 
 ## Two groups, one door (step 6)
@@ -72,8 +75,8 @@ ORCA with a door that lets one group through at a time is done in 81 s. Five see
 | 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | done (identical on 1 to 20 threads); 6 threads: 383,770 agents, 6-thread target not met |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | done (HPA* 0.53 ms per request at 1,265 m; A* cannot keep up at 20,000 agents) |
 | 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | done (identical every tick on 1, 2 and 6 threads); 6 threads: 173,345 agents with flow fields |
-| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | in progress: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right does not clear the jam, letting one group through at a time does. In the city (`results/step6d`), ORCA beats separation in thin crowds and jams at the density of the other steps; with flow fields that avoid the crowd it no longer jams: half the routes given up with separation, 86 % more arrivals; cost in the city not measured yet |
-| 7 | AI level of detail by distance | cost saved and error measured | in progress (`results/step7`): deciding every 4 ticks beyond 40 m, and without looking at the others beyond 80 m, keeps arrivals and useful speed within 7 % of the full simulation with 79 % fewer neighbor tests; cost not measured yet |
+| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | done: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right does not clear the jam, letting one group through at a time does. In the city (`results/step6d`), ORCA beats separation in thin crowds and jams at the density of the other steps; with flow fields that avoid the crowd it no longer jams: half the routes given up with separation, 86 % more arrivals; 11,775 agents in the budget on 6 threads |
+| 7 | AI level of detail by distance | cost saved and error measured | done (`results/step7`): deciding every 4 ticks beyond 40 m, and without looking at the others beyond 80 m, keeps arrivals and useful speed within 7 % of the full simulation with 79 % fewer neighbor tests, and fits 4.3 times as many agents in the budget: 50,654 on 6 threads |
 | 8 | One-page summary, 30-second video | | |
 
 What was tried and dropped, with numbers: [docs/journal.md](docs/journal.md). How things are measured:
