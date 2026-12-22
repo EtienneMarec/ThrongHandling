@@ -72,6 +72,11 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
         CHECK(next(at(22, 30, {0.9f, 0.05f, 0.7f}, Action::Meet, 4)).action == Action::Sleep);
         CHECK(next(at(3, 0, {0.4f, 0.6f, 0.5f}, Action::Sleep, 0)).object == 0);
         CHECK(next(at(6, 0, {0.3f, 1.0f, 0.9f}, Action::Sleep, 0)).action == Action::Eat);
+        // Washes when dirty and free, to the end; not instead of working, and never when clean.
+        CHECK(next(at(18, 0, {0.9f, 0.6f, 0.9f, 0.1f})).action == Action::Wash);
+        CHECK(next(at(18, 10, {0.9f, 0.6f, 0.9f, 0.7f}, Action::Wash, 5)).object == 5);
+        CHECK(next(at(9, 0, {0.9f, 0.9f, 0.9f, 0.1f}, Action::Work, 1)).object == 1);
+        CHECK(next(at(18, 0, {0.9f, 0.6f, 0.5f, 0.9f})).action == Action::Meet);
         // Nothing has room: it waits.
         Situation none = at(18, 0, {0.4f, 0.9f, 0.5f});
         none.candidates = {};
