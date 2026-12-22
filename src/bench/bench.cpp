@@ -96,13 +96,16 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     std::vector<std::int64_t> tickNs(o.ticks);
     std::vector<std::uint64_t> tickHash(o.ticks, 0);
     std::vector<bool> hashed(o.ticks, false);
-    OverlapCounter overlaps;
+    OverlapCounter overlaps, nearOverlaps;
+    TileMap tiles;
+    std::vector<AgentSnapshot> nearby;
     std::vector<AgentSnapshot> snap;
     const std::uint64_t testsBefore = sim->neighborTests();
     const NavStats* nav = sim->navStats();
     const NavStats navBefore = nav ? NavStats{nav->requests, nav->served, nav->work, nav->arrivals, nav->stuck, nav->replans, nav->setupWork,
-                                   nav->queued, {}, {}} : NavStats{};
+                                   nav->queued, {}, {}, {}} : NavStats{};
     const std::size_t stuckCellsBefore = nav ? nav->stuckCells.size() : 0;
+    const std::size_t tripsBefore = nav ? nav->trips.size() : 0;
     const std::size_t waitsBefore = nav ? nav->waits.size() : 0;
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
@@ -117,6 +120,12 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         if (o.overlapEvery != 0 && t % o.overlapEvery == 0) {
             sim->snapshot(snap);
             overlaps.add(snap, sim->worldSide());
+            const Vec2 middle{sim->worldSide() * 0.5f, sim->worldSide() * 0.5f};
+            nearby.clear();
+            for (const AgentSnapshot& a : snap)
+                if (lengthSquared(a.position - middle) < o.nearRadius * o.nearRadius) nearby.push_back(a);
+            nearOverlaps.add(nearby, sim->worldSide());
+            if (!o.tilesCsv.empty()) tiles.add(snap, sim->worldSide());
         }
         // Outside the timed region. Hashing walks the whole state, which changes what is in the
         // caches for the next tick, so timing runs use --hash-every 0 (see docs/measurement.md).
@@ -176,6 +185,18 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         return 2;
     }
 
+    if (!o.tilesCsv.empty()) {
+        ensureParentDir(o.tilesCsv);
+        std::ofstream f(o.tilesCsv);
+        if (!f) {
+            err << "cannot write " << o.tilesCsv << '\n';
+            return 2;
+        }
+        f << "x,y,agents\n";
+        for (std::uint32_t y = 0; y < tiles.width(); ++y)
+            for (std::uint32_t x = 0; x < tiles.width(); ++x) f << x << ',' << y << ',' << tiles.mean(x, y) << '\n';
+    }
+
     if (!o.ticksCsv.empty()) {
         ensureParentDir(o.ticksCsv);
         std::ofstream f(o.ticksCsv);
@@ -200,7 +221,8 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
         if (fresh) {
             f << "impl,agents,threads,seed,density,warmup,ticks,median_us,p95_us,p99_us,max_us,mean_us,"
                  "final_tick,final_fingerprint,label,tests_per_agent_tick,path_requests,path_served,"
-                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals,stuck_near_door,overlaps_per_agent_tick,overlap_depth_p99_m\n";
+                 "path_work_per_tick,wait_ticks_p50,wait_ticks_p99,wait_ticks_max,path_queued_end,stuck,replans,setup_work,arrivals,stuck_near_door,overlaps_per_agent_tick,overlap_depth_p99_m,"
+                 "near_overlaps_per_agent_tick,near_overlap_depth_p99_m,trip_speed_p50\n";
         }
         std::string label = o.label;
         for (char& c : label) {
@@ -213,6 +235,18 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
           << label << ',' << testsPerAgentTick << navCsv << ',';
         if (o.overlapEvery != 0) f << overlaps.perAgentTick() << ',' << std::setprecision(4) << overlaps.depthP99();
         else f << ',';
+        f << ',';
+        if (o.overlapEvery != 0) f << nearOverlaps.perAgentTick() << ',' << nearOverlaps.depthP99();
+        else f << ',';
+        f << ',';
+        // Straight-line meters per second of the routes walked to their end.
+        if (nav && nav->trips.size() > tripsBefore) {
+            std::vector<double> speeds;
+            for (std::size_t i = tripsBefore; i < nav->trips.size(); ++i)
+                speeds.push_back(nav->trips[i].meters / (std::max(1u, nav->trips[i].ticks) * static_cast<double>(kDt)));
+            std::nth_element(speeds.begin(), speeds.begin() + static_cast<std::ptrdiff_t>(speeds.size() / 2), speeds.end());
+            f << speeds[speeds.size() / 2];
+        }
         f << '\n';
     }
 

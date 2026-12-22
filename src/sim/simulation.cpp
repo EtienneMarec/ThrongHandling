@@ -55,6 +55,7 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         return std::make_unique<SimdSimulation>(scenario, options.threads);
     }
     if (options.crowdRoutes && impl.substr(0, 9) != "city-flow") return nullptr;
+    if (options.lod.on() && impl != "city-flow-orca" && impl != "city-flow-orca-simd") return nullptr;
     if (impl == "city-astar" || impl == "city-hpa" || impl == "city-flow") {
         if (options.threads != 1) return nullptr;
         const NavMethod m = impl == "city-astar" ? NavMethod::AStar : impl == "city-hpa" ? NavMethod::Hpa : NavMethod::Flow;

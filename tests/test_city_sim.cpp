@@ -1,4 +1,5 @@
 #include "sim/city/city_sim.h"
+#include "sim/city/lod.h"
 #include "sim/nav/astar.h"
 #include "sim/nav/city.h"
 
@@ -92,6 +93,45 @@ TEST_CASE("city sim: with ORCA or mixed, agents never stand in a wall, arrive, a
     }
 }
 
+TEST_CASE("city sim: level of detail: far agents decide less often and stay out of the walls; a near circle around all changes nothing") {
+    const ScenarioConfig s = cityScenario(1500, 0.25f, 10);
+    const NavGrid g = city::generate(s.worldSide(), s.seed);
+    CitySimulation full(s, RunOptions{1, 3000}, NavMethod::Flow, CityAvoidance::Orca);
+    CitySimulation allNear(s, RunOptions{1, 3000, false, {1000.0f, 1000.0f, 1000.0f}}, NavMethod::Flow, CityAvoidance::Orca);
+    CitySimulation lod(s, RunOptions{1, 3000, false, {10.0f, 20.0f, 30.0f}}, NavMethod::Flow, CityAvoidance::Orca);
+    std::vector<AgentSnapshot> a, b, c;
+    for (int t = 0; t < 900; ++t) {
+        full.step();
+        allNear.step();
+        lod.step();
+        lod.snapshot(c);
+        for (const AgentSnapshot& x : c) REQUIRE(g.walkable(g.cellAt(x.position)));
+    }
+    full.snapshot(a);
+    allNear.snapshot(b);
+    CHECK(fingerprint(a) == fingerprint(b));
+    CHECK(lod.neighborTests() * 3 < full.neighborTests());
+    CHECK(lod.navStats()->arrivals > 100);
+    CHECK(lod.navStats()->trips.size() == lod.navStats()->arrivals);
+}
+
+TEST_CASE("lod: levels by distance, and agents of one level share the ticks evenly") {
+    const Lod l{10.0f, 20.0f, 30.0f};
+    const Vec2 camera{50.0f, 50.0f};
+    CHECK(lod::levelAt(l, camera, {50.0f, 59.0f}).ticks == 1);
+    CHECK(lod::levelAt(l, camera, {50.0f, 61.0f}).ticks == lod::kMiddleTicks);
+    CHECK(lod::levelAt(l, camera, {50.0f, 75.0f}).ticks == lod::kFarTicks);
+    CHECK_FALSE(lod::levelAt(l, camera, {50.0f, 75.0f}).abstract);
+    CHECK(lod::levelAt(l, camera, {50.0f, 85.0f}).abstract);
+    CHECK(lod::levelAt(Lod{}, camera, {5000.0f, 0.0f}).ticks == 1);
+    const lod::Level far{lod::kFarTicks, false};
+    for (std::uint32_t tick = 0; tick < 32; ++tick) {
+        std::uint32_t n = 0;
+        for (std::uint32_t id = 0; id < 160; ++id) n += far.decides(tick, id);
+        CHECK(n == 10);
+    }
+}
+
 TEST_CASE("city: doorCenters finds the gaps of two cells in a wall, and nothing else") {
     NavGrid g;
     g.reset(12, 9, 1.0f);
@@ -167,11 +207,13 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
     struct Version {
         std::string base;
         bool crowdRoutes = false;
+        Lod lod = {};
     };
     // Sparse, crowded (more than 8 neighbors: scalar separation), and an agent count that is not a multiple of 8.
     for (const Case c : {Case{1500, 0.25f, 10}, Case{1203, 1.5f, 3}, Case{5, 0.01f, 1}}) {
         for (const Version v : {Version{"city-astar"}, Version{"city-hpa"}, Version{"city-flow"}, Version{"city-flow-orca"},
-                                Version{"city-flow-mixed"}, Version{"city-flow", true}, Version{"city-flow-mixed", true}}) {
+                                Version{"city-flow-mixed"}, Version{"city-flow", true}, Version{"city-flow-mixed", true},
+                                Version{"city-flow-orca", true, {5.0f, 12.0f, 25.0f}}}) {
             const std::string base = v.base;
             const ScenarioConfig s = cityScenario(c.agents, c.density, c.destinations);
             constexpr std::uint32_t kTicks = 700; // past two progress checks
@@ -185,12 +227,12 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
                 }
                 return out;
             };
-            auto reference = makeSimulation(base, s, RunOptions{1, 3000, v.crowdRoutes});
+            auto reference = makeSimulation(base, s, RunOptions{1, 3000, v.crowdRoutes, v.lod});
             REQUIRE(reference);
             const std::vector<std::uint64_t> expected = hashes(*reference);
             const NavStats& x = *reference->navStats();
             for (const std::uint32_t threads : {1u, 2u, 6u}) {
-                auto sim = makeSimulation(base + "-simd", s, RunOptions{threads, 3000, v.crowdRoutes});
+                auto sim = makeSimulation(base + "-simd", s, RunOptions{threads, 3000, v.crowdRoutes, v.lod});
                 REQUIRE(sim);
                 INFO(base << ", " << c.agents << " agents, " << threads << " threads");
                 CHECK(hashes(*sim) == expected);

@@ -31,7 +31,7 @@
 // destination.
 //
 // With CityAvoidance::Orca (step 6), agents are bodies that avoid each other and the walls with sim/avoid/orca_agent.h
-// instead of the separation; everything else is the same. With CityAvoidance::Mixed, those in a crowd use the separation.
+// instead of the separation; everything else is the same (step 7: sim/city/lod.h spaces out their decisions). With CityAvoidance::Mixed, those in a crowd use the separation.
 
 namespace throng {
 
@@ -60,6 +60,7 @@ public:
 private:
     NavMethod method_;
     CityAvoidance avoidance_;
+    Lod lod_;
     float side_ = 0.0f;
     std::uint32_t tick_ = 0;
     std::uint64_t neighborTests_ = 0;

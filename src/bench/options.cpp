@@ -35,6 +35,9 @@ std::string usage() {
            "  --scene S             step 6: crossing, door, door-both-ways, door-lanes,\n"
            "                        door-turns or circle (avoid-* versions)\n"
            "  --scene-report        step 6: run --scene to its end (at most --ticks) and report its metrics\n"
+           "  --lod-near D          step 7: agents farther than D meters from the middle of the world decide every 4\n"
+           "  --lod-middle D        ticks, farther than this one every 16, farther than --lod-far without looking at the\n"
+           "  --lod-far D           others (city-flow-orca versions; default: all of them every tick)\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --positions-every K   every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
@@ -46,6 +49,8 @@ std::string usage() {
            "  --ticks T             measured ticks (default 600)\n"
            "  --warmup W            unrecorded ticks before measuring (default 120)\n"
            "  --overlap-every K     count overlapping agents (disks of radius 0.25 m) every K ticks, untimed (default 0: never)\n"
+           "  --near-radius R       count them again within R meters of the middle of the world (default 40)\n"
+           "  --tiles-csv PATH      with --overlap-every: write the mean number of agents per tile of 10 m\n"
            "  --hash-every K        fingerprint every K ticks; 0 = final state only (default 0)\n"
            "  --ticks-csv PATH      write one row per measured tick\n"
            "  --thread-trace PATH   diagnosis: write one row per tick, phase and thread (simd, --threads > 1)\n"
@@ -113,6 +118,11 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
             }
         }
         else if (a == "--scene-report") o.sceneReport = true;
+        else if (a == "--lod-near") ok = number(o.run.lod.near);
+        else if (a == "--lod-middle") ok = number(o.run.lod.middle);
+        else if (a == "--lod-far") ok = number(o.run.lod.far);
+        else if (a == "--near-radius") ok = number(o.nearRadius);
+        else if (a == "--tiles-csv") ok = text(o.tilesCsv);
         else if (a == "--positions-csv") ok = text(o.positionsCsv);
         else if (a == "--positions-every") ok = number(o.positionsEvery);
         else if (a == "--crowd-routes") o.run.crowdRoutes = true;
@@ -142,6 +152,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     }
 
     o.runB.crowdRoutes = o.run.crowdRoutes;
+    o.runB.lod = o.run.lod;
     o.runB.pathBudget = o.run.pathBudget; // the compared version gets the same path budget
     if (o.scenario.agentCount == 0) r.error = "--agents must be at least 1";
     else if (!(o.scenario.density > 0.0f)) r.error = "--density must be positive";
@@ -151,6 +162,9 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";
     else if (!o.positionsCsv.empty() && !(o.headless && o.sceneReport))
         r.error = "--positions-csv requires --headless --scene-report";
+    else if (!(o.run.lod.near <= o.run.lod.middle && o.run.lod.middle <= o.run.lod.far))
+        r.error = "--lod-near, --lod-middle and --lod-far must be in this order";
+    else if (!o.tilesCsv.empty() && o.overlapEvery == 0) r.error = "--tiles-csv requires --overlap-every";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();

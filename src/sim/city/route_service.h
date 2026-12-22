@@ -117,6 +117,11 @@ private:
     std::unique_ptr<nav::HpaSearch> hpa_;
     std::deque<std::uint32_t> queue_;    // A*, HPA*: agents waiting for a search, oldest first
     std::uint32_t active_ = kNobody;     // A*, HPA*: agent whose search is running
+    struct TripStart {
+        Vec2 position;
+        std::uint32_t tick = 0;
+    };
+    std::vector<TripStart> tripStart_;   // by id, for NavStats::trips
     std::vector<nav::FlowField> fields_; // flow: one per destination
     std::unique_ptr<nav::FlowFieldBuilder> builder_;
     std::uint32_t building_ = 0;         // flow: destination whose field is being built

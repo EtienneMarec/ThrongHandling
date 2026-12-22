@@ -73,13 +73,16 @@ private:
     // New velocities of slots [i, i + lanes) from the ones they want: separation and forces, or ORCA and Mixed.
     void steerSeparation(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
                          __m256& outX, __m256& outY) const;
-    void steerBodies(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY, Worker& worker,
-                     __m256& outX, __m256& outY) const;
+    // Only the lanes of `deciding`; the others keep their velocity (step 7).
+    void steerBodies(std::size_t i, std::size_t lanes, unsigned deciding, const float* desiredX, const float* desiredY,
+                     Worker& worker, __m256& outX, __m256& outY) const;
+    Vec2 camera() const { return {side_ * 0.5f, side_ * 0.5f}; }
     void applyEvents();
     std::uint32_t packCell(Vec2 p) const { return neighbors_.cellCoord(p.x) | neighbors_.cellCoord(p.y) << 16; }
 
     NavMethod method_;
     CityAvoidance avoidance_;
+    Lod lod_;
     std::uint32_t count_ = 0;
     float side_ = 0.0f;
     std::uint32_t tick_ = 0;

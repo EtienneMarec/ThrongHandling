@@ -72,22 +72,22 @@ inline bool crowded(const Body& self, const AgentScratch& scratch) {
            lengthSquared(scratch.bodies[kCrowdCount - 1].position - self.position) < kCrowdRadius * kCrowdRadius;
 }
 
-// The velocity ORCA gives an agent that wants `desired` among scratch.bodies and the walls of `grid`.
-inline Vec2 chooseVelocity(const NavGrid& grid, const Body& self, Vec2 desired, AgentScratch& scratch) {
+// The velocity ORCA gives an agent that wants `desired` among scratch.bodies and the walls of `grid`. It keeps it for `dt`.
+inline Vec2 chooseVelocity(const NavGrid& grid, const Body& self, Vec2 desired, AgentScratch& scratch, float dt = kDt) {
     scratch.planes.clear();
     addWallPlanes(grid, self.position, kBodyRadius, kWallHorizon, steer::kMaxSpeed, scratch.planes);
     const std::size_t walls = scratch.planes.size();
     for (const Body& other : scratch.bodies) {
-        scratch.planes.push_back(agentPlane(self, other, 2.0f * kBodyRadius, kAgentHorizon, kDt));
+        scratch.planes.push_back(agentPlane(self, other, 2.0f * kBodyRadius, kAgentHorizon, dt));
     }
     const Solution s = solve(scratch.planes, walls, desired, steer::kMaxSpeed, scratch.solver);
     scratch.infeasible += !s.feasible;
     return s.velocity;
 }
 
-// Next velocity towards `chosen`, with the acceleration limit of the steering: at most kMaxForce.
-inline Vec2 turnTowards(Vec2 velocity, Vec2 chosen) {
-    return velocity + steer::truncate(chosen - velocity, steer::kMaxForce * kDt);
+// Next velocity towards `chosen`, with the acceleration limit of the steering over `dt`: at most kMaxForce.
+inline Vec2 turnTowards(Vec2 velocity, Vec2 chosen, float dt = kDt) {
+    return velocity + steer::truncate(chosen - velocity, steer::kMaxForce * dt);
 }
 
 } // namespace throng::orca

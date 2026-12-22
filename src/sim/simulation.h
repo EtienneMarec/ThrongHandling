@@ -5,6 +5,7 @@
 #include "sim/nav/nav_grid.h"
 
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -19,6 +20,16 @@ namespace throng {
 
 class JobSystem;
 
+// Step 7: distances to the camera, in meters, where agents start to think less often (sim/city/lod.h). The camera stands in
+// the middle of the world. By default every agent is near.
+struct Lod {
+    float near = std::numeric_limits<float>::infinity();
+    float middle = std::numeric_limits<float>::infinity();
+    float far = std::numeric_limits<float>::infinity();
+
+    bool on() const { return near < std::numeric_limits<float>::infinity(); }
+};
+
 struct RunOptions {
     std::uint32_t threads = 1;
     // Step 5: path work allowed per tick, in node expansions (A*) or settled cells (flow fields). A count of work,
@@ -26,6 +37,7 @@ struct RunOptions {
     std::uint32_t pathBudget = 20000;
     // Step 6d: flow fields only. Rebuilds the fields in turn with the cost of the crowd (sim/nav/crowd_map.h).
     bool crowdRoutes = false;
+    Lod lod; // step 7: city-flow-orca versions only
 };
 
 // Step 5: what the path service did since construction.
@@ -40,6 +52,11 @@ struct NavStats {
     std::uint32_t queued = 0;   // requests waiting now (agents for A*, fields for flow fields)
     std::vector<std::uint32_t> waits; // ticks from request to route, one per served request, in serving order
     std::vector<std::uint32_t> stuckCells; // cell where each route was given up, in order
+    struct Trip {
+        std::uint32_t ticks; // from the choice of the destination to the arrival
+        float meters;        // between the two places, in a straight line
+    };
+    std::vector<Trip> trips;               // routes walked to their end, in order
 };
 
 class Simulation {

@@ -1,5 +1,6 @@
 #include "sim/city/city_simd.h"
 
+#include "sim/city/lod.h"
 #include "sim/nav/city.h"
 
 #include <algorithm>
@@ -24,7 +25,7 @@ void CitySimdSimulation::Agents::resize(std::size_t n) {
 
 CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method,
                                        CityAvoidance avoidance)
-    : method_(method), avoidance_(avoidance), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
+    : method_(method), avoidance_(avoidance), lod_(options.lod), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
     routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget,
                                              options.crowdRoutes);
@@ -112,8 +113,8 @@ void CitySimdSimulation::steerSeparation(std::size_t i, std::size_t lanes, const
     truncate(outX, outY, kMaxSpeed);
 }
 
-void CitySimdSimulation::steerBodies(std::size_t i, std::size_t lanes, const float* desiredX, const float* desiredY,
-                                     Worker& worker, __m256& outX, __m256& outY) const {
+void CitySimdSimulation::steerBodies(std::size_t i, std::size_t lanes, unsigned deciding, const float* desiredX,
+                                     const float* desiredY, Worker& worker, __m256& outX, __m256& outY) const {
     // Agents are numbered by slot.
     struct Slots {
         const Agents& a;
@@ -127,16 +128,29 @@ void CitySimdSimulation::steerBodies(std::size_t i, std::size_t lanes, const flo
     for (std::size_t l = 0; l < lanes; ++l) {
         const auto k = static_cast<std::uint32_t>(i + l);
         const orca::Body body{slots.position(k), slots.velocity(k), slots.id(k)};
+        if (!(deciding >> l & 1u)) {
+            x[l] = body.velocity.x;
+            y[l] = body.velocity.y;
+            continue;
+        }
+        const Vec2 desired{desiredX[l], desiredY[l]};
+        const lod::Level level = lod::levelAt(lod_, camera(), body.position);
+        if (level.abstract) {
+            const Vec2 v = desired * lod::kAbstractSpeed;
+            x[l] = v.x;
+            y[l] = v.y;
+            continue;
+        }
+        const float dt = static_cast<float>(level.ticks) * kDt;
         orca::findBodies(body, slots, [&](auto&& f) {
             neighbors_.forEachNearbyRow(body.position, [&](std::uint32_t begin, std::uint32_t end) {
                 for (std::uint32_t j = begin; j < end; ++j) f(j);
             });
         }, worker.body);
-        const Vec2 desired{desiredX[l], desiredY[l]};
         const Vec2 v = avoidance_ == CityAvoidance::Mixed && orca::crowded(body, worker.body)
                            ? steer::steerVelocity(body.velocity, desired,
                                                   steer::keepRight(separationScalar(in, k, worker.separation), desired))
-                           : orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, worker.body));
+                           : orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, worker.body, dt), dt);
         x[l] = v.x;
         y[l] = v.y;
     }
@@ -159,11 +173,19 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
         // Desired velocities, one agent at a time: each follows its own route.
         alignas(32) float desiredX[8] = {}, desiredY[8] = {}, goalX[8] = {}, goalY[8] = {};
         unsigned walking = 0; // lanes with a route
+        unsigned deciding = laneMask;
+        if (lod_.on()) {
+            deciding = 0;
+            for (std::size_t l = 0; l < lanes; ++l) {
+                const Vec2 p{sorted_.px[i + l], sorted_.py[i + l]};
+                if (lod::levelAt(lod_, camera(), p).decides(tick_, sorted_.id[i + l])) deciding |= 1u << l;
+            }
+        }
         for (std::size_t l = 0; l < lanes; ++l) {
             Route& r = route_[sorted_.id[i + l]];
             if (r.waiting()) continue;
             bool lost = false;
-            const Vec2 d = routes_->desiredVelocity(r, {sorted_.px[i + l], sorted_.py[i + l]}, lost);
+            const Vec2 d = !(deciding >> l & 1u) ? Vec2{} : routes_->desiredVelocity(r, {sorted_.px[i + l], sorted_.py[i + l]}, lost);
             if (lost) {
                 worker.events.push_back({sorted_.id[i + l], static_cast<std::uint32_t>(i + l), EventKind::Lost});
                 continue;
@@ -178,7 +200,7 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
 
         const __m256 px = load(&sorted_.px[i]), py = load(&sorted_.py[i]);
         __m256 nvx, nvy;
-        if (avoidance_ != CityAvoidance::Separation) steerBodies(i, lanes, desiredX, desiredY, worker, nvx, nvy);
+        if (avoidance_ != CityAvoidance::Separation) steerBodies(i, lanes, deciding, desiredX, desiredY, worker, nvx, nvy);
         else steerSeparation(i, lanes, desiredX, desiredY, worker, nvx, nvy);
         const __m256 npx = add(px, mul(nvx, splat(kDt)));
         const __m256 npy = add(py, mul(nvy, splat(kDt)));

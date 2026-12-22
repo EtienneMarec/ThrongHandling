@@ -1,5 +1,6 @@
 #include "sim/city/city_sim.h"
 
+#include "sim/city/lod.h"
 #include "sim/common/steering.h"
 #include "sim/nav/city.h"
 
@@ -7,7 +8,7 @@ namespace throng {
 
 CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions& options, NavMethod method,
                                CityAvoidance avoidance)
-    : method_(method), avoidance_(avoidance), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
+    : method_(method), avoidance_(avoidance), lod_(options.lod), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     // The grid covers whole cells, so the world is the grid.
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
     routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget,
@@ -44,14 +45,23 @@ void CitySimulation::step() {
     };
     neighbors_.build(positions_, side_, bodies ? orca::kNeighborRadius : kNeighborRadius);
     std::uint64_t tested = 0;
+    const Vec2 camera{side_ * 0.5f, side_ * 0.5f};
     for (std::uint32_t id = 0; id < n; ++id) {
         Route& a = agents_[id];
         const Vec2 self = a.position;
+        const lod::Level level = lod::levelAt(lod_, camera, self);
+        if (!level.decides(tick_, id)) {
+            Vec2 velocity = velocity_[id];
+            nextPosition_[id] = routes_->moveWithWalls(self, self + velocity * kDt, velocity);
+            nextVelocity_[id] = velocity;
+            continue;
+        }
+        const float dt = static_cast<float>(level.ticks) * kDt;
         bool lost = false;
         const Vec2 desired = a.waiting() ? Vec2{0.0f, 0.0f} : routes_->desiredVelocity(a, self, lost);
         if (lost) routes_->replan(id, a, tick_);
         const orca::Body body{self, velocity_[id], id};
-        if (bodies) {
+        if (bodies && !level.abstract) {
             orca::findBodies(body, ById{*this}, [&](auto&& f) {
                 neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {
                     for (const std::uint32_t j : cell) f(j);
@@ -59,8 +69,10 @@ void CitySimulation::step() {
             }, body_);
         }
         Vec2 velocity;
-        if (bodies && !(avoidance_ == CityAvoidance::Mixed && orca::crowded(body, body_))) {
-            velocity = orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, body_));
+        if (level.abstract) {
+            velocity = desired * lod::kAbstractSpeed;
+        } else if (bodies && !(avoidance_ == CityAvoidance::Mixed && orca::crowded(body, body_))) {
+            velocity = orca::turnTowards(body.velocity, orca::chooseVelocity(grid_, body, desired, body_, dt), dt);
         } else {
             terms_.clear();
             neighbors_.forEachNearbyCell(self, [&](std::span<const std::uint32_t> cell) {

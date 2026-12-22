@@ -53,6 +53,21 @@ private:
     std::vector<Vec2> present_;
 };
 
+// Where the agents of a city are, averaged over the ticks it is given.
+class TileMap {
+public:
+    static constexpr float kTile = 10.0f; // m
+
+    void add(const std::vector<AgentSnapshot>& agents, float side);
+    std::uint32_t width() const { return width_; }
+    double mean(std::uint32_t x, std::uint32_t y) const;
+
+private:
+    std::uint32_t width_ = 0;
+    std::uint32_t samples_ = 0;
+    std::vector<std::uint64_t> count_;
+};
+
 // Overlapping pairs of a crowd of any size, on the ticks it is given.
 class OverlapCounter {
 public:

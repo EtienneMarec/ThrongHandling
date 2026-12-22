@@ -74,6 +74,8 @@ void RouteService::spawn(std::uint32_t id, Route& a, std::uint32_t tick) {
 
 void RouteService::arrive(std::uint32_t id, Route& a, std::uint32_t tick) {
     ++stats_.arrivals;
+    const TripStart& from = tripStart_[id];
+    stats_.trips.push_back({tick - from.tick, std::sqrt(lengthSquared(goals_[a.destination] - from.position))});
     spawn(id, a, tick);
 }
 
@@ -107,6 +109,8 @@ void RouteService::chooseDestination(std::uint32_t id, Route& a, std::uint32_t t
     std::uint32_t d = uniformBelow(rng::bits(seed_, id, tick, steer::kNavBase + kNextDestination), n);
     if (d == a.destination) d = (d + 1) % n; // never the one it just reached (when there is another)
     a.destination = d;
+    if (id >= tripStart_.size()) tripStart_.resize(id + 1);
+    tripStart_[id] = {a.position, tick};
     request(id, a, tick);
 }
 

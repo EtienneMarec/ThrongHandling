@@ -111,6 +111,22 @@ SceneReport SceneMetrics::report() const {
     return r;
 }
 
+void TileMap::add(const std::vector<AgentSnapshot>& agents, float side) {
+    if (width_ == 0) {
+        width_ = static_cast<std::uint32_t>(std::ceil(side / kTile));
+        count_.assign(static_cast<std::size_t>(width_) * width_, 0);
+    }
+    ++samples_;
+    for (const AgentSnapshot& a : agents) {
+        const auto tile = [&](float v) { return std::min(width_ - 1, static_cast<std::uint32_t>(std::max(0.0f, v) / kTile)); };
+        ++count_[static_cast<std::size_t>(tile(a.position.y)) * width_ + tile(a.position.x)];
+    }
+}
+
+double TileMap::mean(std::uint32_t x, std::uint32_t y) const {
+    return samples_ == 0 ? 0.0 : static_cast<double>(count_[static_cast<std::size_t>(y) * width_ + x]) / samples_;
+}
+
 void OverlapCounter::add(const std::vector<AgentSnapshot>& agents, float side) {
     constexpr float touch = 2.0f * kAgentRadius;
     positions_.clear();
