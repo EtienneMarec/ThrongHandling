@@ -1,6 +1,6 @@
 # Track B1b: walking to one of 10,000 objects at rush hour
 
-10,000 inhabitants, 200 m, 5 seeds, everyone leaves at a random moment of 120 minutes of the village (4 minutes of real time). Counts, not times: valid on a busy machine. Commit d00bcd2, 2026-12-22T13:04:42.
+10,000 inhabitants, 200 m, 5 seeds, everyone leaves at a random moment of 120 minutes of the village (4 minutes of real time). Counts, not times: valid on a busy machine. Commit 60eb1da, 2026-12-22T13:58:14.
 
 | Rush hour | Arrived, worst seed | Last arrival, minute | Blocked, worst seed | Squeezing | Trip, median / p99, minutes | Most people walking |
 |---|---:|---:|---:|---:|---:|---:|
