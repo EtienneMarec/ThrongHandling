@@ -1103,7 +1103,40 @@ CITY_AVOID_METHODS = [(name + suffix, ["--impl", impl, *flags])
 CITY_AVOID_CASES = [(20000, 0.25), (5000, 0.25), (5000, 0.1), (5000, 0.05)]  # agents, agents per square meter
 CITY_AVOID_WARMUP = CITY_AVOID_TICKS = 3600  # 60 s
 CITY_AVOID_COST = [(1, 2_000), (1, 5_000), (1, 10_000), (6, 5_000), (6, 10_000), (6, 20_000)]  # threads, agents
+COST_RUNS, COST_TICKS, COST_ATTEMPTS = 3, 300, 4
 CITY_AVOID_COST_WARMUP = 1800  # 30 s: the crowds have formed; ORCA's jams go on growing after that
+
+
+def city_cost(points: list[tuple[str, int, int]], measure, tick_csv, label: str) -> tuple[list[dict], str]:
+    """Pooled tick times of every (name, threads, agents) point, and a sentence for the report.
+
+    `measure(name, t, n, r)` does run r of a point and writes `tick_csv(name, t, n, r)`. All runs of a point do
+    the same work tick by tick (same seed, same bits), so a run far slower than the others was disturbed by another
+    program. Such a point is measured again as a whole, never run by run: see docs/measurement.md."""
+    def run_p99s(point: tuple[str, int, int]) -> list[float]:
+        return [stats.tick_stats(stats.read_tick_csv(tick_csv(*point, r))[0]).p99_us for r in range(COST_RUNS)]
+
+    todo, again = points, []
+    for attempt in range(COST_ATTEMPTS):
+        for r in range(COST_RUNS):
+            for point in todo:
+                measure(*point, r)
+        todo = [point for point in todo if stats.disturbed(run_p99s(point))]
+        print(f"  attempt {attempt + 1}: {len(todo)} of {len(points)} points disturbed", flush=True)
+        if attempt == 0:
+            again = todo
+        if not todo:
+            break
+    rows = []
+    for name, t, n in points:
+        c = stats.tick_stats([ns for r in range(COST_RUNS) for ns in stats.read_tick_csv(tick_csv(name, t, n, r))[0]])
+        rows.append({label: name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
+                     "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1),
+                     "disturbed": int((name, t, n) in todo)})
+    note = (f"Points measured again because one run was disturbed: {len(again)} of {len(points)}; still disturbed after "
+            f"{COST_ATTEMPTS} attempts (last attempt kept): "
+            + (", ".join(f"{name} {n:,} on {t}" for name, t, n in todo) if todo else "none") + ".")
+    return rows, note
 
 
 def step6d(info: dict, quick: bool, valid: bool) -> bool:
@@ -1120,23 +1153,19 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
               CITY_AVOID_WARMUP, "--ticks", CITY_AVOID_TICKS, "--overlap-every", 60, "--summary-csv", path(*job))
 
     # The cost first, while the machine is cool; one run at a time.
-    cost_runs, cost_ticks = 3, 300
+    costs, cost_note = [], ""
     if valid:
         masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
-        for r in range(cost_runs):
-            for t, n in CITY_AVOID_COST:
-                for name, flags in CITY_AVOID_METHODS:
-                    bench(*flags, "--agents", n, "--seed", 1, "--threads", t, "--warmup", CITY_AVOID_COST_WARMUP,
-                          "--ticks", cost_ticks, "--ticks-csv", raw / f"cost_{name.replace(' ', '')}_t{t}_n{n}_r{r}.csv", affinity=masks[t])
-    costs = []
-    for name, _ in CITY_AVOID_METHODS if valid else []:
-        for t, n in CITY_AVOID_COST:
-            pooled: list[int] = []
-            for r in range(cost_runs):
-                pooled += stats.read_tick_csv(raw / f"cost_{name.replace(' ', '')}_t{t}_n{n}_r{r}.csv")[0]
-            c = stats.tick_stats(pooled)
-            costs.append({"method": name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
-                          "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1)})
+
+        def cost_csv(name: str, t: int, n: int, r: int) -> Path:
+            return raw / f"cost_{name.replace(' ', '')}_t{t}_n{n}_r{r}.csv"
+
+        def measure(name: str, t: int, n: int, r: int) -> None:
+            bench(*dict(CITY_AVOID_METHODS)[name], "--agents", n, "--seed", 1, "--threads", t, "--warmup",
+                  CITY_AVOID_COST_WARMUP, "--ticks", COST_TICKS, "--ticks-csv", cost_csv(name, t, n, r), affinity=masks[t])
+
+        costs, cost_note = city_cost([(name, t, n) for t, n in CITY_AVOID_COST for name, _ in CITY_AVOID_METHODS],
+                                     measure, cost_csv, "method")
 
     # Longest first, so that no long run is left alone at the end.
     jobs = [(name, n, d, seed) for name, _ in reversed(CITY_AVOID_METHODS) for n, d in cases for seed in seeds]
@@ -1186,8 +1215,8 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
     lines += ["## Cost", ""]
     if costs:
         lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. "
-                  f"{cost_ticks} ticks after {CITY_AVOID_COST_WARMUP // 60} s, {cost_runs} runs pooled, seed 1. The counts "
-                  "above are 60 to 120 s into the run, when ORCA's jams have grown further.", "",
+                  f"{COST_TICKS} ticks after {CITY_AVOID_COST_WARMUP // 60} s, {COST_RUNS} runs pooled, seed 1. The counts "
+                  "above are 60 to 120 s into the run, when ORCA's jams have grown further. " + cost_note, "",
                   "| Method | Threads | Agents | Median tick | p99 tick | ns per agent |", "|---|---:|---:|---:|---:|---:|"]
         lines += [f"| {c['method']} | {c['threads']} | {c['agents']:,} | {c['median_us'] / 1000:.2f} ms | "
                   f"{c['p99_us'] / 1000:.2f} ms | {c['ns_per_agent_median']:.0f} |" for c in costs]
@@ -1280,24 +1309,19 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
         return raw / f"{re.sub('[^a-z0-9]+', '_', name)}_{seed}.{kind}.csv"
 
     # The cost first, while the machine is cool; one run at a time.
-    cost_runs, cost_ticks = 3, 300
-    costed = [x for x in LOD_SETTINGS if x[0] != "full, disturbed"]
+    costed = {name: where for name, where in LOD_SETTINGS if name != "full, disturbed"}
+    costs, cost_note = [], ""
     if valid:
         masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
-        for r in range(cost_runs):
-            for t, n in LOD_COST:
-                for name, where in costed:
-                    bench(*base, *flags(where), "--agents", n, "--seed", 1, "--threads", t, "--warmup", LOD_COST_WARMUP, "--ticks",
-                          cost_ticks, "--ticks-csv", path(name, r, f"cost_t{t}_n{n}"), affinity=masks[t])
-    costs = []
-    for name, _ in costed if valid else []:
-        for t, n in LOD_COST:
-            pooled: list[int] = []
-            for r in range(cost_runs):
-                pooled += stats.read_tick_csv(path(name, r, f"cost_t{t}_n{n}"))[0]
-            c = stats.tick_stats(pooled)
-            costs.append({"setting": name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
-                          "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1)})
+
+        def cost_csv(name: str, t: int, n: int, r: int) -> Path:
+            return path(name, r, f"cost_t{t}_n{n}")
+
+        def measure(name: str, t: int, n: int, r: int) -> None:
+            bench(*base, *flags(costed[name]), "--agents", n, "--seed", 1, "--threads", t, "--warmup", LOD_COST_WARMUP,
+                  "--ticks", COST_TICKS, "--ticks-csv", cost_csv(name, t, n, r), affinity=masks[t])
+
+        costs, cost_note = city_cost([(name, t, n) for t, n in LOD_COST for name in costed], measure, cost_csv, "setting")
 
     def run_city(job: tuple[str, tuple[float, float, float] | None, int]) -> None:
         name, where, seed = job
@@ -1349,8 +1373,8 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
               "agents to move to get the density map of the full simulation (tiles of 10 m, mean over the minute). Near: within 40 m.", "",
               "## Cost", ""]
     if costs:
-        lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. {cost_ticks} ticks "
-                  f"after {LOD_COST_WARMUP // 60} s, {cost_runs} runs pooled, seed 1.", "",
+        lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. {COST_TICKS} ticks "
+                  f"after {LOD_COST_WARMUP // 60} s, {COST_RUNS} runs pooled, seed 1. {cost_note}", "",
                   "| Setting | Threads | Agents | Median tick | p99 tick | ns per agent |", "|---|---:|---:|---:|---:|---:|"]
         lines += [f"| {c['setting']} | {c['threads']} | {c['agents']:,} | {c['median_us'] / 1000:.2f} ms | {c['p99_us'] / 1000:.2f} ms | "
                   f"{c['ns_per_agent_median']:.0f} |" for c in costs]
@@ -1359,7 +1383,7 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
     else:
         lines += ["Not measured: the machine was busy or on battery."]
     crossings: dict[str, float | None] = {}
-    for name, _ in costed if costs else []:
+    for name in costed if costs else []:
         for t in (1, 6):
             largest, crossing = stats.budget_crossing(
                 [(c["agents"], c["p99_us"]) for c in costs if c["setting"] == name and c["threads"] == t], BUDGET_US)

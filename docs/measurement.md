@@ -31,6 +31,12 @@ Every number in this repository comes from `python tools/run_all.py` and follows
 - Statistics pool every measured tick of every run of a point. Percentiles use the nearest-rank method (rank
   `ceil(p/100 · n)`), in both `src/core/stats.cpp` and `tools/stats.py`. The spread of the per-run medians is
   reported too.
+- City cost sweeps (steps 6d and 7): 300 measured ticks, 3 runs per point, more warm-up (stated in the reports).
+- Disturbed points (steps 6d and 7, rule added on 2026-12-22 after a first sweep was spoiled by bursts): all runs of a
+  point do the same work tick by tick, so a run whose p99 is above 1.5 times the median p99 of the runs, and by more than
+  0.5 ms, was slowed down by something else. The whole point is then measured again, all its runs, at most 4 attempts.
+  The report says how many points were, and names those still disturbed (last attempt kept). The rule can only remove
+  slow bursts, so these p99 describe an undisturbed machine.
 - Reported: median, p95, p99, maximum. The maximum is kept as information; it mostly measures the OS.
 
 ## A/B comparisons while optimizing

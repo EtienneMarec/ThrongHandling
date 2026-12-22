@@ -52,6 +52,13 @@ def read_tick_csv(path: Path) -> tuple[list[int], list[str]]:
     return ns, fps
 
 
+def disturbed(run_p99s_us: list[float]) -> bool:
+    """True if a run of a point that does the same work every time stands out: p99 above 1.5 times the median of
+    the runs, and by more than 0.5 ms (below that, one late wake-up is enough)."""
+    middle = percentile_nearest_rank(sorted(run_p99s_us), 50)
+    return any(p > 1.5 * middle and p - middle > 500.0 for p in run_p99s_us)
+
+
 def budget_crossing(points: list[tuple[int, float]], budget_us: float) -> tuple[int | None, float | None]:
     """Agents that fit in the budget, from (agents, p99_us) points sorted by agents.
 
