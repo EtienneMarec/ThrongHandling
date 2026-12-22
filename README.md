@@ -48,7 +48,15 @@ sweep on 1 thread gives 98,684 agents, just under its target of 100,000, which s
 In the city (step 5b: walls, 10 destinations, separation), on 6 threads: 173,345 agents with flow fields, and at least 40,000
 with HPA* (the largest count measured). On 1 thread: 42,841 and 13,914.
 
-Reports, CSV and figures: `results/step0` to `results/step5`, `results/figures`.
+Reports, CSV and figures: `results/step0` to `results/step6d`, `results/figures`.
+
+## Two groups, one door (step 6)
+
+[![Four methods at the same door](results/figures/step6_door.png)](results/figures/step6_door.mp4)
+
+300 agents swap rooms through a door 2 m wide, same start for all four (seed 1); click for the video, 30 s. After 120 s, 95 % have
+arrived with separation, whose agents walk through each other, 62 % with ORCA and 1 % with RVO, which respect the bodies and jam.
+ORCA with a door that lets one group through at a time is done in 81 s. Five seeds: `results/step6/report.md`.
 
 ## Steps
 
@@ -83,8 +91,8 @@ Floats are allowed, but the order of operations is fixed, so that versions can b
 
 ## Build and run
 
-Requires CMake ≥ 3.25, Visual Studio 2022 (MSVC) and Python 3 with matplotlib. The simulation library has no
-OS-specific code.
+Requires CMake ≥ 3.25, Visual Studio 2022 (MSVC) and Python 3 with matplotlib; ffmpeg for the video of step 6. The
+simulation library has no OS-specific code.
 
 ```
 cmake --preset vs2022
@@ -97,6 +105,7 @@ build/vs2022/bin/Release/throng --headless --impl naive --agents 1000 --ticks 60
 build/vs2022/bin/Release/throng --headless --impl grid --compare-with naive --agents 2000  # same state?
 build/vs2022/bin/Release/throng --impl city-hpa --agents 5000 --destinations 10  # viewer, city with HPA* routes
 build/vs2022/bin/Release/throng --headless --nav-bench hpa --agents 160000 --requests 200  # cost of one path request
+build/vs2022/bin/Release/throng --impl city-flow-orca-simd --crowd-routes --agents 5000 --threads 4  # viewer, ORCA in the city
 python tools/run_all.py                                              # everything, on an idle plugged-in machine
 ```
 

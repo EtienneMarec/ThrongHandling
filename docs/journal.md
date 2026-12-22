@@ -824,3 +824,15 @@ not the one of the section above.
   their cell turn by more than 90 degrees. It does not undo the gain. Not looked into: how many of these last longer than one rebuild.
 
 The cost of the mix and of the crowd routes is not measured yet: the machine was busy.
+
+## 2026-12-22 — Step 6e: the video of the door
+
+`python tools/run_all.py --steps 6e` writes `results/figures/step6_door.mp4`: the four ways through the door, side by side, 120 s
+in 30 s, seed 1 (the first seed of the report, not a picked one). The bench writes the positions (`--positions-csv`) and
+`tools/door_video.py` draws them: no window, so it does not depend on the viewer being in front, nor on the load of the machine.
+Encoded at quality 30: 4.0 MB, against 7.3 MB at quality 24, with only slightly softer edges.
+
+What the video shows that the numbers do not:
+- With separation, agents are pushed over the edge of the walls: only their center is stopped, their body is not.
+- ORCA does not freeze at once: one group forces its way through the other, slower and slower.
+- RVO stops in the first seconds and never starts again.
