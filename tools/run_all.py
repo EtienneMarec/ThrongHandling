@@ -1873,9 +1873,75 @@ def step_b3a(info: dict, quick: bool, valid: bool) -> bool:
     return ok
 
 
+def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
+    """A day of 10,000 people who talk, every line checked: does the speaker know it? Counts only: a busy machine gives the same ones."""
+    raw, out_dir = resumable_dirs("b3b", info)
+    agents, impl = 10_000, "village-utility"
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    # Seed, threads, picker, control. After the seeds: the same day with other threads and pickers, then what the checker must catch.
+    again = [(1, 2, "sorted", ""), (1, 6, "bits", "")]
+    controls = [(1, 4, "scan", "omniscient"), (1, 4, "scan", "plant")]
+    jobs = [(seed, 4, "scan", "") for seed in seeds] + again + controls
+    (raw / "transcripts").mkdir(exist_ok=True)
+
+    def go(job: tuple[int, int, str, str]) -> dict:
+        seed, threads, picker, control = job
+        path = raw / f"{seed}_{threads}_{picker}_{control or 'normal'}.csv"
+        if not path.exists():
+            more = ["--talk-control", control] if control else ["--transcript", raw / "transcripts" / f"{path.stem}.txt"]
+            bench("--impl", impl, "--talk-report", "--agents", agents, "--seed", seed, "--threads", threads, "--talk-picker", picker, "--lod-near", near,
+                  "--lod-middle", middle, "--lod-far", far, *more, "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(go, jobs))
+    write_csv(out_dir / "summary.csv", rows)
+    shutil.copyfile(raw / "transcripts" / "1_4_scan_normal.txt", out_dir / "conversations_seed1.txt")
+    days, others, (knowing, planted) = rows[: len(seeds)], rows[len(seeds) : len(seeds) + len(again)], rows[-len(controls) :]
+    silent = {r["seed"]: r["final_state"] for r in csv.DictReader((RESULTS / "b1g" / "summary.csv").open(newline="")) if r["impl"] == impl}
+    kinds = [("unknown", "about an event the speaker could not know"), ("false_source", "that name a wrong source"),
+             ("false_knew", 'that say "I knew" wrongly'), ("misplaced", "between people who are not together")]
+
+    def faults(row: dict) -> int:
+        return sum(int(row[k]) for k, _ in kinds)
+
+    total = sum(int(r["lines"]) for r in days)
+    about = sum(int(r["about_events"]) for r in days)
+    checks = [
+        ("no line about something the speaker could not have learned, nor with a wrong source", sum(map(faults, days)) == 0,
+         f"{sum(map(faults, days))} of {about:,} lines about an event, {total:,} lines in all"),
+        ("the checker catches people who know everything", int(knowing["unknown"]) > 0, f"{int(knowing['unknown']):,} false lines found"),
+        ("the checker catches one false memory, and blames nobody else", int(planted["planted_faults"]) > 0 and int(planted["planted_faults"]) == faults(planted),
+         f"{planted['planted_faults']} false line(s) of that person, {faults(planted) - int(planted['planted_faults'])} of others"),
+        ("at every tick, a conversation is between two people using the same object, and nobody is in two", all(int(r["bad_conversations"]) == 0 for r in rows),
+         f"{sum(int(r['bad_conversations']) for r in rows)} faults"),
+        ("same day with the three ways to find a line, on 2, 4 and 6 threads (seed 1)", all(r["talk_state"] == days[0]["talk_state"] for r in others), ""),
+        ("talking changes nothing to the day: same final state as in results/b1g", all(r["village_state"] == silent[r["seed"]] for r in days), ""),
+        ("there is always a line to say", all(int(r["no_rule"]) == 0 for r in rows), ""),
+    ]
+    table = ["| Per day | " + " | ".join(f"seed {r['seed']}" for r in days) + " |", "|---|" + "---:|" * len(days)]
+    for key, name, text in [("events", "events", "{:.0f}"), ("witnesses_p50", "witnesses of an event, median", "{:.0f}"),
+                            ("may_know_p50", "share of the village that may know an event at the end, median", "{:.1%}"),
+                            ("may_know_max", "the same, for the best known event", "{:.1%}"), ("conversations", "conversations", "{:,.0f}"),
+                            ("lines_per_person", "lines said per person", "{:.1f}"), ("talked_share", "people who had a conversation", "{:.1%}"),
+                            ("about_event_share", "lines about an event", "{:.1%}"), ("answers", '"who told you?" answered', "{:,.0f}"),
+                            ("most_lines_per_tick", "most lines in a tick", "{:.0f}"), ("memories_mean", "memories per person at the end", "{:.1f}")]:
+        table.append(f"| {name} | " + " | ".join(text.format(float(r[key])) for r in days) + " |")
+    lines = ["# Track B3b: people who tell each other what they saw", "",
+             f"{agents:,} people, utility AI, levels of detail of results/b1g, {len(seeds)} seed(s), from 4:00 to 6:00 of the next day, with provisional lines. "
+             f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+             "The checker never reads the memories: it works out who may know what from the positions, the events and who said what to whom.", "",
+             "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|",
+             *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "", *table, "",
+             "A sample of the conversations of seed 1: conversations_seed1.txt.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a}
+         "b1e": step_b1e, "b3a": step_b3a, "b3b": step_b3b}
 
 
 def main() -> int:
