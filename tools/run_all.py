@@ -1873,9 +1873,10 @@ def step_b3a(info: dict, quick: bool, valid: bool) -> bool:
     return ok
 
 
-def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
-    """A day of 10,000 people who talk, every line checked: does the speaker know it? Counts only: a busy machine gives the same ones."""
-    raw, out_dir = resumable_dirs("b3b", info)
+def step_b3c(info: dict, quick: bool, valid: bool) -> bool:
+    """A day of 10,000 people who talk, every line checked: does the speaker know it, was it heard already? Counts only: a busy machine
+    gives the same ones. Replaces the step b3b, which had provisional lines: results/b3b names the commit that gives them back."""
+    raw, out_dir = resumable_dirs("b3c", info)
     agents, impl = 10_000, "village-utility"
     near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
     seeds = [1] if quick else [1, 2, 3, 4, 5]
@@ -1908,6 +1909,7 @@ def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
 
     total = sum(int(r["lines"]) for r in days)
     about = sum(int(r["about_events"]) for r in days)
+    span = lambda key: f"{min(float(r[key]) for r in days):.1%} to {max(float(r[key]) for r in days):.1%}"
     checks = [
         ("no line about something the speaker could not have learned, nor with a wrong source", sum(map(faults, days)) == 0,
          f"{sum(map(faults, days))} of {about:,} lines about an event, {total:,} lines in all"),
@@ -1917,7 +1919,10 @@ def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
         ("at every tick, a conversation is between two people using the same object, and nobody is in two", all(int(r["bad_conversations"]) == 0 for r in rows),
          f"{sum(int(r['bad_conversations']) for r in rows)} faults"),
         ("same day with the three ways to find a line, on 2, 4 and 6 threads (seed 1)", all(r["talk_state"] == days[0]["talk_state"] for r in others), ""),
-        ("talking changes nothing to the day: same final state as in results/b1g", all(r["village_state"] == silent[r["seed"]] for r in days), ""),
+        ("at least 90 % of the people have a conversation in the day", all(float(r["talked_share"]) >= 0.90 for r in days), span("talked_share")),
+        ("at least 30 % of the lines are about a precise fact", all(float(r["about_event_share"]) >= 0.30 for r in days), span("about_event_share")),
+        ("at most 10 % of the lines have a text that the listener heard in the hour before", all(float(r["repeated"]) <= 0.10 for r in days), span("repeated")),
+        ("the eight criteria of B1 still hold: everyone ends the day in the same state as in results/b1g", all(r["village_state"] == silent[r["seed"]] for r in days), ""),
         ("there is always a line to say", all(int(r["no_rule"]) == 0 for r in rows), ""),
     ]
     table = ["| Per day | " + " | ".join(f"seed {r['seed']}" for r in days) + " |", "|---|" + "---:|" * len(days)]
@@ -1926,23 +1931,30 @@ def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
                             ("may_know_max", "the same, for the best known event", "{:.1%}"), ("conversations", "conversations", "{:,.0f}"),
                             ("lines_per_person", "lines said per person", "{:.1f}"), ("talked_share", "people who had a conversation", "{:.1%}"),
                             ("about_event_share", "lines about an event", "{:.1%}"), ("answers", '"who told you?" answered', "{:,.0f}"),
-                            ("most_lines_per_tick", "most lines in a tick", "{:.0f}"), ("memories_mean", "memories per person at the end", "{:.1f}")]:
+                            ("repeated", "lines already heard in the hour", "{:.1%}"),
+                            ("repeated_or_said", "the same, or said by the listener", "{:.1%}"), ("repeated_pattern", "the same, whatever the names", "{:.1%}"),
+                            ("vague", "lines from a rule that fits everything", "{:.1%}"), ("texts_unused", "texts never said", "{:.0f}"),
+                            ("most_lines_per_tick", "most lines in a tick", "{:.0f}"), ("memories_mean", "memories per person at the end", "{:.1f}"),
+                            ("forgotten", "memories lost to make room", "{:,.0f}"), ("forgotten_untold", "part of them never told", "{:,.0f}"),
+                            ("acquaintances", "acquaintances per person at the end", "{:.1f}"), ("friends", "part of them friends", "{:.1f}"),
+                            ("enemies", "part of them who avoid each other", "{:.2f}")]:
         table.append(f"| {name} | " + " | ".join(text.format(float(r[key])) for r in days) + " |")
-    lines = ["# Track B3b: people who tell each other what they saw", "",
-             f"{agents:,} people, utility AI, levels of detail of results/b1g, {len(seeds)} seed(s), from 4:00 to 6:00 of the next day, with provisional lines. "
+    lines = ["# Track B3c: relations, and lines written by hand", "",
+             f"{agents:,} people, utility AI, levels of detail of results/b1g, {len(seeds)} seed(s), from 4:00 to 6:00 of the next day, one event a day for 20 people, {int(days[0]['texts'])} texts. "
              f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
              "The checker never reads the memories: it works out who may know what from the positions, the events and who said what to whom.", "",
              "| Check | Result | Detail |", "|---|---|---|",
              *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
-             "The last two were added with the code; the others were fixed before it.", "", *table, "",
-             "A sample of the conversations of seed 1: conversations_seed1.txt.", ""]
+             "The last one was added with the code. The others were fixed before it, but not the number of events: 20 a day at first, it was raised to 500 "
+             "after results/b3b, where 2 to 5 % of the lines were about a fact.", "", *table, "",
+             "Thirty conversations of seed 1, drawn at random: conversations_seed1.txt.", ""]
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return all(ok for _, ok, _ in checks)
 
 
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a, "b3b": step_b3b}
+         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c}
 
 
 def main() -> int:
