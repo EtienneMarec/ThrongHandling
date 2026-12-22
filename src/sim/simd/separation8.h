@@ -60,7 +60,7 @@ inline bool sortedSeparationTerms(const SeparationInput& in, std::size_t i, std:
             _mm256_castsi256_ps(_mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<int>(end - j)), laneIndex));
         const __m256 keep = _mm256_and_ps(_mm256_and_ps(greater(d2, zero), less(d2, radius2)), inRow);
         const unsigned mask = static_cast<unsigned>(_mm256_movemask_ps(keep));
-        const auto count = static_cast<std::uint32_t>(_mm_popcnt_u32(mask));
+        const auto count = avx2::countBits(mask);
         const __m256 inv = div(one, d2);
 
         // Lane l of the accumulators takes kept candidate number l - k: the packing permutation, shifted by k.

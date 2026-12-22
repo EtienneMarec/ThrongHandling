@@ -7,11 +7,21 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <cstdint>
 
 // 8-wide building blocks shared by the simd versions (sim/simd, sim/city/city_simd).
 
 namespace throng::avx2 {
+
+// Bit counts of a lane mask; the lowest set bit of a mask that is not 0.
+#ifdef __EMSCRIPTEN__ // has the AVX2 headers, not these two instructions
+inline std::uint32_t countBits(unsigned mask) { return static_cast<std::uint32_t>(std::popcount(mask)); }
+inline std::uint32_t lowestBit(unsigned mask) { return static_cast<std::uint32_t>(std::countr_zero(mask)); }
+#else
+inline std::uint32_t countBits(unsigned mask) { return static_cast<std::uint32_t>(_mm_popcnt_u32(mask)); }
+inline std::uint32_t lowestBit(unsigned mask) { return _tzcnt_u32(mask); }
+#endif
 
 // kCompress[m] lists the lanes set in the 8-bit mask m, in ascending order, then zeros. Permuting a vector by
 // it packs the selected lanes to the front, in their original order.

@@ -6,7 +6,7 @@
 #include <immintrin.h>
 #ifdef _MSC_VER
 #include <intrin.h>
-#else
+#elif !defined(__EMSCRIPTEN__)
 #include <x86intrin.h>
 #endif
 
@@ -29,9 +29,13 @@ void spinOnce(int spin) {
 
 // Logical CPU running this thread, without an OS call: Windows and Linux both keep its number in TSC_AUX.
 std::uint32_t currentCpu() {
+#ifdef __EMSCRIPTEN__
+    return 0; // WebAssembly does not tell
+#else
     unsigned aux = 0;
     __rdtscp(&aux);
     return aux & 0xFFFu;
+#endif
 }
 
 } // namespace

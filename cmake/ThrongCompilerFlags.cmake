@@ -15,4 +15,7 @@ if(MSVC)
 else()
     target_compile_options(throng_flags INTERFACE
         -Wall -Wextra -Wpedantic -ffp-contract=off -fno-fast-math -mavx2)
+    if(EMSCRIPTEN) # the AVX2 code runs on the 128-bit vectors of WebAssembly, half a register at a time
+        target_compile_options(throng_flags INTERFACE -msimd128)
+    endif()
 endif()

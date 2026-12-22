@@ -235,7 +235,7 @@ void CitySimdSimulation::updateRange(std::size_t begin, std::size_t end, Worker&
         const __m256 inside = _mm256_and_ps(_mm256_cmp_ps(npx, zero, _CMP_GE_OQ), _mm256_cmp_ps(npy, zero, _CMP_GE_OQ));
         const __m256 same = _mm256_and_ps(inside, _mm256_castsi256_ps(_mm256_and_si256(sameX, sameY)));
         for (unsigned m = ~static_cast<unsigned>(_mm256_movemask_ps(same)) & laneMask; m != 0; m &= m - 1) {
-            const std::size_t k = i + _tzcnt_u32(m);
+            const std::size_t k = i + lowestBit(m);
             Vec2 velocity{cur_.vx[k], cur_.vy[k]};
             const Vec2 p = routes_->moveWithWalls({sorted_.px[k], sorted_.py[k]}, {cur_.px[k], cur_.py[k]}, velocity);
             cur_.px[k] = p.x;

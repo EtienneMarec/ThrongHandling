@@ -225,7 +225,7 @@ void SimdSimulation::integrate8(std::size_t i, const float* sepXs, const float* 
     const __m256 reached = less(lengthSquared(sub(gx, npx), sub(gy, npy)),
                                 splat(kGoalReachedRadius * kGoalReachedRadius));
     for (unsigned m = static_cast<unsigned>(_mm256_movemask_ps(reached)); m != 0; m &= m - 1) {
-        const std::size_t slot = i + static_cast<std::size_t>(_tzcnt_u32(m));
+        const std::size_t slot = i + lowestBit(m);
         const Vec2 g = newGoal({cur_.px[slot], cur_.py[slot]}, side_, seed_, s.id[slot], tick_ + 1);
         cur_.gx[slot] = g.x;
         cur_.gy[slot] = g.y;
