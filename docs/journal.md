@@ -940,3 +940,24 @@ rule changed no number. The same configuration appears in both steps, with 30 s 
   try. At 80,000 another slow tick appears every 30 ticks, not explained.
 - The gain depends on the scene: the area around the camera keeps the same number of agents whatever the size of the city, so the
   ratio grows with the agent count.
+
+## 2026-12-22 — The crowd count on every thread
+
+The count of the agents for the crowd routes, every 15 ticks, and the average of the counts, before each rebuild of a field,
+ran on one thread. Both are integer sums, so they can be split without changing a bit: relaxed atomic additions for the count,
+ranges of cells for the average. Same final fingerprint as before on 1 and 6 threads; tests unchanged.
+
+Old and new program in alternation, 5 runs of 300 ticks each, load 3 to 7 % before (not the official sweep), median / p99 in ms:
+
+| ORCA + crowd routes | Threads | Before | After |
+|---|---:|---:|---:|
+| full, 10,000 agents | 6 | 2.89 / 3.83 | 2.81 / 3.33 |
+| 1/4 then abstract, 40,000 | 6 | 1.96 / 3.64 | 1.94 / 2.51 |
+| 1/4 then abstract, 80,000 | 6 | 2.21 / 4.63 | 2.20 / 2.95 |
+| 1/4 then abstract, 10,000 | 1 | 3.51 / 4.18 | 3.47 / 4.08 |
+
+The median does not move: this work was in one tick out of 15, and only the p99 sees it. The slow tick every 30 ticks at 80,000
+agents shrinks too: most of it was the average of the counts. On one thread nothing changes, as expected.
+
+Not tried: counting a fifteenth of the agents at each tick. It would also help on one thread, but it changes the simulation, so
+every count of steps 6d and 7 would have to be redone.
