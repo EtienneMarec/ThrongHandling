@@ -883,3 +883,20 @@ abstract agents and the camera is enough to pull them apart (under 2 cm).
 - Fewer neighbor tests is not a cost: sorting, moving and rebuilding the fields are still done for everybody. **The agents in the
   budget, and the last criterion (twice as many on 6 threads), are not measured yet**: the machine was busy.
 - The camera does not move. A moving one would bring more agents into view per second.
+
+## 2026-12-22 — City costs: a first sweep thrown away
+
+Steps 6d and 7 were timed on a machine that passed the 10 % gate (8.4 % and 8.8 %), and the numbers are not kept. The gate
+looks at the load before the runs; bursts came during them. The runs of a point do the same work tick by tick, so they can
+be compared: the full simulation with 5,000 agents on 6 threads gave a p99 of 29.8, 2.65 and 2.61 ms. Bursts last tens of
+ticks, mostly in one run out of three. Which program caused them is not known.
+
+- With the rule now in `docs/measurement.md` (a run whose p99 is above 1.5 times the median of the runs, by more than
+  0.5 ms), 6 points of 36 in step 6d and 16 of 45 in step 7 were disturbed. The rule was written after seeing this sweep and
+  before the next one; it applies to every point, and a point is measured again as a whole.
+- It changes a verdict: the 1/4 setting came out at 1.14 times the agents of the full simulation, a FAIL, with a p99 at
+  20,000 agents of 26.1, 3.56 and 3.55 ms.
+- Indications only, from points the rule keeps, 6 threads: full simulation 3.9 ms at 10,000 agents; 1/4 then abstract
+  4.1 ms at 40,000.
+
+A second sweep was stopped early because another program had filled the memory. The costs are still to be measured.
