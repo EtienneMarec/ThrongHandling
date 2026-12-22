@@ -1252,8 +1252,151 @@ def step6e(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+LOD_AGENTS, LOD_DENSITY = 20000, 0.25
+LOD_TICKS = 3600  # warm-up, then as many measured
+LOD_NEVER = 1e9
+LOD_SETTINGS = [  # name, distances (m) to the camera where agents decide every 4 ticks, every 16, without the others
+    ("full", None),
+    ("full, disturbed", (190, LOD_NEVER, LOD_NEVER)),  # a few agents in the corners of the city: the noise floor
+    ("1/4", (40, LOD_NEVER, LOD_NEVER)),
+    ("1/4, 1/16", (40, 80, LOD_NEVER)),
+    ("1/4, 1/16, abstract", (40, 80, 120)),
+    ("1/4, abstract", (40, 80, 80)),
+]
+LOD_COST = [(1, 2_000), (1, 5_000), (1, 10_000), (1, 20_000), (6, 5_000), (6, 10_000), (6, 20_000), (6, 40_000), (6, 80_000)]
+LOD_COST_WARMUP = 600
+
+
+def step7(info: dict, quick: bool, valid: bool) -> bool:
+    raw, out_dir = fresh_dirs("step7")
+    seeds = range(1, (2 if quick else 5) + 1)
+    base = ["--impl", "city-flow-orca-simd", "--crowd-routes", "--density", LOD_DENSITY]
+    ticks = 600 if quick else LOD_TICKS
+
+    def flags(where: tuple[float, float, float] | None) -> list[str | float]:
+        return [] if where is None else ["--lod-near", where[0], "--lod-middle", where[1], "--lod-far", where[2]]
+
+    def path(name: str, seed: int, kind: str) -> Path:
+        return raw / f"{re.sub('[^a-z0-9]+', '_', name)}_{seed}.{kind}.csv"
+
+    # The cost first, while the machine is cool; one run at a time.
+    cost_runs, cost_ticks = 3, 300
+    costed = [x for x in LOD_SETTINGS if x[0] != "full, disturbed"]
+    if valid:
+        masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
+        for r in range(cost_runs):
+            for t, n in LOD_COST:
+                for name, where in costed:
+                    bench(*base, *flags(where), "--agents", n, "--seed", 1, "--threads", t, "--warmup", LOD_COST_WARMUP, "--ticks",
+                          cost_ticks, "--ticks-csv", path(name, r, f"cost_t{t}_n{n}"), affinity=masks[t])
+    costs = []
+    for name, _ in costed if valid else []:
+        for t, n in LOD_COST:
+            pooled: list[int] = []
+            for r in range(cost_runs):
+                pooled += stats.read_tick_csv(path(name, r, f"cost_t{t}_n{n}"))[0]
+            c = stats.tick_stats(pooled)
+            costs.append({"setting": name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
+                          "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1)})
+
+    def run_city(job: tuple[str, tuple[float, float, float] | None, int]) -> None:
+        name, where, seed = job
+        bench(*base, *flags(where), "--agents", LOD_AGENTS, "--seed", seed, "--threads", 4, "--warmup", ticks, "--ticks", ticks,
+              "--overlap-every", 60, "--near-radius", 40, "--summary-csv", path(name, seed, "summary"), "--tiles-csv",
+              path(name, seed, "tiles"))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(run_city, [(name, where, seed) for name, where in LOD_SETTINGS for seed in seeds]))
+
+    def tiles(name: str, seed: int) -> list[float]:
+        return [float(r["agents"]) for r in csv.DictReader(path(name, seed, "tiles").open(newline=""))]
+
+    rows = []
+    for name, _ in LOD_SETTINGS:
+        runs = [next(csv.DictReader(path(name, seed, "summary").open(newline=""))) for seed in seeds]
+
+        def med(key: str, scale: float = 1.0) -> float:
+            return round(median_of([float(r[key]) * scale for r in runs]), 4)
+
+        per_minute = 3600 / ticks / LOD_AGENTS
+        moved = [sum(abs(a - b) for a, b in zip(tiles(name, s), tiles("full", s))) / 2 / LOD_AGENTS for s in seeds]
+        rows.append({"setting": name, "seeds": len(runs), "arrivals_per_agent_min": med("arrivals", per_minute),
+                     "given_up_per_agent_min": med("stuck", per_minute), "trip_speed_m_s": med("trip_speed_p50"),
+                     "misplaced_share": round(median_of(moved), 4), "near_overlaps_per_agent": med("near_overlaps_per_agent_tick"),
+                     "near_overlap_depth_p99_m": med("near_overlap_depth_p99_m"),
+                     "neighbor_tests_per_agent_tick": med("tests_per_agent_tick")})
+    write_csv(out_dir / "summary.csv", rows)
+    if costs:
+        write_csv(out_dir / "cost.csv", costs)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    lines = ["# Step 7: level of detail of the AI", ""]
+    if quick:
+        lines += ["**Not a result: quick run, fewer seeds. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}. City, ORCA and routes that "
+              f"avoid the crowd, {LOD_AGENTS:,} agents at {LOD_DENSITY} per m², camera in the middle. Medians over {len(list(seeds))} "
+              f"seeds, {ticks // 60} s counted after {ticks // 60} s. These counts depend on the seed only. Same bits as the scalar "
+              "version for 1, 2 and 6 threads: checked by ctest (test_city_sim).", "",
+              "| Setting | Arrivals per agent per min | Given up | Useful speed | Misplaced agents | Overlaps per agent near the camera | "
+              "their depth p99 | Neighbor tests per agent per tick |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += [f"| {r['setting']} | {r['arrivals_per_agent_min']:.3f} | {r['given_up_per_agent_min']:.3f} | {r['trip_speed_m_s']:.3f} m/s "
+              f"| {100 * r['misplaced_share']:.1f} % | {r['near_overlaps_per_agent']:.3f} | "
+              f"{100 * r['near_overlap_depth_p99_m']:.1f} cm | {r['neighbor_tests_per_agent_tick']:.1f} |" for r in rows]
+    lines += ["", "1/4: agents more than 40 m away decide every 4 ticks. 1/16: more than 80 m away, every 16 ticks. Abstract: more than "
+              "120 m away (80 m without 1/16), every 16 ticks and without looking at the others. Everybody moves at every tick. "
+              "Disturbed: the full simulation, but the few agents more than 190 m away decide every 4 ticks; what it changes is chance. "
+              "Useful speed: straight-line distance over travel time, median of the routes walked to their end. Misplaced: share of the "
+              "agents to move to get the density map of the full simulation (tiles of 10 m, mean over the minute). Near: within 40 m.", "",
+              "## Cost", ""]
+    if costs:
+        lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. {cost_ticks} ticks "
+                  f"after {LOD_COST_WARMUP // 60} s, {cost_runs} runs pooled, seed 1.", "",
+                  "| Setting | Threads | Agents | Median tick | p99 tick | ns per agent |", "|---|---:|---:|---:|---:|---:|"]
+        lines += [f"| {c['setting']} | {c['threads']} | {c['agents']:,} | {c['median_us'] / 1000:.2f} ms | {c['p99_us'] / 1000:.2f} ms | "
+                  f"{c['ns_per_agent_median']:.0f} |" for c in costs]
+        lines += ["", "Agents in the budget (p99 at most 4 ms):", "",
+                  "| Setting | Threads | Largest measured under budget | Interpolated crossing |", "|---|---:|---:|---:|"]
+    else:
+        lines += ["Not measured: the machine was busy or on battery."]
+    crossings: dict[str, float | None] = {}
+    for name, _ in costed if costs else []:
+        for t in (1, 6):
+            largest, crossing = stats.budget_crossing(
+                [(c["agents"], c["p99_us"]) for c in costs if c["setting"] == name and c["threads"] == t], BUDGET_US)
+            if t == 6:
+                crossings[name] = crossing
+            cross = f"{crossing:,.0f}" if crossing else ("above every point" if largest else "below every point")
+            lines.append(f"| {name} | {t} | {f'{largest:,}' if largest else 'none'} | {cross} |")
+
+    lines += ["", "## Criteria", "", "Fixed before measuring, against the full simulation. The setting without 1/16 was added after trying "
+              "the three others on other seeds.", "", "| Setting | Criterion | Result | Measured |", "|---|---|---|---|"]
+    by = {r["setting"]: r for r in rows}
+    full, noise = by["full"], by["full, disturbed"]
+    for name, _ in LOD_SETTINGS[2:]:
+        r = by[name]
+        arrivals = r["arrivals_per_agent_min"] / full["arrivals_per_agent_min"] - 1
+        speed = r["trip_speed_m_s"] / full["trip_speed_m_s"] - 1
+        overlaps = r["near_overlaps_per_agent"] / full["near_overlaps_per_agent"]
+        checks = [("arrivals and useful speed within 10 %", abs(arrivals) <= 0.1 and abs(speed) <= 0.1,
+                   f"{100 * arrivals:+.1f} %, {100 * speed:+.1f} %"),
+                  ("misplaced agents at most 5 points above the noise", r["misplaced_share"] <= noise["misplaced_share"] + 0.05,
+                   f"{100 * r['misplaced_share']:.1f} % against {100 * noise['misplaced_share']:.1f} %"),
+                  ("near the camera: at most 1.5 times the overlaps, depth p99 under 5 cm",
+                   overlaps <= 1.5 and r["near_overlap_depth_p99_m"] < 0.05,
+                   f"{overlaps:.2f} times, {100 * r['near_overlap_depth_p99_m']:.1f} cm")]
+        for text, passed, measured in checks:
+            lines.append(f"| {name} | {text} | {'PASS' if passed else 'FAIL'} | {measured} |")
+        a, b = crossings.get(name), crossings.get("full")
+        verdict = ("not measured", "machine busy") if not costs else ("see the table", "a crossing is outside the counts measured") \
+            if not (a and b) else ("PASS" if a >= 2 * b else "FAIL", f"{a / b:.2f} times")
+        lines.append(f"| {name} | at least twice as many agents in the budget on 6 threads | {verdict[0]} | {verdict[1]} |")
+    lines.append("")
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e}
+         "6d": step6d, "6e": step6e, "7": step7}
 
 
 def main() -> int:
