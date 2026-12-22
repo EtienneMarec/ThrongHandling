@@ -1,8 +1,6 @@
 # Step 6: local avoidance on fixed scenes
 
-Run on a busy machine or on battery: the cost is left out. The other columns depend on the seed only.
-
-Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit 28e65b3, 2026-12-22T00:07:41. Medians over 5 seeds (worst seed for the deepest overlap); at most 120 s simulated.
+Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit 751a7f8, 2026-12-22T00:51:48. Medians over 5 seeds (worst seed for the deepest overlap); at most 120 s simulated.
 
 ## Checks
 
@@ -15,24 +13,24 @@ Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, commit 28e65b3, 2026-12-22T00:07
 
 | Scene | Method | Agents | Finished | Travel time / shortest (p50, p95) | Overlaps per agent per tick | Overlap depth p99 | Deepest | Door flow | Agents stuck at least once | Mean acceleration | ns per agent per tick |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| crossing | separation | 400 | 100.0 % | 1.30, 1.66 | 0.0481 | 36.2 cm | 49.3 cm | – | 0.8 % | 0.81 m/s² | – |
-| crossing | ORCA | 400 | 100.0 % | 1.16, 1.81 | 0.1618 | 0.6 cm | 16.5 cm | – | 11.0 % | 0.36 m/s² | – |
-| crossing | RVO | 400 | 100.0 % | 2.58, 4.01 | 0.0380 | 19.3 cm | 31.8 cm | – | 83.0 % | 0.50 m/s² | – |
-| door | separation | 300 | 99.0 % | 2.51, 7.28 | 0.4093 | 48.6 cm | 50.0 cm | 3.02 /s | 31.3 % | 1.18 m/s² | – |
-| door | ORCA | 300 | 100.0 % | 2.29, 4.58 | 0.5005 | 0.7 cm | 16.2 cm | 5.43 /s | 45.7 % | 0.44 m/s² | – |
-| door | RVO | 300 | 100.0 % | 3.12, 6.99 | 0.0461 | 17.6 cm | 30.0 cm | 3.26 /s | 74.3 % | 0.55 m/s² | – |
-| door-both-ways | separation | 300 | 95.7 % | 2.93, 8.21 | 0.2288 | 47.8 cm | 50.0 cm | 2.79 /s | 38.7 % | 1.14 m/s² | – |
-| door-both-ways | ORCA | 300 | 53.0 % | 5.58, 10.24 | 0.6978 | 0.3 cm | 10.8 cm | 1.70 /s | 92.0 % | 0.34 m/s² | – |
-| door-both-ways | RVO | 300 | 1.3 % | 2.55, 3.74 | 0.0057 | 14.6 cm | 21.7 cm | 0.21 /s | 99.3 % | 0.43 m/s² | – |
-| circle | separation | 200 | 100.0 % | 1.43, 1.63 | 0.0001 | 6.9 cm | 15.2 cm | – | 0.0 % | 0.71 m/s² | – |
-| circle | ORCA | 200 | 100.0 % | 1.56, 1.82 | 0.3170 | 1.9 cm | 36.9 cm | – | 41.5 % | 0.36 m/s² | – |
-| circle | RVO | 200 | 100.0 % | 1.72, 1.99 | 0.0684 | 27.9 cm | 41.4 cm | – | 44.0 % | 0.65 m/s² | – |
-| door-lanes | separation | 300 | 94.3 % | 3.15, 8.78 | 0.2078 | 47.9 cm | 50.0 cm | 2.66 /s | 29.7 % | 1.09 m/s² | – |
-| door-lanes | ORCA | 300 | 54.3 % | 4.45, 9.34 | 0.6053 | 0.3 cm | 17.9 cm | 1.59 /s | 84.3 % | 0.45 m/s² | – |
-| door-lanes | RVO | 300 | 21.0 % | 3.56, 8.29 | 0.0028 | 11.8 cm | 21.4 cm | 0.66 /s | 94.3 % | 0.58 m/s² | – |
-| door-turns | separation | 300 | 76.3 % | 3.77, 8.26 | 0.1261 | 48.0 cm | 50.0 cm | 2.10 /s | 40.3 % | 1.16 m/s² | – |
-| door-turns | ORCA | 300 | 100.0 % | 2.82, 6.30 | 0.3382 | 0.6 cm | 18.7 cm | 4.03 /s | 63.7 % | 0.40 m/s² | – |
-| door-turns | RVO | 300 | 87.3 % | 3.73, 8.13 | 0.0032 | 13.5 cm | 25.5 cm | 2.37 /s | 79.0 % | 0.81 m/s² | – |
+| crossing | separation | 400 | 100.0 % | 1.30, 1.66 | 0.0481 | 36.2 cm | 49.3 cm | – | 0.8 % | 0.81 m/s² | 242 |
+| crossing | ORCA | 400 | 100.0 % | 1.16, 1.81 | 0.1618 | 0.6 cm | 16.5 cm | – | 11.0 % | 0.36 m/s² | 1373 |
+| crossing | RVO | 400 | 100.0 % | 2.58, 4.01 | 0.0380 | 19.3 cm | 31.8 cm | – | 83.0 % | 0.50 m/s² | 3279 |
+| door | separation | 300 | 99.0 % | 2.51, 7.28 | 0.4093 | 48.6 cm | 50.0 cm | 3.02 /s | 31.3 % | 1.18 m/s² | 255 |
+| door | ORCA | 300 | 100.0 % | 2.29, 4.58 | 0.5005 | 0.7 cm | 16.2 cm | 5.43 /s | 45.7 % | 0.44 m/s² | 1517 |
+| door | RVO | 300 | 100.0 % | 3.12, 6.99 | 0.0461 | 17.6 cm | 30.0 cm | 3.26 /s | 74.3 % | 0.55 m/s² | 3198 |
+| door-both-ways | separation | 300 | 95.7 % | 2.93, 8.21 | 0.2288 | 47.8 cm | 50.0 cm | 2.79 /s | 38.7 % | 1.14 m/s² | 220 |
+| door-both-ways | ORCA | 300 | 53.0 % | 5.58, 10.24 | 0.6978 | 0.3 cm | 10.8 cm | 1.70 /s | 92.0 % | 0.34 m/s² | 1924 |
+| door-both-ways | RVO | 300 | 1.3 % | 2.55, 3.74 | 0.0057 | 14.6 cm | 21.7 cm | 0.21 /s | 99.3 % | 0.43 m/s² | 3830 |
+| circle | separation | 200 | 100.0 % | 1.43, 1.63 | 0.0001 | 6.9 cm | 15.2 cm | – | 0.0 % | 0.71 m/s² | 108 |
+| circle | ORCA | 200 | 100.0 % | 1.56, 1.82 | 0.3170 | 1.9 cm | 36.9 cm | – | 41.5 % | 0.36 m/s² | 1068 |
+| circle | RVO | 200 | 100.0 % | 1.72, 1.99 | 0.0684 | 27.9 cm | 41.4 cm | – | 44.0 % | 0.65 m/s² | 2449 |
+| door-lanes | separation | 300 | 94.3 % | 3.15, 8.78 | 0.2078 | 47.9 cm | 50.0 cm | 2.66 /s | 29.7 % | 1.09 m/s² | 211 |
+| door-lanes | ORCA | 300 | 54.3 % | 4.45, 9.34 | 0.6053 | 0.3 cm | 17.9 cm | 1.59 /s | 84.3 % | 0.45 m/s² | 1745 |
+| door-lanes | RVO | 300 | 21.0 % | 3.56, 8.29 | 0.0028 | 11.8 cm | 21.4 cm | 0.66 /s | 94.3 % | 0.58 m/s² | 3658 |
+| door-turns | separation | 300 | 76.3 % | 3.77, 8.26 | 0.1261 | 48.0 cm | 50.0 cm | 2.10 /s | 40.3 % | 1.16 m/s² | 201 |
+| door-turns | ORCA | 300 | 100.0 % | 2.82, 6.30 | 0.3382 | 0.6 cm | 18.7 cm | 4.03 /s | 63.7 % | 0.40 m/s² | 1364 |
+| door-turns | RVO | 300 | 87.3 % | 3.73, 8.13 | 0.0032 | 13.5 cm | 25.5 cm | 2.37 /s | 79.0 % | 0.81 m/s² | 3018 |
 
 Agents are disks of radius 0.25 m: two of them overlap below 0.5 m, and an overlap 50 cm deep means the same point. Depth p99 is over the overlapping pairs of every tick. Stuck: less than 1 m in 5 s, which also counts agents that queue at the door. Mean acceleration: how much agents keep changing their velocity.
 

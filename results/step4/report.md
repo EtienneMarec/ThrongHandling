@@ -1,6 +1,6 @@
 # Step 4: the simd version on several threads
 
-Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, 20 logical CPUs, AC power: True, CPU load before measuring: 7.1%, power mode on AC: best performance, commit c3475d2, 2026-12-21T22:12:00. Placement tiers: 6 P-cores, one thread per core (mask 0x555); 6 P-cores and 8 E-cores, one thread per core (mask 0xff555); all 20 logical CPUs (hyperthreads too) (mask 0xfffff).
+Machine: 13th Gen Intel(R) Core(TM) i7-13650HX, 20 logical CPUs, AC power: True, CPU load before measuring: 8.6%, power mode on AC: best performance, commit 751a7f8, 2026-12-22T00:51:48. Placement tiers: 6 P-cores, one thread per core (mask 0x555); 6 P-cores and 8 E-cores, one thread per core (mask 0xff555); all 20 logical CPUs (hyperthreads too) (mask 0xfffff).
 
 ## Determinism
 
@@ -22,14 +22,14 @@ Agents with p99 under 4 ms (largest measured, and interpolated crossing, log-log
 
 | Threads | CPUs | Largest measured under budget | Interpolated crossing | Median at 400,000 | p99 at 400,000 | Speedup | Efficiency |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | 6 P-cores, one thread per core | 50,000 | 90,002 | 15.27 ms | 17.79 ms | 1.00 | 100% |
-| 2 | 6 P-cores, one thread per core | 100,000 | 167,318 | 8.73 ms | 9.65 ms | 1.75 | 87% |
-| 4 | 6 P-cores, one thread per core | 200,000 | 290,024 | 4.89 ms | 5.69 ms | 3.12 | 78% |
-| 6 | 6 P-cores, one thread per core | 200,000 | 333,684 | 3.51 ms | 4.72 ms | 4.35 | 73% |
-| 8 | 6 P-cores and 8 E-cores, one thread per core | 200,000 | 296,788 | 3.68 ms | 5.70 ms | 4.15 | 52% |
-| 14 | 6 P-cores and 8 E-cores, one thread per core | 200,000 | 397,508 | 2.92 ms | 4.03 ms | 5.23 | 37% |
-| 20 | all 20 logical CPUs (hyperthreads too) | 400,000 | 410,364 | 3.06 ms | 3.89 ms | 4.98 | 25% |
-| 12 | 6 P-cores, both hyperthreads of each | 200,000 | 355,856 | 3.18 ms | 4.41 ms | 4.80 | 40% |
+| 1 | 6 P-cores, one thread per core | 50,000 | 98,684 | 15.26 ms | 16.74 ms | 1.00 | 100% |
+| 2 | 6 P-cores, one thread per core | 100,000 | 169,319 | 8.66 ms | 9.53 ms | 1.76 | 88% |
+| 4 | 6 P-cores, one thread per core | 200,000 | 302,103 | 4.88 ms | 5.44 ms | 3.13 | 78% |
+| 6 | 6 P-cores, one thread per core | 200,000 | 383,770 | 3.46 ms | 4.18 ms | 4.41 | 73% |
+| 8 | 6 P-cores and 8 E-cores, one thread per core | 400,000 | 404,161 | 3.22 ms | 3.96 ms | 4.74 | 59% |
+| 14 | 6 P-cores and 8 E-cores, one thread per core | 400,000 | 426,428 | 2.85 ms | 3.73 ms | 5.36 | 38% |
+| 20 | all 20 logical CPUs (hyperthreads too) | 400,000 | 466,726 | 2.72 ms | 3.32 ms | 5.60 | 28% |
+| 12 | 6 P-cores, both hyperthreads of each | 400,000 | 457,461 | 3.16 ms | 3.43 ms | 4.83 | 40% |
 
 Measured ticks per run: 600 up to 200,000 agents, then falling as 1/n (at least 60); 5 runs per point, pooled. Full table: results/step4/summary.csv.
 

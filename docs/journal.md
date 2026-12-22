@@ -665,3 +665,35 @@ Turning the wanted velocity to the right (by 0.2 and 0.5 of its length, 5,000 ag
 
 ### Indicative cost (three runs at once on a busy machine; not a result)
 Median tick at 20,000 agents, 5 threads: 13–14 ms with ORCA, 2.3–2.6 ms with separation.
+
+## 2026-12-22 — Idle machine: steps 4, 5b and 6
+
+One batch, commit 751a7f8, CPU load 8.6 % before measuring (limit 10 %). The first tries had to wait: Windows Defender and WMI
+kept about two cores busy.
+
+### Step 4, after the fix of the p99 spikes (previous run: 2026-12-21, load 7.1 %)
+
+| Threads | Agents in budget, before | After | p99 at 50,000, before | After | p99 at 400,000, before | After |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 90,002 | 98,684 | 2.11 ms | 2.00 ms | 17.79 ms | 16.74 ms |
+| 6 | 333,684 | 383,770 | 1.04 ms | 0.52 ms | 4.72 ms | 4.18 ms |
+
+- Medians did not move (at most 2 %); the p99 did. On 6 threads it is halved at 50,000 agents and 11 % lower at 400,000.
+- Not all of it is the fix: 1 thread, which has no barrier, also gains 5–6 % on the same p99. The two runs are an evening
+  apart, not interleaved.
+- **The 6-thread target is still not met**, by 4 %: 4.18 ms at 400,000 agents. 8 threads and more meet it.
+
+### Step 5b: the fast city, separation, 10 destinations
+Flow fields: 42,841 agents on 1 thread, 173,345 on 6. HPA*: 13,914 on 1 thread, more than 40,000 on 6 (3.59 ms at the
+largest count measured, so the limit is close above).
+
+### Step 6: cost of the methods (scalar, 1 thread, ns per agent per tick, medians over 5 seeds)
+
+| Scene | Separation | ORCA | RVO |
+|---|---:|---:|---:|
+| Crossing | 242 | 1,373 | 3,279 |
+| Door, one way | 255 | 1,517 | 3,198 |
+| Door, both ways | 220 | 1,924 | 3,830 |
+| Circle | 108 | 1,068 | 2,449 |
+
+ORCA costs 6 to 10 times the separation (guess of the plan: 3 to 10), and RVO 2.0 to 2.4 times ORCA.

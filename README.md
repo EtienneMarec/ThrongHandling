@@ -41,10 +41,12 @@ target: 100,000 agents at 3.31 ms median and 3.73 ms p99, about 107,000 agents a
 | 3. structure of arrays | 32,479 | 108 at 16,000 agents, 123 at 1,024,000 |
 | 3b. structure of arrays, AVX2 | 106,872 | 33 at 16,000 agents, 38 at 1,024,000 |
 
-On 6 threads (step 4, the same arrays split into tasks by a hand-written job system): **333,684 agents**, 83 % of
-the 400,000 target. At 400,000 agents the median fits (3.51 ms, speedup 4.35) but the p99 does not (4.72 ms): the
-threads add spikes. On 1 thread the target is at the edge: it holds on a cool machine (step 3b) and fails on a
-machine warm from a long batch (90,002 in the step 4 sweep, see the journal).
+On 6 threads (step 4, the same arrays split into tasks by a hand-written job system): **383,770 agents**, 96 % of
+the 400,000 target. At 400,000 agents the median fits (3.46 ms, speedup 4.41) and the p99 just misses (4.18 ms). The same
+sweep on 1 thread gives 98,684 agents, just under its target of 100,000, which step 3b reached on a cool machine.
+
+In the city (step 5b: walls, 10 destinations, separation), on 6 threads: 173,345 agents with flow fields, and at least 40,000
+with HPA* (the largest count measured). On 1 thread: 42,841 and 13,914.
 
 Reports, CSV and figures: `results/step0` to `results/step5`, `results/figures`.
 
@@ -57,9 +59,9 @@ Reports, CSV and figures: `results/step0` to `results/step5`, `results/figures`.
 | 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | done (identical to naive every tick) |
 | 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | done (identical to naive every tick) |
 | 3b | Same arrays on one thread with AVX2: 8 candidates and 8 agents at a time | same fingerprint, A/B gain of each change, curve | done (identical to naive every tick; 1-thread target met) |
-| 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | done (identical on 1 to 20 threads); 6 threads: 333,684 agents, 6-thread target not met |
+| 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | done (identical on 1 to 20 threads); 6 threads: 383,770 agents, 6-thread target not met |
 | 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | done (HPA* 0.53 ms per request at 1,265 m; A* cannot keep up at 20,000 agents) |
-| 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | built (identical every tick on 1, 2 and 6 threads); agent count to be measured |
+| 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | done (identical every tick on 1, 2 and 6 threads); 6 threads: 173,345 agents with flow fields |
 | 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | in progress: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right does not clear the jam, letting one group through at a time does. In the city (`results/step6d`), ORCA beats separation in thin crowds and jams at the density of the other steps |
 | 7 | AI level of detail by distance | cost saved and error measured | |
 | 8 | One-page summary, 30-second video | | |
