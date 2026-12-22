@@ -1108,3 +1108,61 @@ one yet: the times below come from a busy machine and only show orders of magnit
 - Rush hours show: 0.83 ms of p99 from 12:00, when everyone goes to eat, 0.36 ms in the middle of the night.
 - Limits: one seed; and the criteria on the quality of the day were judged in full simulation, this cost with levels of detail. What
   the levels of detail change to a whole day has not been measured.
+
+## 2026-12-22 — Track B1f: a need added to the three architectures
+
+The need to wash was added to a village that worked, to see what it takes in each architecture. Shared by all: the need, washstands in the
+homes, and an eighth criterion fixed before the first run: at least 95 % of people wash in the day. `results/b1d` and `results/b1b` are now
+those of the village with washing.
+
+| `mind.cpp`, comments left out | State machine | Behavior tree | Utility |
+|---|---:|---:|---:|
+| lines added or changed, first version | 5 | 5, and a threshold shared with the machine | 3 |
+| criteria failed by the first version on the tuning seeds | 1 (work) | not run | 0 |
+| corrections needed afterwards | 2 | the same 2 | 0 |
+| lines added or changed in the end | 11, in 4 places | 11, in 5 places | 3, in 3 places |
+
+The machine and the tree share 7 of their 11 lines: two thresholds and the rule "time to wash".
+
+- **The utility AI took the new need without a correction.** Its score already weighs the distance and what else is urgent. In the two
+  others every "not now" and "not there" had to be found by watching people fail, then written.
+- **First correction, the break.** People went home to wash at noon and came back late. People at work for 80 % of their hours, state
+  machine, seeds 101 / 102, for 90 % required:
+
+| | Seed 101 | Seed 102 |
+|---|---:|---:|
+| 3 places per washstand, no correction | 86.8 % | 85.7 % |
+| 3 places, no washing in the break (only 85.1 / 84.5 % wash) | 97.8 % | 97.8 % |
+| 6 places, no correction | 92.0 % | 88.3 % |
+| 6 places, no washing in the break | 98.0 % | 97.6 % |
+
+  A washstand stays reserved during the walk, so 3 places were too few. Both changes were needed. The places changed for everyone; the
+  utility AI passed with 3 as with 6.
+- **The first official run failed** (commit d00bcd2, results in 89170de): on seed 5 only 88.7 % (state machine) and 88.5 % (tree) slept 6 h,
+  for 95 % required. The two tuning seeds had not shown it.
+- **Second correction, the distance.** They took the nearest free washstand, even across the village. Now 30 minutes of walk at most.
+  Checked on seeds 103 to 105, not on seed 5; state machine, without and with the limit:
+
+| | Seed 103 | Seed 104 | Seed 105 |
+|---|---:|---:|---:|
+| sleep 6 h or more | 97.9 → 98.9 % | 98.4 → 98.6 % | 96.3 → 99.1 % |
+| requests refused, per person | 10.2 → 1.9 | 8.1 → 1.8 | 14.9 → 4.0 |
+| actions given up, per person | 0.87 → 0.91 | 0.83 → 0.85 | 0.83 → 0.95 |
+
+- **The second official run passes the eight criteria for the three architectures on the five seeds** (commit 60eb1da); seed 5 is at 97.9 %
+  and 97.5 %. It is no longer a seed never seen: nothing was tuned on it, but it is the one that showed the defect.
+- The margin is thin on actions given up: 0.93 per person on the worst seed for the machine and the tree, for 1 allowed (utility 0.74).
+- Limits: one need, one author, who wrote the three and knew them. The utility AI also had its weights tuned before (B1d), which this
+  count leaves out.
+
+### Everyone at work at 8:00
+
+`results/b1f/report.md`, state machine, five seeds. Working hours start between 7:00 and 9:00; what if everyone started at 8:00?
+
+- **It fails**: on the worst seed 62.8 % of people are at work for 80 % of their hours instead of 96.8 %, and 1.40 actions are given up
+  per person instead of 0.93. At the peak 9,885 of the 10,000 people walk at once, against 6,016 (median seed).
+- The time blocked stays low (1.9 % of the waking time at worst): people are slowed by the crowd more than stopped by it.
+
+### The video
+
+`python tools/run_all.py --steps b1v` draws `results/figures/village_day.mp4`: 24 hours in 40 seconds, seed 1, utility AI, full simulation.
