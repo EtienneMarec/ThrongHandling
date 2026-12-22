@@ -1817,9 +1817,65 @@ def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
 
 
+TALK_PICKERS = [("scan", "Try every rule"), ("sorted", "Sorted lists"), ("bits", "Bits, AVX2")]
+TALK_LINES_PER_TICK = 31  # 7,500 people seated in the evening, two by two, a line every 120 ticks
+TALK_BUDGET_NS = 1000.0  # to find a line among 10,000 rules
+
+
+def step_b3a(info: dict, quick: bool, valid: bool) -> bool:
+    """What it costs to find the line to say, by size of the rule book. The books are made up: only the costs mean something."""
+    raw, out_dir = fresh_dirs("b3a")
+    runs = 1 if quick else 3
+    path = raw / "talk.csv"
+    mask = (sysinfo.thread_mask(1) or ("", None))[1]
+    for r in range(runs):
+        # Every run has other rules. It fails if a picker disagrees with the reference.
+        bench("--talk-bench", "--seed", r + 1, "--label", r, "--summary-csv", path, affinity=mask)
+    raw_rows = list(csv.DictReader(path.open(newline="")))
+    rows = []
+    for size, kind, picker in dict.fromkeys((r["rules"], r["contexts"], r["picker"]) for r in raw_rows):
+        mine = [r for r in raw_rows if (r["rules"], r["contexts"], r["picker"]) == (size, kind, picker)]
+        rows.append({"rules": int(size), "contexts": kind, "picker": picker, "runs": len(mine),
+                     **{k: round(median_of([float(r[k]) for r in mine]), 1) for k in ("ns_median", "ns_cold_median")},
+                     "criteria_mean": round(median_of([float(r["criteria_mean"]) for r in mine]), 2),
+                     "bytes": int(median_of([float(r["bytes"]) for r in mine]))})
+    write_csv(out_dir / "talk.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    def worst(size: int, picker: str, key: str) -> float:
+        return max(r[key] for r in rows if (r["rules"], r["picker"]) == (size, picker))
+
+    sizes = list(dict.fromkeys(r["rules"] for r in rows))
+    table = ["| Rules | " + " | ".join(f"{name}: warm / cold" for _, name in TALK_PICKERS) + " | Memory of the bits |",
+             "|---:|" + "---:|" * (len(TALK_PICKERS) + 1)]
+    ticks = ["| Rules | " + " | ".join(name for _, name in TALK_PICKERS) + " |", "|---:|" + "---:|" * len(TALK_PICKERS)]
+    for size in sizes:
+        cells = [f"{worst(size, p, 'ns_median'):,.0f} / {worst(size, p, 'ns_cold_median'):,.0f} ns" for p, _ in TALK_PICKERS]
+        table.append(f"| {size:,} | " + " | ".join(cells) + f" | {worst(size, 'bits', 'bytes') / 1000:,.0f} KB |")
+        ticks.append(f"| {size:,} | " + " | ".join(f"{worst(size, p, 'ns_cold_median') * TALK_LINES_PER_TICK / 1e6:.3f} ms" for p, _ in TALK_PICKERS) + " |")
+    best = min(max(worst(sizes[-1], p, "ns_median"), worst(sizes[-1], p, "ns_cold_median")) for p, _ in TALK_PICKERS)
+    ok = best <= TALK_BUDGET_NS
+    lines = ["# Track B3a: finding the line to say", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
+              f"measuring {info['cpu_load_before_percent']} %. One thread, median of {runs} run(s), each with other made-up rules of 1 to 8 "
+              "criteria on 31 facts.", "",
+              "Time to find one line, the slower of two kinds of contexts: at random, or made to fit a rule. Cold: 32 lines in a row after "
+              "the caches were emptied, as in a tick that did everything else before.", "",
+              *table, "",
+              f"What it would take per tick for {TALK_LINES_PER_TICK} lines, the evening of 10,000 people, computed from the cold times, on "
+              "one thread:", "", *ticks, "",
+              "| Criterion, fixed before the runs | Result | Detail |", "|---|---|---|",
+              "| the three ways give the same rule on every context | PASS | the program stops otherwise |",
+              f"| at most 1 µs per line among 10,000 rules, warm and cold, best way | {'PASS' if ok else 'FAIL'} | {best:,.0f} ns |", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return ok
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e}
+         "b1e": step_b1e, "b3a": step_b3a}
 
 
 def main() -> int:
