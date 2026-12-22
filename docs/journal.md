@@ -991,4 +991,13 @@ went from 16,076 to 15,794: differences of 2 % between two sweeps mean nothing.
 - The city part shows 80,000 agents because this count was measured under the budget, unlike the interpolated 128,926. The tick time
   on screen is read from `results/step7/cost.csv`; it was measured apart, since recording empties the caches between ticks.
 - Seen from far away, agents are drawn larger than they are. At their true size, 0.3 pixel, they could not be seen.
-- The web version is optional and not done.
+
+## 2026-12-22 — The city in a web page
+
+- `src/web`: the city with ORCA, crowd routes and the levels of detail, 2,000 to 40,000 agents, on one thread. Threads in a page
+  need two HTTP headers (COOP and COEP) that GitHub Pages does not let one set. The page and its program weigh 400 KB.
+- **The state is the same bit for bit as in the native program**, on ten cases from the naive version to the levels of detail
+  (`tools/web_check.py`): another compiler, 128-bit vectors in place of 256, same final fingerprint. The rules of determinism were
+  written for threads; they also carry to another machine.
+- Two instructions had no equivalent (`popcnt`, `tzcnt`) and are replaced for this target only.
+- Seen, not measured (busy machine, headless Chrome): 20,000 agents with levels of detail take about 6 ms per tick.

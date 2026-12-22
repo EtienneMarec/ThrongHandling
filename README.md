@@ -77,6 +77,25 @@ build/vs2022/bin/Release/throng --impl city-flow-orca-simd --crowd-routes --agen
 python tools/run_all.py                                              # everything, on an idle plugged-in machine
 ```
 
+### In a web page
+
+The city also runs in a browser, on one thread, with [Emscripten](https://emscripten.org) (7.0.5 tested) and Ninja:
+
+```
+emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Web -DTHRONG_BUILD_TESTS=OFF
+cmake --build build/web --target throng_web
+python -m http.server --directory build/web/bin        # then open http://localhost:8000
+```
+
+`tools/web_check.py` checks that WebAssembly computes the same state as the native program, bit for bit. It needs a build
+without the viewer that runs in Node:
+
+```
+emcmake cmake -S . -B build/web-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DTHRONG_BUILD_APP=OFF -DTHRONG_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-sALLOW_MEMORY_GROWTH=1 -sNODERAWFS=1 -sSTACK_SIZE=1MB"
+cmake --build build/web-headless
+python tools/web_check.py
+```
+
 ## Reference machine
 
 Intel Core i7-13650HX laptop (6 performance + 8 efficient cores, 20 threads, 24 MB L3), 16 GB RAM, Windows 11,
