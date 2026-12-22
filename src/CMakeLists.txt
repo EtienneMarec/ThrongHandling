@@ -42,7 +42,16 @@ target_link_libraries(throng_bench PUBLIC throng_sim)
 # throng : the executable. `--headless` runs the bench; otherwise it opens the viewer.
 add_executable(throng app/main.cpp)
 target_link_libraries(throng PRIVATE throng_bench)
-if(THRONG_BUILD_APP)
+if(THRONG_BUILD_APP AND EMSCRIPTEN)
+    # The city in a web page, on one thread: build/web/bin/index.html with throng.wasm (see README.md).
+    add_executable(throng_web web/main.cpp)
+    target_link_libraries(throng_web PRIVATE throng_sim raylib)
+    set(page "${CMAKE_CURRENT_SOURCE_DIR}/web/page.html")
+    target_link_options(throng_web PRIVATE --shell-file ${page} -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB
+        -sENVIRONMENT=web)
+    set_target_properties(throng_web PROPERTIES OUTPUT_NAME index SUFFIX .html LINK_DEPENDS ${page}
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+elseif(THRONG_BUILD_APP)
     target_sources(throng PRIVATE app/viewer.cpp)
     target_link_libraries(throng PRIVATE raylib)
     target_compile_definitions(throng PRIVATE THRONG_HAS_VIEWER=1)
