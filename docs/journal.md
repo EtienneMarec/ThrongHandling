@@ -834,5 +834,5 @@ Encoded at quality 30: 4.0 MB, against 7.3 MB at quality 24, with only slightly 
 
 What the video shows that the numbers do not:
 - With separation, agents are pushed over the edge of the walls: only their center is stopped, their body is not.
-- ORCA does not freeze at once: one group forces its way through the other, slower and slower.
-- RVO stops in the first seconds and never starts again.
+- ORCA jams and clears in bursts: 137 agents arrive in the first 64 s, 9 in the next 48 s, 39 in the last 8 s.
+- RVO freezes in the first seconds: 4 agents arrive in 120 s.
