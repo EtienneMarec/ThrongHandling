@@ -1043,3 +1043,36 @@ A flow field for each object does not fit, so a trip follows a shared field to t
 - Rebuilding the fields one after the other took 1.3 ms of every tick, even with everyone asleep. They are now built eight at a
   time, by eight tasks whatever the number of threads, so the result does not depend on it: a sleeping village went from 1.56 to
   0.53 ms per tick on 6 threads (busy machine, indicative).
+
+## 2026-12-22 — Track B1c and B1d: a day in the life, three ways to decide
+
+Hunger, sleep, company and working hours; a decision every 30 ticks, among 16 places with room at most. A state machine, a behavior
+tree and a utility AI get the same situation and only differ in how they choose. Tuned on seeds 101 and 102, reported on seeds 1
+to 5 (`results/b1d/report.md`): 10,000 people, from 6:00 to 6:00 the next day.
+
+- **The three architectures pass the seven criteria on every seed**, and the random control fails where it must: 0.2 % of its
+  people are at work for 80 % of their hours, up to 817 stay more than 3 h with a hunger of zero. It passes the four
+  others (conflicts, blocked on the way, nothing to do, actions given up): those judge the trips and the reservations, not the mind.
+- The utility AI is a little better at work (98.5 % of people for 80 % of their hours on the worst seed, against 96.0 %), and drops a
+  few more actions (0.74 per person against 0.54). Not a verdict on the architectures: each has its own tuning.
+- **What was hard is not to choose but to stick to the choice.** With the first rules everyone did live a decent day, while
+  changing their mind all the time. Seed 101, actions given up without cause per person:
+
+| | State machine | Behavior tree | Utility |
+|---|---:|---:|---:|
+| first version | 2.81 | 5.59 | 2.17 |
+| no turning back on the way to work | 0.53 | 2.76 | 1.63 |
+| tree: a meal under way comes before work; utility: new weights | 0.53 | 0.53 | 0.69 |
+
+  - "Time to leave" depended on the length of the trip, which gets shorter as one walks: people left, were early, and turned back.
+  - A tree has no memory. Someone starving left work, ate until merely hungry, went back to work, and so on. The machine did not have
+    this problem, since "eating" is a state with its own end.
+- **The behavior tree and the state machine now live almost the same day**, bit for bit the same on seeds 1 and 2. This is not a
+  mistake in the wiring: on random situations they never differ as long as hunger is at least 0.1, and below that only for people
+  who are not at work or eating, whom the tree always sends to eat (`village day: the tree and the state machine only differ for the
+  starving`). On seeds 3 to 5 some people get there and the final states differ, the criteria by 0.4 point at most. The two can thus
+  only be told apart by their cost and by the work of changing them, measured in B1e.
+- The rush hour was run again with the tables and benches added since: everyone arrives on the five seeds, 3.1 % of the walking time
+  blocked at worst (`results/b1b/report.md`).
+- Not judged yet: the cost (criterion 6), which needs an idle machine, and the same bits on 1 and 6 threads for a whole day (seen
+  on 2 and 4; the tests check 1, 2 and 6 on a village of 900 people).
