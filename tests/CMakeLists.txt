@@ -3,6 +3,7 @@ add_executable(throng_tests
     test_rng.cpp
     test_fingerprint.cpp
     test_stats.cpp
+    test_talk_rules.cpp
     test_options.cpp
     test_drift.cpp
     test_naive.cpp

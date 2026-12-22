@@ -30,6 +30,7 @@ add_library(throng_sim STATIC
     sim/simd/simd_sim.cpp
     sim/village/mind.cpp
     sim/village/reservations.cpp
+    sim/village/talk_rules.cpp
     sim/village/trips.cpp
     sim/village/village.cpp
     sim/village/village_commute.cpp
