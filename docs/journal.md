@@ -983,3 +983,12 @@ went from 16,076 to 15,794: differences of 2 % between two sweeps mean nothing.
 - **What the number does not say.** The errors were measured with 20,000 agents. The path budget is fixed, so in a larger city a
   field takes longer to rebuild: ten fields take about 1.3 s with 20,000 agents and 5 s with 80,000. Routes react to the crowd
   later, and what this does to arrivals is not measured.
+
+## 2026-12-22 — Step 8: the video and the one-page README
+
+- `--frames-bin` writes the map and the position of every agent (2 x 16 bits, 160 MB for 17 s); `tools/city_video.py` draws them.
+  No window is opened, so the video can be made on a busy machine: `python tools/run_all.py --steps 8v`.
+- The city part shows 80,000 agents because this count was measured under the budget, unlike the interpolated 128,926. The tick time
+  on screen is read from `results/step7/cost.csv`; it was measured apart, since recording empties the caches between ticks.
+- Seen from far away, agents are drawn larger than they are. At their true size, 0.3 pixel, they could not be seen.
+- The web version is optional and not done.

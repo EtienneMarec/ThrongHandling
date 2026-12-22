@@ -3,98 +3,59 @@
 **How many autonomous agents can live at 60 ticks per second on one laptop, and what does each behavior layer
 cost?**
 
-A from-scratch C++20 research project: thousands of agents in a top-down 2D city, built one layer at a time
-(moving, avoiding each other, finding paths, then deciding and talking), with every version measured against a
-fixed AI budget and checked for bit-identical results.
+A from-scratch C++20 research project: agents in a top-down 2D city, built one layer at a time, every version measured against
+the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of the 16.7 ms of a frame.
 
-## Budget
+[![80,000 agents in one city](results/figures/city.png)](results/figures/throng_30s.mp4)
 
-A 60 Hz frame lasts 16.7 ms. A game gives its AI only a share of it; this project fixes that share at
-**4 ms of wall time per tick for all AI layers**, rendering excluded.
+*Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
-- Every number is given for **1 thread** and for **6 threads** (the performance-core count of the reference
-  machine; the other cores are assumed busy with rendering, physics, audio and gameplay).
-- An agent count **fits the budget** when the **p99** tick time is at most 4 ms: a frame cannot afford a spike,
-  so the median is not enough.
-- The world keeps a constant density (0.25 agents/m²): it grows with the agent count, so each agent has the same
-  amount of work at every scale.
-
-## Done when (part A)
-
-- One command rebuilds, tests, measures and redraws everything: `python tools/run_all.py`.
-- Every optimized version produces exactly the same state as the naive version on the same scenario (same
-  fingerprint at every tick), whatever the thread count.
-- One chart shows, for each version, how many agents fit in the budget.
-- A windowed demo reaches the target set at step 1: thousands of agents in a city with obstacles, finding their
-  way and avoiding each other, never through walls.
-
-**Target** (fixed after the naive baseline, before any optimization): with the step 1 behaviors (arrive, wander,
-separation), **100,000 agents on 1 thread and 400,000 agents on 6 threads**, p99 ≤ 4 ms, on the reference machine.
-The naive baseline fits about 1,575 agents (idle machine, 1 thread, interpolated p99 crossing); the structure of
-arrays of step 3 fits about 32,000 at 108 ns per agent. The same arrays with AVX2 (step 3b) reach the 1-thread
-target: 100,000 agents at 3.31 ms median and 3.73 ms p99, about 107,000 agents at the interpolated crossing.
+## Results
 
 ![Agents in the budget, version by version](results/figures/agents_in_budget.png)
 
-| Version (1 thread) | Agents with p99 ≤ 4 ms (interpolated) | Median ns per agent per tick |
-|---|---:|---|
-| 1. naive | 1,575 | 2,190 at 1,600 agents (grows with n) |
-| 2. uniform grid | 20,223 | 169 at 16,000 agents, 492 at 1,024,000 |
-| 3. structure of arrays | 32,479 | 108 at 16,000 agents, 123 at 1,024,000 |
-| 3b. structure of arrays, AVX2 | 106,872 | 33 at 16,000 agents, 38 at 1,024,000 |
+| Version | What changes | 1 thread | 6 threads |
+|---|---|---:|---:|
+| Naive | one object per agent, every pair tested | 1,575 | |
+| Uniform grid | only the nearby agents are tested | 20,223 | |
+| Structure of arrays | agents stored side by side, in the order of the cells | 32,479 | |
+| AVX2 | eight at a time | 106,872 | |
+| Threads | hand-written job system | 98,684 | 383,770 |
+| City | walls, ten destinations, flow fields | 42,841 | 173,345 |
+| City, ORCA | agents avoid each other, routes avoid the crowd | 2,535 | 11,967 |
+| City, ORCA, levels of detail | less thought far from the camera | 8,743 | 128,926 |
 
-On 6 threads (step 4, the same arrays split into tasks by a hand-written job system): **383,770 agents**, 96 % of
-the 400,000 target. At 400,000 agents the median fits (3.46 ms, speedup 4.41) and the p99 just misses (4.18 ms). The same
-sweep on 1 thread gives 98,684 agents, just under its target of 100,000, which step 3b reached on a cool machine.
+Agents whose p99 tick time is 4 ms, interpolated between the counts measured, at 0.25 agents per m², on an idle Core i7-13650HX
+laptop. The first five rows compute the same state **bit for bit** at every tick; so does each version of the city on 1, 2 and 6
+threads. Tests check it.
 
-In the city (step 5b: walls, 10 destinations, separation), on 6 threads: 173,345 agents with flow fields, and at least 40,000
-with HPA* (the largest count measured). On 1 thread: 42,841 and 13,914.
+## What came out of it
 
-With agents that avoid each other (ORCA) and routes that avoid the crowd (step 6), the same budget holds 11,967 agents on 6
-threads and 2,535 on 1. Levels of detail by distance (step 7) bring this to **128,926** (80,000 is the largest count measured under
-the budget) and 8,743. About 1,250 of them, within 40 m of the camera, avoid each other at every tick; beyond 80 m an agent
-follows its route without looking at the others. The error this makes was measured with 20,000 agents.
+- **Memory order first, then width.** The grid gives 13 times more agents, contiguous arrays 1.6 times more, AVX2 3.3 times more.
+- **Good avoidance is the expensive layer.** ORCA costs about 10 times the simple separation. Alone, it also jams the city at this
+  density; with flow fields rebuilt around the crowd it no longer does: half the routes given up, 86 % more arrivals than with
+  separation.
+- **An agent that nobody sees can ignore the others.** Deciding every 4 ticks beyond 40 m, and following the route without
+  avoidance beyond 80 m, fits 10 times more agents. Still avoiding, but every 16 ticks only,
+  was worse: 14 % fewer arrivals.
+- **The p99 finds what the median hides.** One tick in 15 counted the crowd on a single thread. The median never showed it; sharing
+  that work between threads took the last row from 50,654 to 128,926 agents, without changing one bit.
 
-Reports, CSV and figures: `results/step0` to `results/step7`, `results/figures`.
+## Limits
 
-## Two groups, one door (step 6)
+- The target set after the naive version was 400,000 agents on 6 threads, without walls. The result is 4 % short.
+- With levels of detail, only about 1,250 agents avoid each other at every tick. Against the full simulation, arrivals and useful
+  speed drop by 7 % and 6 %. This was measured with 20,000 agents, not at the size of the last row, where routes also react more
+  slowly to the crowd.
+- 80,000 is the largest count measured under the budget in the last row; the next one, 160,000, is over it (4.55 ms).
+- One machine, one kind of city, a camera that does not move.
+- Costs are measured on an idle machine. A real game shares its caches and memory with everything else.
 
-[![Four methods at the same door](results/figures/step6_door.png)](results/figures/step6_door.mp4)
+## Read more
 
-300 agents swap rooms through a door 2 m wide, same start for all four (seed 1); click for the video, 30 s. After 120 s, 95 % have
-arrived with separation, whose agents walk through each other, 62 % with ORCA and 1 % with RVO, which respect the bodies and jam.
-ORCA with a door that lets one group through at a time is done in 81 s. Five seeds: `results/step6/report.md`.
-
-## Steps
-
-| Step | Content | Proof | Status |
-|---|---|---|---|
-| 0 | Skeleton, headless bench, fingerprint, viewer | tests pass, CSV, same fingerprint for the same seed | done |
-| 1 | Naive version: `virtual update()`, Reynolds steering, O(n²) neighbors | curve, agents in budget, target fixed | done |
-| 2 | Uniform grid rebuilt by counting sort | same fingerprint as naive, curve | done (identical to naive every tick) |
-| 3 | Structure of arrays, agents sorted by cell | same fingerprint, curve, memory explanation | done (identical to naive every tick) |
-| 3b | Same arrays on one thread with AVX2: 8 candidates and 8 agents at a time | same fingerprint, A/B gain of each change, curve | done (identical to naive every tick; 1-thread target met) |
-| 4 | Threads, double buffering, hand-written job system | same fingerprint from 1 to 20 threads, speedup curve | done (identical on 1 to 20 threads); 6 threads: 383,770 agents, 6-thread target not met |
-| 5 | Obstacles and paths: A*, flow fields, HPA*, path budget per tick | never through a wall, cost per request, wait time | done (HPA* 0.53 ms per request at 1,265 m; A* cannot keep up at 20,000 agents) |
-| 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | done (identical every tick on 1, 2 and 6 threads); 6 threads: 173,345 agents with flow fields |
-| 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | done: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right does not clear the jam, letting one group through at a time does. In the city (`results/step6d`), ORCA beats separation in thin crowds and jams at the density of the other steps; with flow fields that avoid the crowd it no longer jams: half the routes given up with separation, 86 % more arrivals; 11,967 agents in the budget on 6 threads |
-| 7 | AI level of detail by distance | cost saved and error measured | done (`results/step7`): deciding every 4 ticks beyond 40 m, and without looking at the others beyond 80 m, keeps arrivals and useful speed within 7 % of the full simulation with 79 % fewer neighbor tests, and fits 10 times as many agents in the budget: 128,926 on 6 threads |
-| 8 | One-page summary, 30-second video | | |
-
-What was tried and dropped, with numbers: [docs/journal.md](docs/journal.md). How things are measured:
-[docs/measurement.md](docs/measurement.md).
-
-## Determinism
-
-Floats are allowed, but the order of operations is fixed, so that versions can be compared bit for bit:
-
-- The fingerprint hashes the raw bits of every agent field, in agent-id order, at every tick.
-- Random numbers are a pure function of (seed, agent id, tick, stream): no generator state, so update order,
-  memory layout and thread count cannot change them.
-- Neighbor contributions are summed in ascending id order; all versions share one math header.
-- No `/fp:fast`, no FMA contraction, no time-based budgets (budgets count work units).
-- `throng --headless --impl A --compare-with B` runs two versions in lock-step and reports the first tick, agent
-  and field where they differ.
+- [docs/steps.md](docs/steps.md): the steps one by one, with their proof, the budget and the rules of determinism.
+- [docs/journal.md](docs/journal.md): what was tried, measured and dropped.
+- [docs/measurement.md](docs/measurement.md): how things are measured. Reports and CSV of every step: `results/`.
 
 ## Build and run
 
