@@ -12,6 +12,7 @@ constexpr float kFull = 0.95f;     // enough
 constexpr float kExhausted = 0.05f;
 constexpr std::uint32_t kBedBefore = 600; // goes to bed 10 h before work
 constexpr std::uint32_t kReadyBefore = 15; // minutes kept in hand on the way to work
+constexpr std::uint32_t kEarly = 120;      // at most, at work before the shift
 
 Choice goOn(const Situation& s) { return {s.action, s.object}; }
 
@@ -36,11 +37,14 @@ bool start(const Situation& s, Action action, Choice& out) {
 
 bool timeToWork(const Situation& s) {
     if (onShift(s.minute, s.workStart)) return true;
+    const std::uint32_t since = minutesUntil(s.workStart, s.minute);
+    const bool pause = since < kShift; // back in time for the second half
+    const std::uint32_t left = pause ? kHalfShift + kBreak - since : minutesUntil(s.minute, s.workStart);
+    // Once on the way, no turning back: the trip gets shorter as one walks, faster than the time left at first. And whoever
+    // is early waits there.
+    if (s.action == Action::Work && (pause ? !s.arrived : left <= kEarly)) return true;
     const Candidate* work = nearest(s, Action::Work);
-    const float trip = work ? work->minutes : 0.0f;
-    const std::uint32_t since = minutesUntil(s.workStart, s.minute); // in the break, back in time for the second half
-    const std::uint32_t left = since < kShift ? kHalfShift + kBreak - since : minutesUntil(s.minute, s.workStart);
-    return static_cast<float>(left) <= trip + static_cast<float>(since < kShift ? 0 : kReadyBefore);
+    return static_cast<float>(left) <= (work ? work->minutes : 0.0f) + static_cast<float>(pause ? 0 : kReadyBefore);
 }
 
 bool timeToSleep(const Situation& s) {
@@ -109,8 +113,8 @@ bool stillTired(const Situation& s) { return s.action == Action::Sleep && s.need
 constexpr Node kTree[] = {
     selector(20),
         sequence(3), when(starving), act(Action::Eat),
+        sequence(3), when(atTable), act(Action::Eat), // above work: a meal cut short is taken again and again
         sequence(3), when(timeToWork), act(Action::Work),
-        sequence(3), when(atTable), act(Action::Eat),
         sequence(3), when(stillTired), act(Action::Sleep),
         sequence(3), when(hungry), act(Action::Eat),
         sequence(3), when(timeToSleep), act(Action::Sleep),
@@ -145,11 +149,13 @@ Choice decideBehaviorTree(const Situation& s) {
 
 namespace {
 
-constexpr float kWorkScore = 1.0f;
+constexpr float kWorkScore = 1.5f;     // on time, wherever it is
+constexpr float kHungerScore = 2.2f;   // above work only when starving
 constexpr float kNightScore = 0.35f;    // sleep, at night, for someone rested
+constexpr float kDaySleepScore = 0.6f;
 constexpr float kCompanyScore = 0.2f;   // better than nothing, even without the need
 constexpr float kFarMinutes = 60.0f;    // a place this far is worth half
-constexpr float kUnfinished = 0.5f;     // bonus of what is under way, until the need is served
+constexpr float kUnfinished = 0.8f;     // bonus of what is under way, until the need is served
 constexpr float kInertia = 0.1f;        // and after
 
 struct Wishes {
@@ -167,8 +173,10 @@ Wishes wishes(const Situation& s) {
     };
     const bool work = timeToWork(s);
     set(Action::Work, work ? kWorkScore : 0.0f, !work);
-    set(Action::Eat, 1.6f * hunger * hunger * hunger, s.needs.hunger >= kFull);
-    set(Action::Sleep, night && sleep > 0.0f ? kNightScore + sleep : sleep * sleep * sleep * sleep, !(night && sleep > 0.0f));
+    set(Action::Eat, kHungerScore * hunger * hunger * hunger, s.needs.hunger >= kFull);
+    // By day, only the exhausted sleep.
+    const float sleep4 = sleep * sleep * sleep * sleep;
+    set(Action::Sleep, sleep > 0.0f ? (night ? kNightScore + sleep : kDaySleepScore * sleep4 * sleep4) : 0.0f, sleep <= 0.0f);
     set(Action::Meet, kCompanyScore + 0.3f * social * social, s.needs.social >= kFull);
     return w;
 }
@@ -187,7 +195,8 @@ Choice decideUtility(const Situation& s) {
         if (s.action == Action::Work && w.served[a]) bestScore = 0.0f;
     }
     for (const Candidate& c : s.candidates) {
-        const float score = w.byAction[static_cast<std::uint32_t>(c.action)] * (kFarMinutes / (kFarMinutes + c.minutes));
+        const float near = c.action == Action::Work ? 1.0f : kFarMinutes / (kFarMinutes + c.minutes);
+        const float score = w.byAction[static_cast<std::uint32_t>(c.action)] * near;
         if (score > bestScore) {
             bestScore = score;
             best = {c.action, c.object};

@@ -66,7 +66,7 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
         CHECK(next(at(12, 20, {0.8f, 1.0f, 1.0f}, Action::Eat, 2)).object == 2);
         // The evening, the night, the morning.
         CHECK(next(at(18, 0, {0.9f, 0.4f, 0.5f})).action == Action::Meet);
-        CHECK(next(at(22, 30, {0.9f, 0.1f, 0.5f}, Action::Meet, 4)).action == Action::Sleep);
+        CHECK(next(at(22, 30, {0.9f, 0.05f, 0.7f}, Action::Meet, 4)).action == Action::Sleep);
         CHECK(next(at(3, 0, {0.4f, 0.6f, 0.5f}, Action::Sleep, 0)).object == 0);
         CHECK(next(at(6, 0, {0.3f, 1.0f, 0.9f}, Action::Sleep, 0)).action == Action::Eat);
         // Nothing has room: it waits.

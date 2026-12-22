@@ -178,6 +178,18 @@ def fresh_dirs(step: str) -> tuple[Path, Path]:
     return raw, out_dir
 
 
+def resumable_dirs(step: str, info: dict) -> tuple[Path, Path]:
+    """fresh_dirs, but keeps the runs already done if they come from this very commit, with nothing modified. Only for
+    counts: a time has to be measured with the others."""
+    mark = RAW / step / "commit.txt"
+    commit = "" if info["git_dirty"] else info["git_commit"]
+    if commit and mark.exists() and mark.read_text() == commit:
+        return RAW / step, RESULTS / step
+    raw, out_dir = fresh_dirs(step)
+    mark.write_text(commit)
+    return raw, out_dir
+
+
 def write_report(out_dir: Path, title: str, info: dict, valid: bool, checks: list[dict], rows: list[dict],
                  notes: list[str]) -> tuple[int, float | None]:
     checks.append({
@@ -1572,7 +1584,7 @@ DAY_CRITERIA = [  # what, column, worst of the seeds, passes if, how to print it
 
 def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
     """A day of 10,000 people with each architecture. Counts only: a busy machine gives the same ones."""
-    raw, out_dir = fresh_dirs("b1d")
+    raw, out_dir = resumable_dirs("b1d", info)
     seeds = [1] if quick else [1, 2, 3, 4, 5]
     agents = 10_000
     # The last one repeats the first one on another thread count.
@@ -1581,10 +1593,11 @@ def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
     def go(job: tuple[str, int, int]) -> dict:
         impl, seed, threads = job
         path = raw / f"{impl}_{seed}_{threads}.csv"
-        bench("--impl", impl, "--village-report", "--agents", agents, "--seed", seed, "--threads", threads, "--summary-csv", path)
+        if not path.exists():
+            bench("--impl", impl, "--village-report", "--agents", agents, "--seed", seed, "--threads", threads, "--summary-csv", path)
         return next(csv.DictReader(path.open(newline="")))
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(go, jobs))
     again, rows = rows[-1], rows[:-1]
     same = again["final_state"] == next(r for r in rows if r["impl"] == again["impl"] and r["seed"] == "1")["final_state"]
