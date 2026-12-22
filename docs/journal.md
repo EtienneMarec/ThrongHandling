@@ -1204,3 +1204,35 @@ the most criteria met wins, ties are drawn. The idea is from Elan Ruskin's talk 
 - **But with 200 rules, about what will be written by hand, trying them all takes 0.05 ms per tick.** The simple version is enough
   there; the bits only matter for a much larger book. They stay because the question was the cost up to 10,000.
 - `python tools/run_all.py --steps b3a` measures it on an idle machine, with cold caches too, in about a minute. To be run.
+
+## 2026-12-22 — Track B3b: they talk, and never say what they cannot know (built; cost not measured)
+
+People who sit at the same table or bench talk two by two, 4 to 8 lines, one per minute of the village. Events drawn from the seed (fights,
+thefts, quarrels, lost rings, births) are seen by those awake within 10 m with no wall in between. Everyone remembers 16 of them at most, with
+who told them. The layer reads the village and never changes it.
+
+- **The proof is a checker that never reads the memories.** From the positions, the events and who said what to whom, it works out who may
+  know what and since when, then compares every line: does the speaker know it, from that person, and did they know it before being told?
+- **0 false line out of 44,495 about an event**, 1.3 million lines in all, 10,000 people, five seeds (`results/b3b`).
+- Two controls, so that the zero means something. When everyone knows everything, it finds 38,731 false lines. When one person gets one false
+  memory at 18:00, it finds the two lines where they tell it, and blames none of those who repeat it: they did hear it.
+- Same day, bit for bit, with the three ways to find a line and on 2, 4 and 6 threads. Everyone ends the day in the same state as in
+  `results/b1g`, where nobody talks: the eight criteria of B1 still hold, without running them again.
+- A rule whose text could be wrong is refused when the file is read: "{who} lost a ring" said by the one who lost it, or "{source} told me"
+  said by a witness. The checker does not read the words, only what the line claims, so the words have to be tied to the facts.
+- **Found while testing: people have almost nothing to tell.** Twenty events a day among 10,000 people, seen by a few dozen each: 2 to 5 % of
+  the lines are about one. The criterion of the next part asks for 30 %. More events, on one tuning seed (101):
+
+| Events planned per day | Lines about an event | Memories per person | Forgotten to make room |
+|---:|---:|---:|---:|
+| 20 | 2.4 % | 0.3 | 0 |
+| 100 | 13.8 % | 2.0 | 0 |
+| 300 | 27.0 % | 5.0 | 90 |
+| 1,000 | 36.0 % | 11.2 | 6,741 |
+
+- 36 % is about the most that these conversations can hold: people who know everything do not go higher (36.2 %), because of the
+  greetings, the goodbyes and the small talk. No false line with any of these numbers.
+- About one event in twenty never happens: nobody fits (a theft drawn after working hours).
+- At most 22 lines to choose in a tick, against about 30 expected.
+- The lines are provisional, and it shows: "I can hardly keep my eyes open" comes back several times in one conversation.
+- The time all this takes has not been measured: the machine was busy.

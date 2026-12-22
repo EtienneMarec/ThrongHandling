@@ -99,7 +99,7 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 | Part | Content | Proof | Status |
 |---|---|---|---|
 | B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | same rule: done (tests); cost: to be measured on an idle machine |
-| B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | to do |
+| B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | done (`results/b3b`): 0 false line out of 44,495 about an event, five seeds; the checker catches both controls; same bits on 2, 4 and 6 threads |
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | to do |
 | B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | to do |
 
