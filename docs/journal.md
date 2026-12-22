@@ -738,3 +738,89 @@ against them within 1.5 m (0.4 with separation). A guess, not tested: the flow f
 line, and no avoidance method can fix that.
 
 The cost of the mix is not measured yet: the machine was busy.
+
+## 2026-12-22 — Step 6d: routes that avoid the crowd
+
+`--crowd-routes`, for every `city-flow*` version: agents are counted per cell and walking direction every 15 ticks
+(`sim/nav/crowd_map.h`), and the flow fields are rebuilt in turn, for ever, with an extra cost for crowded cells, higher when the
+crowd there walks against the step. Agents follow the old field until the new one is complete. The work is counted in settled cells,
+never in time. Same criteria as for ORCA. The idea of one field that holds both the route and the crowd is not new: Treuille,
+Cooper, Popović, "Continuum Crowds", ACM Transactions on Graphics 25(3), 2006. Nothing was taken from it but that.
+
+### Before coding: is it the routes? (seeds 101 and 103, 20,000 agents, 40 to 80 s)
+
+| | Separation | Mixed |
+|---|---:|---:|
+| Agents walking against a moving agent, within 1.5 m | 0.36 / 0.39 | 1.12 / 1.21 |
+| Same, around an agent that is not getting anywhere | 0.43 / 0.48 | 1.74 / 1.51 |
+| Agents standing in the busiest 10 % of the cells | 42 / 45 % | 59 / 61 % |
+
+Half right. Agents do pile up in a few streets, with others walking against them. But they are not on one line: the six meters
+across a street hold 14 to 22 % of the agents each (streets along y only).
+
+### Choice of the weights (cost per agent in the cell : on top if it walks against the step; a straight step costs 10)
+
+Medians per agent per minute, seeds 101–103. Here "mixed" still switches at 4 neighbors, and rebuilding gets 1/5 of the path budget.
+
+| Method and weights | Given up, 5,000 agents | Arrivals | Given up, 20,000 agents | Arrivals |
+|---|---:|---:|---:|---:|
+| Mixed, shortest routes | 0.295 | 0.557 | 0.291 | 0.173 |
+| Mixed, 5 : 0 | 0.151 | 0.664 | – | – |
+| Mixed, 0 : 20 | 0.200 | 0.614 | – | – |
+| Mixed, 5 : 20 | 0.095 | 0.668 | 0.171 | 0.202 |
+| Mixed, 10 : 40 (kept) | 0.074 | 0.629 | 0.146 | 0.186 |
+| Mixed, 20 : 80 | 0.085 | 0.570 | 0.140 | 0.160 |
+| ORCA, 5 : 20 | 0.044 | 0.734 | 0.317 | 0.203 |
+| ORCA, 10 : 40 | – | – | 0.221 | 0.190 |
+| ORCA, 20 : 80 | 0.061 | 0.610 | 0.145 | 0.170 |
+| Separation, 5 : 20 | 0.211 | 0.399 | – | – |
+| Separation, 20 : 80 | 0.246 | 0.343 | – | – |
+
+Both costs help, and more together. Heavier weights trade arrivals for fewer routes given up.
+
+### Two more settings (20,000 agents, mixed, 10 : 40, seeds 101–103)
+
+| Setting | Given up | Arrivals |
+|---|---:|---:|
+| 4 neighbors, 1/5 of the budget | 0.146 | 0.186 |
+| 6 neighbors | 0.141 | 0.201 |
+| 8 neighbors | 0.137 | 0.200 |
+| 4 neighbors, the whole budget | 0.132 | 0.198 |
+
+Then on seeds 101–105: 6 neighbors with 1/5 of the budget 0.141 and 0.197; **6 neighbors with half of it (kept) 0.120 and
+0.204**; separation 0.282 and 0.111. The mix without crowd routes now switches at 6 neighbors too, so its line in the report is
+not the one of the section above.
+
+### Result, seeds 1–5, 20,000 agents at 0.25 per m² (`results/step6d/report.md`)
+
+| Method | Given up | near a door | Arrivals | Overlaps per agent | Overlap depth p99 |
+|---|---:|---:|---:|---:|---:|
+| Separation | 0.295 | 0.125 | 0.109 | 0.071 | 40 cm |
+| Separation + crowd routes | 0.265 | 0.121 | 0.107 | 0.037 | 40 cm |
+| ORCA | 0.978 | 0.236 | 0.148 | 0.619 | under 1 cm |
+| ORCA + crowd routes | 0.145 | 0.037 | 0.203 | 0.093 | 1 cm |
+| Mixed | 0.385 | 0.092 | 0.169 | 0.259 | 35 cm |
+| Mixed + crowd routes | 0.137 | 0.036 | 0.194 | 0.060 | 33 cm |
+
+- **All three criteria pass, for ORCA and for the mix**: less than half the routes given up with separation, 86 and 78 % more
+  arrivals, and less than a third of the routes given up near a door. The doors of the city need no rule of their own.
+- **ORCA no longer needs the mix here.** The two are close (0.145 and 0.137, 0.203 and 0.194) and ORCA alone overlaps by 1 cm, not
+  33. The mix keeps a better worst seed at 5,000 agents (0.167 against 0.295 given up). The weights were chosen for the mix.
+- Separation alone gains little: it needed better avoidance and better routes, not one of the two.
+- **The price in thin crowds**: at 0.05 and 0.1 per m², arrivals drop by 4 to 13 % with ORCA and the mix (detours for nothing), while
+  fewer routes are given up.
+
+### Why it works, and the oscillation feared in the plan (mixed, seeds 101 and 103, 40 to 80 s)
+
+| | Shortest routes | Crowd routes |
+|---|---:|---:|
+| Agents standing in the busiest 10 % of the cells | 65 / 69 % | 46 / 51 % |
+| Agents walking against a moving agent, within 1.5 m | 1.54 / 1.66 | 1.06 / 1.22 |
+| Same, around an agent that is not getting anywhere | 2.61 / 2.50 | 2.22 / 2.27 |
+| Agents told to turn back by a rebuilt field, per agent per minute | – | 0.94 / 0.89 |
+
+- The agents spread over more streets. The two directions mix less, but they do not part into clean lanes.
+- **The oscillation exists**: all ten fields are rebuilt every 1.3 s, and each time about 2 % of the agents see the direction of
+  their cell turn by more than 90 degrees. It does not undo the gain. Not looked into: how many of these last longer than one rebuild.
+
+The cost of the mix and of the crowd routes is not measured yet: the machine was busy.
