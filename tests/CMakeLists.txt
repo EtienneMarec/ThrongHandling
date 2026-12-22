@@ -3,6 +3,7 @@ add_executable(throng_tests
     test_rng.cpp
     test_fingerprint.cpp
     test_stats.cpp
+    test_talk.cpp
     test_talk_rules.cpp
     test_options.cpp
     test_drift.cpp
@@ -44,6 +45,8 @@ foreach(trips "to work" "far away")
 endforeach()
 add_test(NAME throng_tests_village_life COMMAND throng_tests "--test-case=village life*")
 string(APPEND others ",village life*")
+add_test(NAME throng_tests_talk_day COMMAND throng_tests "--test-case=talk day*")
+string(APPEND others ",talk day*")
 add_test(NAME throng_tests_avoid_orca COMMAND throng_tests "--test-case=avoid sim (ORCA)*")
 foreach(scene crossing door both circle lanes turns)
     add_test(NAME throng_tests_avoid_rvo_${scene} COMMAND throng_tests "--test-case=avoid sim (RVO) ${scene}*")

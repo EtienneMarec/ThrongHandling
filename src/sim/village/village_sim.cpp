@@ -231,6 +231,7 @@ void VillageSimulation::stepMinds() {
     gatherRequests(jobs_, static_cast<std::uint32_t>(deciding_.size()), perTask_, requests_,
                    [&](std::uint32_t k, std::vector<Request>& ask) { think(deciding_[k], ask); });
     refused_.clear();
+    departed_.clear();
     reservations_.grant(requests_, now + kPatienceTicks, refused_);
     std::size_t r = 0;
     for (const Request& q : requests_) {
@@ -248,6 +249,7 @@ void VillageSimulation::stepMinds() {
                             : p.action == Action::Meet ? p.needs.social >= 0.9f || now - p.usedSince >= 30 * kTicksPerMinute
                                                        : !onShift(minuteAt(now), p.workStart);
         if (p.action != Action::Idle && next != Action::Work && !(p.arrived && served)) ++logs_[q.inhabitant].dropped;
+        if (p.arrived) departed_.push_back(q.inhabitant);
         p.action = next;
         p.arrived = false;
         if (q.object == kNone) walkers_.stand(q.inhabitant);

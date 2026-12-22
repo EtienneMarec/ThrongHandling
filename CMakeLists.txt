@@ -16,6 +16,7 @@ option(THRONG_BUILD_APP "Build the raylib viewer (needed for the window, not for
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ThrongCompilerFlags)
 include(ThrongDependencies)
+include(EmbedText)
 
 add_subdirectory(src)
 

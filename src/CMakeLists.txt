@@ -30,12 +30,18 @@ add_library(throng_sim STATIC
     sim/simd/simd_sim.cpp
     sim/village/mind.cpp
     sim/village/reservations.cpp
+    sim/village/talk.cpp
+    sim/village/talk_book.cpp
+    sim/village/talk_checker.cpp
+    sim/village/talk_events.cpp
     sim/village/talk_rules.cpp
     sim/village/trips.cpp
     sim/village/village.cpp
     sim/village/village_commute.cpp
     sim/village/village_sim.cpp
     sim/village/walkers.cpp)
+throng_embed_text("${PROJECT_SOURCE_DIR}/data/talk_rules.txt" villageTalkText "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
+target_sources(throng_sim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
 find_package(Threads REQUIRED)
 target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
 

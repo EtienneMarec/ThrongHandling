@@ -76,6 +76,10 @@ public:
     // Needs as of the last decision.
     const Needs& needs(std::uint32_t id) const { return people_[id].needs; }
 
+    // Those who left the object they were using in the last tick, in ascending id. They may have reached another one in the same tick:
+    // walkers().arrived() comes after.
+    const std::vector<std::uint32_t>& departed() const { return departed_; }
+
     // Counts from now on; endCount() brings everyone's log up to the current tick.
     void startCount();
     void endCount();
@@ -124,7 +128,7 @@ private:
     std::vector<DayLog> logs_;
     std::uint64_t decisions_ = 0;
 
-    std::vector<std::uint32_t> urgent_, deciding_, refused_, lost_; // ids, ascending
+    std::vector<std::uint32_t> urgent_, deciding_, refused_, lost_, departed_; // ids, ascending
     std::vector<std::vector<Request>> perTask_;
     std::vector<Request> requests_;
 };

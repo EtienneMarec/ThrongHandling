@@ -1,0 +1,217 @@
+#include "sim/village/talk_checker.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <stdexcept>
+#include <future>
+#include <string>
+#include <vector>
+
+using namespace throng;
+using namespace throng::village;
+
+namespace {
+
+ScenarioConfig smallVillage(std::uint64_t seed) {
+    ScenarioConfig s;
+    s.agentCount = 900;
+    s.density = 900.0f / (200.0f * 200.0f);
+    s.seed = seed;
+    return s;
+}
+
+// A rule for every topic, so that the file is complete.
+std::string withRest(const std::string& rules) {
+    std::string text = rules;
+    for (const char* topic : {"greeting", "news", "reaction", "whotoldyou", "answer", "asknews", "smalltalk", "goodbye"})
+        text += std::string(topic) + " : ...\n";
+    return text;
+}
+
+struct Day {
+    std::vector<std::uint64_t> prints;
+    std::uint64_t villageState = 0;
+    TalkChecker::Counts counts;
+    std::uint64_t noRule = 0;
+};
+
+Day runDay(std::uint32_t threads, TalkOptions options, std::uint32_t minutes) {
+    RunOptions o;
+    o.threads = threads;
+    o.pathBudget = 3000;
+    VillageSimulation village(smallVillage(4), o, MindKind::Utility);
+    Talk talk(village, parseTalkBook(villageTalkText()), 4, options);
+    TalkChecker checker(village);
+    Day day;
+    while (village.tick() < minutes * kTicksPerMinute) {
+        village.step();
+        talk.step();
+        checker.check(talk.events(), talk.lines(), talk.conversations());
+        for (const Line& l : talk.lines()) day.noRule += l.rule == kNoRule;
+        if (village.tick() % (10 * kTicksPerMinute) == 0) day.prints.push_back(talk.stateHash());
+    }
+    day.villageState = village.stateHash();
+    day.counts = checker.counts();
+    return day;
+}
+
+} // namespace
+
+TEST_CASE("talk book: the file of the village is valid, and says what it means") {
+    const TalkBook book = parseTalkBook(villageTalkText());
+    CHECK(book.rules.size() == book.texts.size());
+    // Words that only a witness can say, in the lines where someone tells or reacts.
+    for (std::uint32_t r = 0; r < book.rules.size(); ++r) {
+        const auto criteria = book.rules.criteria(r);
+        const auto topic = static_cast<Topic>(criteria.front().lo);
+        bool claims = false;
+        for (const char* words : {"I saw", "I was there", "I heard {who} and"}) claims = claims || book.texts[r].find(words) != std::string::npos;
+        if (!claims || (topic != Topic::News && topic != Topic::Reaction)) continue;
+        CAPTURE(book.texts[r]);
+        CHECK(std::any_of(criteria.begin(), criteria.end(), [](const Criterion& c) { return c.fact == Fact::Firsthand && c.lo == 1; }));
+    }
+}
+
+TEST_CASE("talk book: reads topics, facts, ranges and names") {
+    const TalkBook book = parseTalkBook(withRest("# a comment\r\n\nnews kind=fight-theft hour=18-23 firsthand=yes : Look : there!\r\n"));
+    REQUIRE(book.rules.size() == 9);
+    CHECK(book.texts[0] == "Look : there!");
+    const auto c = book.rules.criteria(0);
+    REQUIRE(c.size() == 4);
+    CHECK((c[0].fact == Fact::Topic && c[0].lo == 1 && c[0].hi == 1));
+    CHECK((c[1].fact == Fact::EventKind && c[1].lo == 1 && c[1].hi == 2));
+    CHECK((c[2].fact == Fact::Hour && c[2].lo == 18 && c[2].hi == 23));
+    CHECK((c[3].fact == Fact::Firsthand && c[3].lo == 1 && c[3].hi == 1));
+}
+
+TEST_CASE("talk book: refuses what could be wrong") {
+    for (const char* rule : {"gossip : Hm.", "news color=1 : Hm.", "news hour=24 : Hm.", "news hour=9-8 : Hm.", "news kind=party : Hm.", "news hour : Hm.",
+                             "news hour=1 hour=2 : Hm.", "news : ", "news Hm.", "news : {what}", "news : {where", "greeting : {where}",
+                             "news : {who} lost a ring.",                                // maybe the speaker
+                             "reaction involved=no : Poor {who}!",                       // maybe the listener
+                             "news involved=no : {who} and {other} had a fight.",        // maybe a theft
+                             "news involved=yes : {partner} hit me.", "news kind=fight : {partner} hit me.",
+                             "answer : {source} told me."}) {                            // maybe seen
+        CAPTURE(rule);
+        CHECK_THROWS_AS(parseTalkBook(withRest(std::string(rule) + "\n")), std::invalid_argument);
+    }
+    CHECK_THROWS_AS(parseTalkBook("greeting : Hello.\n"), std::invalid_argument); // the other topics are missing
+}
+
+TEST_CASE("talk book: fills the slots") {
+    const Event fight{EventKind::Fight, Role::Tavern, 100 * kTicksPerMinute, 1, 2, {}};
+    const Slots s{2, 3, 4, &fight, 130 * kTicksPerMinute};
+    CHECK(fillSlots("{who}, {other}: {partner} {where} {when}, {source}; {speaker} {listener}.", s) ==
+          "Bruno-1, Clara-2: Bruno-1 at the tavern a moment ago, Elsa-4; Clara-2 Denis-3.");
+}
+
+TEST_CASE("talk memory: when it is full, the least important goes, then the oldest") {
+    std::vector<Event> events;
+    for (std::uint32_t e = 0; e < 20; ++e) events.push_back({e == 0 ? EventKind::Birth : e == 5 ? EventKind::Lost : EventKind::Theft, Role::Home, e});
+    Memories memories(2);
+    for (std::uint16_t e = 0; e < kMemories; ++e) CHECK(memories.learn(1, {e, 0, 0, 1, e, kNone}, events));
+    CHECK_FALSE(memories.learn(1, {3, 2, 0, 0, 50, kNone}, events)); // known already: keeps the first source
+    CHECK(memories.find(1, 3)->mouths == 0);
+    CHECK(memories.learn(1, {16, 0, 0, 1, 16, kNone}, events));
+    CHECK(memories.find(1, 5) == nullptr); // the only lost ring
+    CHECK(memories.learn(1, {17, 0, 0, 1, 17, kNone}, events));
+    CHECK(memories.find(1, 1) == nullptr); // the oldest theft
+    CHECK(memories.find(1, 0) != nullptr); // older, but a birth
+    events[18].kind = EventKind::Lost;
+    CHECK_FALSE(memories.learn(1, {18, 0, 0, 1, 18, kNone}, events)); // worth less than all the others
+    CHECK(memories.of(1).size() == kMemories);
+    CHECK(memories.of(0).empty());
+    CHECK(memories.forgotten() == 3);
+}
+
+TEST_CASE("talk checker: finds each kind of false line") {
+    RunOptions o;
+    o.pathBudget = 3000;
+    VillageSimulation village(smallVillage(4), o, MindKind::Utility);
+    Seats seats(village);
+    // Two people at a table, two at another one.
+    std::vector<std::uint32_t> a, b;
+    std::uint32_t tableA = kNone, tableB = kNone;
+    while (tableB == kNone) {
+        REQUIRE(village.tick() < 300 * kTicksPerMinute);
+        village.step();
+        seats.update();
+        tableA = tableB = kNone;
+        for (std::uint32_t object = 0; object < village.village().objects.size() && tableB == kNone; ++object) {
+            std::uint32_t there[Seats::kMostPlaces];
+            const std::uint32_t count = seats.sitting(object, there);
+            if (count < 2) continue;
+            (tableA == kNone ? tableA : tableB) = object;
+            (tableB == kNone ? a : b).assign(there, there + count);
+        }
+    }
+    // Outside the city: nobody sees it.
+    const std::vector<Event> events = {{EventKind::Theft, Role::Workshop, village.tick(), 0, kNone, {-100.0f, -100.0f}}};
+    const auto faultsOf = [&](const std::vector<Line>& lines, const std::vector<Conversation>& conversations = {}) {
+        TalkChecker checker(village);
+        for (const Line& l : lines) checker.check(events, std::span(&l, 1), conversations);
+        return checker.counts();
+    };
+    const auto line = [&](std::uint32_t speaker, std::uint32_t listener, std::uint32_t object, Topic topic, std::uint32_t source = kNone) {
+        return Line{0, speaker, listener, object, topic, 0, topic == Topic::Greeting ? kNone : 0u, source, false, false};
+    };
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::Greeting)}).faults() == 0);
+    CHECK(faultsOf({line(a[0], b[0], tableA, Topic::Greeting)}).misplaced == 1);
+    CHECK(faultsOf({line(a[0], a[1], tableB, Topic::Greeting)}).misplaced == 1);
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0])}).unknown == 1);
+    // Once told, even wrongly, the listener may tell it: only one false line. But they have it from that person, and saw nothing.
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, a[0])}).faults() == 1);
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, a[1])}).falseSource == 1);
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, b[0])}).falseSource == 1);
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News)}).falseSource == 1);
+    Line knew = line(a[1], a[0], tableA, Topic::Reaction);
+    knew.knew = true;
+    CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), knew}).falseKnew == 1);
+
+    const auto conversation = [](std::uint32_t first, std::uint32_t second, std::uint32_t object) {
+        Conversation c;
+        c.first = first;
+        c.second = second;
+        c.object = object;
+        return c;
+    };
+    const Line hello = line(a[0], a[1], tableA, Topic::Greeting);
+    CHECK(faultsOf({hello}, {conversation(a[0], a[1], tableA), conversation(b[0], b[1], tableB), {}}).faults() == 0);
+    CHECK(faultsOf({hello}, {conversation(a[0], a[0], tableA)}).badConversations == 1);
+    CHECK(faultsOf({hello}, {conversation(a[0], b[1], tableA)}).badConversations == 1);
+    CHECK(faultsOf({hello}, {conversation(a[0], a[1], tableA), conversation(a[1], a[0], tableA)}).badConversations == 1);
+}
+
+TEST_CASE("talk day: nobody says what they cannot know, same bits on 1, 2 and 6 threads and with every picker") {
+    constexpr std::uint32_t kMinutes = 15 * 60; // until 19:00: people talk after work
+    // At the same time: they share nothing. Many events, since few people see them in such a small village.
+    const auto start = [&](std::uint32_t threads, PickerKind picker) { return std::async(std::launch::async, runDay, threads, TalkOptions{picker, 300}, kMinutes); };
+    std::future<Day> first = start(1, PickerKind::Scan), others[] = {start(2, PickerKind::Sorted), start(6, PickerKind::Bits)};
+    const Day one = first.get();
+    CHECK(one.counts.faults() == 0);
+    CHECK(one.noRule == 0);
+    // Enough of each for the checks to mean something.
+    CHECK(one.counts.lines > 2000);
+    CHECK(one.counts.aboutEvents > 500);
+    CHECK(one.counts.questions > 4);
+    for (std::future<Day>& running : others) {
+        const Day other = running.get();
+        CHECK(other.prints == one.prints);
+        CHECK(other.villageState == one.villageState);
+    }
+}
+
+TEST_CASE("talk day: the checker catches people who know everything, and talking changes nothing to their day") {
+    constexpr std::uint32_t kMinutes = 9 * 60;
+    RunOptions o;
+    o.threads = 1;
+    o.pathBudget = 3000;
+    VillageSimulation silent(smallVillage(4), o, MindKind::Utility);
+    std::future<Day> talking = std::async(std::launch::async, runDay, 1, TalkOptions{PickerKind::Scan, 300, true}, kMinutes);
+    while (silent.tick() < kMinutes * kTicksPerMinute) silent.step();
+    const Day all = talking.get();
+    CHECK(all.counts.unknown > 20);
+    CHECK(all.counts.badConversations == 0);
+    CHECK(silent.stateHash() == all.villageState);
+}

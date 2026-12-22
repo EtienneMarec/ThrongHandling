@@ -17,7 +17,7 @@ namespace throng::village {
 enum class Fact : std::uint8_t {
     Topic, // what the line is for: greeting, news, question, goodbye...
     // The news talked about.
-    EventKind, Firsthand, Mouths, NewsAge, EventPlace, ListenerKnows, SpeakerInvolved, ListenerInvolved,
+    EventKind, Firsthand, Mouths, NewsAge, EventPlace, AlreadyKnew, SpeakerInvolved, ListenerInvolved,
     // The two people.
     Affinity, TimesMet, LastTalk, SpeakerJob, ListenerJob, SameWorkplace, SameHome, SpeakerTemper, ListenerTemper,
     // The one who speaks, from 0 (urgent) to 3 (satisfied).

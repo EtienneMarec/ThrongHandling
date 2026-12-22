@@ -1,0 +1,65 @@
+# What people say in the village (track B3). One line per rule:
+#
+#   topic fact=value fact=low-high ... : the text
+#
+# Among the rules of the topic whose facts are all true, the one with the most facts wins; ties are drawn at random. The facts and
+# their values are listed in src/sim/village/talk_book.cpp. Every topic needs a rule without any fact.
+#
+# Slots: {speaker} {listener}; about the event: {who} {other} {where} {when}; {partner}, the other one, when the speaker was in it;
+# {source}, who told it to the speaker. A rule that could give a false or silly text with its slots is refused when the file is read.
+#
+# These lines are provisional: they only have to show that nobody says what they cannot know.
+
+greeting : Hello, {listener}.
+greeting line=0 : Good to see you, {listener}. May I sit with you?
+greeting line=1 : Hello, {speaker} here. Sit down.
+greeting line=0 hour=4-11 : Good morning, {listener}.
+greeting line=0 hour=18-23 : Good evening, {listener}.
+
+news : Something happened {where}, {when}.
+news kind=fight involved=no firsthand=yes : I saw {who} and {other} fighting {where} {when}!
+news kind=fight involved=no firsthand=no : They say {who} and {other} had a fight {where} {when}.
+news kind=fight involved=no firsthand=no mouths=3-7 : Everybody says {who} and {other} had a fight {where} {when}.
+news kind=fight involved=yes : {partner} and I came to blows {where} {when}.
+news kind=theft involved=no firsthand=yes : I was there when {who} was robbed {where} {when}.
+news kind=theft involved=no firsthand=no : I heard that {who} was robbed {where} {when}.
+news kind=theft involved=yes : Someone took my tools {where} {when}!
+news kind=quarrel involved=no firsthand=yes : I heard {who} and {other} shouting at each other {where} {when}.
+news kind=quarrel involved=no firsthand=no : It seems {who} and {other} are not on speaking terms after a quarrel {when}.
+news kind=quarrel involved=yes : {partner} and I had words {where} {when}.
+news kind=lost involved=no firsthand=yes : I saw {who} looking everywhere for a ring {where} {when}.
+news kind=lost involved=no firsthand=no : {who} lost a ring {where} {when}, I am told.
+news kind=lost involved=yes : I lost my ring {where} {when}. Tell me if you find it.
+news kind=birth involved=no firsthand=yes : I was there {when}: {who} has a new baby!
+news kind=birth involved=no firsthand=no : Have you heard? {who} has a new baby!
+news kind=birth involved=yes : I had a baby {when}!
+
+reaction : Really?
+reaction knew=no : I had no idea!
+reaction knew=no kind=fight : A fight? Again?
+reaction knew=no kind=theft : Nobody is safe any more.
+reaction knew=no kind=birth : What wonderful news!
+reaction knew=no kind=lost listener_involved=yes : I will keep my eyes open.
+reaction knew=no kind=theft listener_involved=yes : That is terrible. Did you see who it was?
+reaction knew=yes : Yes, I heard about it.
+reaction knew=yes firsthand=yes : I know, I was there.
+reaction after=answer : Then it must be true.
+
+whotoldyou : Who told you that?
+whotoldyou kind=theft : Are you sure? Who says so?
+
+answer : I don't remember.
+answer firsthand=no : {source} told me.
+
+asknews : Anything new?
+asknews hour=18-23 : So, what happened today?
+
+smalltalk : Nice weather, is it not?
+smalltalk after=asknews : Nothing that I know of.
+smalltalk hunger=0 : I could eat a horse.
+smalltalk sleep=0-1 : I can hardly keep my eyes open.
+smalltalk spot=tavern : The soup is good here.
+smalltalk hour=20-23 : It is getting late.
+
+goodbye : Goodbye, {listener}.
+goodbye hour=20-23 : Good night, {listener}.
