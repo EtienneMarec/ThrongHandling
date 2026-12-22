@@ -88,6 +88,9 @@ the easiest to change? The criteria were fixed before the code.
 | B1e | Cost of the decisions and of the whole tick | p99 of at most 4 ms, and 0.4 ms for the decisions | done (`results/b1e`): at most 0.79 ms on 6 threads and 3.00 ms on 1, decisions 0.072 ms at worst; 13 ns per decision for the state machine, 34 for the two others. Measured before washing was added, to be run again |
 | B1f | A need added to the three, same working hours for everyone, video of a day | lines and places changed, criteria still met | done (`results/b1f`, `results/figures/village_day.mp4`): 3 lines and no correction for the utility AI, 11 lines and two corrections for the two others; if everyone starts at 8:00, 62.8 % are at work enough instead of 96.8 % |
 
+The criteria of B1d are judged in full simulation, the costs of B1e with levels of detail. `results/b1g` joins the two: with those levels of
+detail the three architectures still pass the eight criteria on the five seeds.
+
 ## Determinism
 
 Floats are allowed, but the order of operations is fixed, so that versions can be compared bit for bit:

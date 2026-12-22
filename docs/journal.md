@@ -1166,3 +1166,15 @@ The machine and the tree share 7 of their 11 lines: two thresholds and the rule 
 ### The video
 
 `python tools/run_all.py --steps b1v` draws `results/figures/village_day.mp4`: 24 hours in 40 seconds, seed 1, utility AI, full simulation.
+
+## 2026-12-22 — Track B1g: is the day still a good one with levels of detail?
+
+The cost of a day was measured with levels of detail and its quality without: nothing said that the village that fits the budget is also
+the one where people live well. `results/b1g/report.md`: same five seeds, same eight criteria, levels of detail of B1e. Nothing was tuned.
+
+- **The three architectures pass the eight criteria.** Worst seed, full simulation then levels: sleep 97.9 → 97.3 % (state machine) and
+  98.8 → 99.0 % (utility AI), work 96.8 → 97.3 % and 96.9 → 97.4 %.
+- The day hardly changes: at most 0.04 h between the medians of the time asleep, at work, with others or walking.
+- People are blocked about half as long (0.36 % of the waking time instead of 0.65 %, state machine). Expected, and not a gain: beyond 80 m
+  from the middle they walk without looking at the others, so they cannot be stopped by them.
+- The camera is in the middle of the village and does not move. A camera in a corner would leave more people far away.
