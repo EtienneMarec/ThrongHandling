@@ -4,6 +4,7 @@
 #include "sim/common/job_system.h"
 #include "sim/common/steering.h"
 #include "sim/nav/city.h"
+#include "sim/nav/follow_path.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,11 +20,6 @@ constexpr std::uint32_t kSpawnOffsetX = 100;  // position inside the cell
 constexpr std::uint32_t kSpawnOffsetY = 101;
 constexpr std::uint32_t kDestinationCell = 200; // + attempt, drawn with agent = destination index, tick 0
 constexpr std::uint32_t kNextDestination = 300; // drawn at each (re)spawn and when a route is given up
-
-constexpr float kWaypointRadius = 0.75f; // m; a waypoint counts as passed inside this distance
-constexpr float kLookAhead = 5.0f;          // m; farthest waypoint an agent aims at
-constexpr std::uint32_t kResyncBack = 2;  // path cells looked at behind the waypoint when pushed off the path
-constexpr std::uint32_t kResyncAhead = 6; // and ahead of it
 
 std::uint32_t uniformBelow(std::uint64_t bits, std::uint32_t n) {
     return static_cast<std::uint32_t>(((bits >> 32) * n) >> 32);
@@ -224,93 +220,18 @@ void RouteService::routeServed(Route& a, std::uint32_t tick) {
     a.checkTick = tick;
 }
 
-bool RouteService::clearLine(Vec2 from, Vec2 to) const {
-    // Cells crossed by the segment, in order (Amanatides and Woo). Passing exactly through a corner counts as
-    // crossing both cells beside it.
-    const float size = grid_.cellSize;
-    auto x = static_cast<std::int64_t>(std::floor(from.x / size)), y = static_cast<std::int64_t>(std::floor(from.y / size));
-    const auto endX = static_cast<std::int64_t>(std::floor(to.x / size)), endY = static_cast<std::int64_t>(std::floor(to.y / size));
-    if (!grid_.walkable(x, y)) return false;
-    const Vec2 d = to - from;
-    const std::int64_t stepX = d.x > 0.0f ? 1 : -1, stepY = d.y > 0.0f ? 1 : -1;
-    const float inf = 1e30f;
-    const float deltaX = d.x != 0.0f ? size / std::fabs(d.x) : inf, deltaY = d.y != 0.0f ? size / std::fabs(d.y) : inf;
-    float nextX = d.x != 0.0f ? ((static_cast<float>(x + (stepX > 0 ? 1 : 0)) * size) - from.x) / d.x : inf;
-    float nextY = d.y != 0.0f ? ((static_cast<float>(y + (stepY > 0 ? 1 : 0)) * size) - from.y) / d.y : inf;
-    for (std::uint32_t guard = 0; (x != endX || y != endY) && guard < 64; ++guard) {
-        if (nextX < nextY) {
-            x += stepX;
-            nextX += deltaX;
-        } else if (nextY < nextX) {
-            y += stepY;
-            nextY += deltaY;
-        } else {
-            if (!grid_.walkable(x + stepX, y) || !grid_.walkable(x, y + stepY)) return false;
-            x += stepX;
-            y += stepY;
-            nextX += deltaX;
-            nextY += deltaY;
-        }
-        if (!grid_.walkable(x, y)) return false;
-    }
-    return x == endX && y == endY;
-}
-
 Vec2 RouteService::desiredVelocity(Route& a, Vec2 position, bool& lost) const {
-    using namespace steer;
     const Vec2 goal = goals_[a.destination];
-    Vec2 target = goal;
-    bool last = true;
     if (method_ != NavMethod::Flow) {
         if (a.path.empty()) return {0.0f, 0.0f};
-        // Next waypoint when the agent is near the current one, or already past it: closer to the following
-        // waypoint than the current one is. The second test keeps an agent that misses a waypoint from circling it.
-        while (a.waypoint + 1 < a.path.size()) {
-            const Vec2 here = grid_.center(a.path[a.waypoint]), after = grid_.center(a.path[a.waypoint + 1]);
-            if (!(lengthSquared(here - position) < kWaypointRadius * kWaypointRadius ||
-                  lengthSquared(after - position) < lengthSquared(after - here))) {
-                break;
-            }
-            ++a.waypoint;
-        }
-        // Pushed off the path (a wall between the agent and its waypoint): back to the farthest path cell in a window
-        // around the waypoint that it sees, else a new route from here.
-        if (!clearLine(position, grid_.center(a.path[a.waypoint]))) {
-            const std::uint32_t lo = a.waypoint > kResyncBack ? a.waypoint - kResyncBack : 0;
-            const std::uint32_t hi = std::min<std::uint32_t>(a.waypoint + kResyncAhead,
-                                                             static_cast<std::uint32_t>(a.path.size()) - 1);
-            bool found = false;
-            for (std::uint32_t k = hi + 1; k-- > lo && !found;) {
-                if (clearLine(position, grid_.center(a.path[k]))) {
-                    a.waypoint = k;
-                    found = true;
-                }
-            }
-            if (!found) {
-                lost = true;
-                return {0.0f, 0.0f};
-            }
-        }
-        // Smoothing: one waypoint further each tick while the next one is in sight and within kLookAhead.
-        if (a.waypoint + 1 < a.path.size()) {
-            const Vec2 next = grid_.center(a.path[a.waypoint + 1]);
-            if (lengthSquared(next - position) < kLookAhead * kLookAhead && clearLine(position, next)) ++a.waypoint;
-        }
-        last = a.waypoint + 1 >= a.path.size();
-        if (!last) target = grid_.center(a.path[a.waypoint]);
-    } else {
-        const nav::FlowField& field = fields_[a.destination];
-        const std::uint8_t code = field.direction[grid_.cellAt(position)];
-        if (code < 8) return nav::directionVector(code) * kMaxSpeed;
-        if (code != nav::kArrived) return {0.0f, 0.0f};
+        const nav::PathTarget target = nav::followPath(grid_, a.path, a.waypoint, position, goal);
+        lost = target.lost;
+        return lost ? Vec2{0.0f, 0.0f} : nav::walkTowards(position, target.point, target.last);
     }
-    // Arrive at the target: full speed, slowing down inside kSlowRadius of the final goal only.
-    const Vec2 to = target - position;
-    const float dist2 = lengthSquared(to);
-    if (!(dist2 > 0.0f)) return {0.0f, 0.0f};
-    const float dist = std::sqrt(dist2);
-    const float speed = last && dist < kSlowRadius ? kMaxSpeed * (dist / kSlowRadius) : kMaxSpeed;
-    return to * (speed / dist);
+    const std::uint8_t code = fields_[a.destination].direction[grid_.cellAt(position)];
+    if (code < 8) return nav::directionVector(code) * steer::kMaxSpeed;
+    if (code != nav::kArrived) return {0.0f, 0.0f};
+    return nav::walkTowards(position, goal, true);
 }
 
 } // namespace throng

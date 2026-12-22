@@ -21,6 +21,7 @@ add_library(throng_sim STATIC
     sim/nav/city.cpp
     sim/nav/crowd_map.cpp
     sim/nav/flow_field.cpp
+    sim/nav/follow_path.cpp
     sim/nav/hpa.cpp
     sim/drift/drift_sim.cpp
     sim/grid/grid_sim.cpp
@@ -28,7 +29,10 @@ add_library(throng_sim STATIC
     sim/soa/soa_sim.cpp
     sim/simd/simd_sim.cpp
     sim/village/reservations.cpp
-    sim/village/village.cpp)
+    sim/village/trips.cpp
+    sim/village/village.cpp
+    sim/village/village_commute.cpp
+    sim/village/walkers.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
 
@@ -38,7 +42,8 @@ add_library(throng_bench STATIC
     bench/nav_bench.cpp
     bench/options.cpp
     bench/scene_bench.cpp
-    bench/scene_metrics.cpp)
+    bench/scene_metrics.cpp
+    bench/village_bench.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)
 
 # throng : the executable. `--headless` runs the bench; otherwise it opens the viewer.

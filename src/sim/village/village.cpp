@@ -57,6 +57,35 @@ std::vector<Building> findBlocks(const NavGrid& g) {
     return out;
 }
 
+// The two rooms on both sides of the inner wall of each building, and the squares.
+std::vector<Room> findRooms(const NavGrid& g, const std::vector<Building>& buildings) {
+    std::vector<Room> out;
+    constexpr std::uint32_t n = city::kBlock;
+    for (std::uint32_t i = 0; i < buildings.size(); ++i) {
+        const Building& b = buildings[i];
+        if (b.role == Role::Square) {
+            out.push_back({i, b.x, b.y, n, n});
+            continue;
+        }
+        for (std::uint32_t at = 1; at < n - 1; ++at) { // the inner wall: a line with only its door open
+            std::uint32_t openAcross = 0, openAlong = 0;
+            for (std::uint32_t k = 1; k < n - 1; ++k) {
+                openAcross += g.walkable(b.x + at, b.y + k);
+                openAlong += g.walkable(b.x + k, b.y + at);
+            }
+            if (openAcross <= city::kDoor) {
+                out.push_back({i, b.x + 1, b.y + 1, at - 1, n - 2});
+                out.push_back({i, b.x + at + 1, b.y + 1, n - 2 - at, n - 2});
+            }
+            if (openAlong <= city::kDoor) {
+                out.push_back({i, b.x + 1, b.y + 1, n - 2, at - 1});
+                out.push_back({i, b.x + 1, b.y + at + 1, n - 2, n - 2 - at});
+            }
+        }
+    }
+    return out;
+}
+
 // Taverns evenly spread, homes and workshops in turn between them: everyone can work near home.
 void giveRoles(std::vector<Building>& blocks, std::uint64_t seed) {
     std::uint32_t count = 0;
@@ -109,7 +138,10 @@ void placeObjects(Village& v, std::uint32_t inhabitants) {
         Building& b = v.buildings[index];
         b.firstObject = static_cast<std::uint32_t>(v.objects.size());
         const auto add = [&](std::uint32_t cell, ObjectKind kind, std::uint32_t places) {
-            v.objects.push_back({cell, index, kind, static_cast<std::uint8_t>(places)});
+            const auto room = std::find_if(v.rooms.begin(), v.rooms.end(), [&](const Room& r) {
+                return r.building == index && r.contains(v.grid.cellX(cell), v.grid.cellY(cell));
+            });
+            v.objects.push_back({cell, index, static_cast<std::uint32_t>(room - v.rooms.begin()), kind, static_cast<std::uint8_t>(places)});
         };
         for (std::size_t i = 0; i < cells[index].size(); ++i) {
             const std::uint32_t cell = cells[index][i];
@@ -181,6 +213,7 @@ Village generate(float side, std::uint32_t inhabitants, std::uint64_t seed) {
     v.grid = city::generate(side, seed);
     v.buildings = findBlocks(v.grid);
     giveRoles(v.buildings, seed);
+    v.rooms = findRooms(v.grid, v.buildings);
     placeObjects(v, inhabitants);
     settle(v, inhabitants, seed);
     return v;

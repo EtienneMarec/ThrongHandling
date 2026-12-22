@@ -1,0 +1,186 @@
+#include "sim/village/walkers.h"
+
+#include "sim/city/lod.h"
+#include "sim/nav/walls.h"
+
+#include <algorithm>
+
+namespace throng::village {
+
+namespace {
+
+constexpr std::size_t kUpdateChunk = 64;
+constexpr std::size_t kCountChunk = 1024;
+
+} // namespace
+
+void Walkers::Bodies::resize(std::size_t n) {
+    for (auto* v : {&px, &py, &vx, &vy}) v->assign(n, 0.0f);
+    id.assign(n, 0);
+    cell.assign(n, 0);
+}
+
+Walkers::Walkers(const Village& village, const RunOptions& options)
+    : grid_(village.grid), lod_(options.lod), jobs_(options.threads > 1 ? std::make_unique<JobSystem>(options.threads) : nullptr),
+      trips_(village, options.pathBudget, jobs_.get()), workers_(options.threads) {
+    const float side = static_cast<float>(grid_.width) * grid_.cellSize;
+    camera_ = {side * 0.5f, side * 0.5f};
+    neighbors_.configure(side, orca::kNeighborRadius);
+    const std::size_t n = village.inhabitants.size();
+    position_.resize(n);
+    slot_.assign(n, kNone);
+    squeezeUntil_.assign(n, 0);
+    cur_.resize(n);
+    sorted_.resize(n);
+}
+
+void Walkers::rest(std::uint32_t id, Vec2 position) {
+    removeFromGround(id);
+    trips_.stop(id);
+    position_[id] = position;
+}
+
+void Walkers::removeFromGround(std::uint32_t id) {
+    const std::uint32_t k = slot_[id];
+    if (k == kNone) return;
+    const std::uint32_t last = --count_;
+    if (k != last) {
+        for (auto* v : {&cur_.px, &cur_.py, &cur_.vx, &cur_.vy}) (*v)[k] = (*v)[last];
+        cur_.id[k] = cur_.id[last];
+        cur_.cell[k] = cur_.cell[last];
+        slot_[cur_.id[k]] = k;
+    }
+    slot_[id] = kNone;
+}
+
+void Walkers::walkTo(std::uint32_t id, std::uint32_t object) {
+    const Vec2 p = position_[id];
+    if (slot_[id] == kNone) {
+        const std::uint32_t k = count_++;
+        slot_[id] = k;
+        cur_.px[k] = p.x;
+        cur_.py[k] = p.y;
+        cur_.vx[k] = cur_.vy[k] = 0.0f;
+        cur_.id[k] = id;
+        cur_.cell[k] = packCell(p);
+    }
+    trips_.start(id, p, object, tick_);
+}
+
+template <typename F>
+void Walkers::inChunks(std::size_t chunk, F&& f) {
+    const std::size_t n = count_;
+    if (!jobs_) {
+        f(std::size_t{0}, n, 0u);
+        return;
+    }
+    jobs_->run(static_cast<std::uint32_t>((n + chunk - 1) / chunk), [&](std::uint32_t task, std::uint32_t worker) {
+        const std::size_t begin = task * chunk;
+        f(begin, std::min(n, begin + chunk), worker);
+    });
+}
+
+void Walkers::step() {
+    if (trips_.watchesCrowd(tick_)) {
+        inChunks(kCountChunk, [&](std::size_t begin, std::size_t end, std::uint32_t) {
+            for (std::size_t k = begin; k < end; ++k) trips_.countWalker(cur_.id[k], {cur_.px[k], cur_.py[k]});
+        });
+        trips_.endCount();
+    }
+    trips_.serve(position_, tick_);
+
+    arrived_.clear();
+    stuck_.clear();
+    if (count_ > 0) {
+        const std::span<const std::uint32_t> cells(cur_.cell.data(), count_);
+        if (!jobs_) {
+            neighbors_.buildFromCells(cells);
+            gatherRange(0, count_);
+        } else {
+            neighbors_.buildFromCellsParallel(cells, *jobs_, [&](std::size_t begin, std::size_t end) { gatherRange(begin, end); });
+        }
+        inChunks(kUpdateChunk, [&](std::size_t begin, std::size_t end, std::uint32_t worker) {
+            updateRange(begin, end, workers_[worker]);
+        });
+    }
+
+    groundTicks_ += count_;
+    ++tick_;
+    events_.clear();
+    for (Worker& w : workers_) {
+        neighborTests_ += w.body.tested;
+        w.body.tested = 0;
+        squeezedTicks_ += w.squeezed;
+        w.squeezed = 0;
+        events_.insert(events_.end(), w.events.begin(), w.events.end());
+        w.events.clear();
+    }
+    std::sort(events_.begin(), events_.end(), [](const Event& a, const Event& b) { return a.id < b.id; }); // one each at most
+    for (const Event& e : events_) {
+        trips_.handle(e.id, e.kind, position_[e.id], tick_);
+        if (e.kind == TripEvent::Arrived) arrived_.push_back(e.id);
+        if (e.kind == TripEvent::Stuck) {
+            stuck_.push_back(e.id);
+            squeezeUntil_[e.id] = tick_ + kSqueezeTicks;
+        }
+    }
+}
+
+void Walkers::gatherRange(std::size_t begin, std::size_t end) {
+    const std::uint32_t* order = neighbors_.items().data();
+    const auto copy = [&](const auto& from, auto& to) {
+        for (std::size_t k = begin; k < end; ++k) to[k] = from[order[k]];
+    };
+    copy(cur_.px, sorted_.px);
+    copy(cur_.py, sorted_.py);
+    copy(cur_.vx, sorted_.vx);
+    copy(cur_.vy, sorted_.vy);
+    copy(cur_.id, sorted_.id);
+}
+
+void Walkers::updateRange(std::size_t begin, std::size_t end, Worker& worker) {
+    struct Slots {
+        const Bodies& a;
+        Vec2 position(std::uint32_t j) const { return {a.px[j], a.py[j]}; }
+        Vec2 velocity(std::uint32_t j) const { return {a.vx[j], a.vy[j]}; }
+        std::uint32_t id(std::uint32_t j) const { return a.id[j]; }
+    };
+    const Slots slots{sorted_};
+    for (std::size_t i = begin; i < end; ++i) {
+        const auto k = static_cast<std::uint32_t>(i);
+        const orca::Body body{slots.position(k), slots.velocity(k), slots.id(k)};
+        Vec2 velocity = body.velocity;
+        bool lost = false;
+        const lod::Level level = lod::levelAt(lod_, camera_, body.position);
+        if (level.decides(tick_, body.id)) {
+            const Vec2 desired = trips_.desiredVelocity(body.id, body.position, lost);
+            if (level.abstract) {
+                velocity = desired * lod::kAbstractSpeed;
+            } else if (tick_ < squeezeUntil_[body.id]) {
+                velocity = orca::turnTowards(velocity, desired, static_cast<float>(level.ticks) * kDt);
+                worker.squeezed += level.ticks;
+            } else {
+                const float dt = static_cast<float>(level.ticks) * kDt;
+                orca::findBodies(body, slots, [&](auto&& f) {
+                    neighbors_.forEachNearbyRow(body.position, [&](std::uint32_t from, std::uint32_t to) {
+                        for (std::uint32_t j = from; j < to; ++j) f(j);
+                    });
+                }, worker.body);
+                velocity = orca::turnTowards(velocity, orca::chooseVelocity(grid_, body, desired, worker.body, dt), dt);
+            }
+        }
+        const Vec2 p = moveWithWalls(grid_, body.position, body.position + velocity * kDt, velocity);
+        cur_.px[k] = p.x;
+        cur_.py[k] = p.y;
+        cur_.vx[k] = velocity.x;
+        cur_.vy[k] = velocity.y;
+        cur_.id[k] = body.id;
+        cur_.cell[k] = packCell(p);
+        slot_[body.id] = k;
+        position_[body.id] = p;
+        const TripEvent event = lost ? TripEvent::Lost : trips_.check(body.id, p, tick_ + 1);
+        if (event != TripEvent::None) worker.events.push_back({body.id, event});
+    }
+}
+
+} // namespace throng::village

@@ -6,6 +6,7 @@
 #include "sim/nav/nav_grid.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 // Flow fields (one per destination, shared by every agent going there): Dijkstra from the destination over the
@@ -43,6 +44,8 @@ public:
     // Starts filling `field` for `destination`, with the costs of `crowd` on top if given. The field must outlive the
     // build; the costs must not change before its end.
     void begin(FlowField& field, std::uint32_t destination, const CrowdMap* crowd = nullptr);
+    // The same towards the nearest of several destinations, for the caller (field.destination is the first one).
+    void begin(FlowField& field, std::span<const std::uint32_t> destinations, const CrowdMap* crowd = nullptr);
     // Settles at most `budget` cells; adds them to `used`. Done marks the field complete.
     Status run(std::uint32_t budget, std::uint64_t& used);
 

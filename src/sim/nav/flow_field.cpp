@@ -35,6 +35,10 @@ FlowFieldBuilder::FlowFieldBuilder(const NavGrid& grid)
     : grid_(&grid), cost_(grid.blocked.size(), 0), seen_(grid.blocked.size(), 0), closed_(grid.blocked.size(), 0) {}
 
 void FlowFieldBuilder::begin(FlowField& field, std::uint32_t destination, const CrowdMap* crowd) {
+    begin(field, std::span<const std::uint32_t>(&destination, 1), crowd);
+}
+
+void FlowFieldBuilder::begin(FlowField& field, std::span<const std::uint32_t> destinations, const CrowdMap* crowd) {
     if (++search_ == 0) {
         std::fill(seen_.begin(), seen_.end(), 0u);
         std::fill(closed_.begin(), closed_.end(), 0u);
@@ -42,16 +46,19 @@ void FlowFieldBuilder::begin(FlowField& field, std::uint32_t destination, const 
     }
     field_ = &field;
     crowd_ = crowd;
-    field.destination = destination;
+    field.destination = destinations.empty() ? kNoCell : destinations[0];
     field.direction.assign(grid_->blocked.size(), kUnreached);
     field.complete = false;
     open_.clear();
     status_ = Status::Running;
-    if (destination >= grid_->blocked.size() || !grid_->walkable(destination)) return; // empty field
-    seen_[destination] = search_;
-    cost_[destination] = 0;
-    field.direction[destination] = kArrived;
-    open_.push_back({0, destination});
+    for (const std::uint32_t destination : destinations) {
+        if (destination >= grid_->blocked.size() || !grid_->walkable(destination) || seen_[destination] == search_) continue;
+        seen_[destination] = search_;
+        cost_[destination] = 0;
+        field.direction[destination] = kArrived;
+        open_.push_back({0, destination});
+        std::push_heap(open_.begin(), open_.end(), later);
+    }
 }
 
 FlowFieldBuilder::Status FlowFieldBuilder::run(std::uint32_t budget, std::uint64_t& used) {

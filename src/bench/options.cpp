@@ -24,7 +24,8 @@ std::string usage() {
            "                        city-hpa, city-flow, city-astar-simd, city-hpa-simd,\n"
            "                        city-flow-simd, city-flow-orca, city-flow-orca-simd,\n"
            "                        city-flow-mixed, city-flow-mixed-simd,\n"
-           "                        avoid-separation, avoid-orca, avoid-rvo (default naive)\n"
+           "                        avoid-separation, avoid-orca, avoid-rvo,\n"
+           "                        village-commute, village-commute-both (default naive)\n"
            "  --agents N            agent count (default 1000)\n"
            "  --seed S              scenario seed (default 1)\n"
            "  --density D           agents per square meter (default 0.25)\n"
@@ -38,6 +39,7 @@ std::string usage() {
            "  --lod-near D          step 7: agents farther than D meters from the middle of the world decide every 4\n"
            "  --lod-middle D        ticks, farther than this one every 16, farther than --lod-far without looking at the\n"
            "  --lod-far D           others (city-flow-orca versions; default: all of them every tick)\n"
+           "  --village-report      track B1: run a village-commute version until everyone has arrived (at most --ticks)\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
@@ -119,6 +121,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
             }
         }
         else if (a == "--scene-report") o.sceneReport = true;
+        else if (a == "--village-report") o.villageReport = true;
         else if (a == "--lod-near") ok = number(o.run.lod.near);
         else if (a == "--lod-middle") ok = number(o.run.lod.middle);
         else if (a == "--lod-far") ok = number(o.run.lod.far);

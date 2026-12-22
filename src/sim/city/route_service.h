@@ -103,8 +103,6 @@ private:
     void serveFlow(std::span<Route> routes, std::uint32_t tick);
     void rebuildFields();
     void updateCrowd();
-    // True if the segment crosses walkable cells only (a corner between two walls blocks it). Up to 64 cells.
-    bool clearLine(Vec2 from, Vec2 to) const;
     // Random point in a random walkable cell, drawn from (seed, id, tick).
     Vec2 spawnPosition(std::uint32_t id, std::uint32_t tick) const;
     // Draws a destination other than the current one (when there is another) and asks for a route.

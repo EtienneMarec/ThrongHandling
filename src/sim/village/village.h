@@ -42,6 +42,7 @@ constexpr const Offer& offer(ObjectKind kind) { return kOffers[static_cast<std::
 struct SmartObject {
     std::uint32_t cell;
     std::uint32_t building;
+    std::uint32_t room;
     ObjectKind kind;
     std::uint8_t places; // people who can use it at the same time
 };
@@ -51,6 +52,16 @@ struct Building {
     Role role;
     std::uint32_t x, y;                     // its lowest cell; city::kBlock cells per side
     std::uint32_t firstObject, objectCount; // its objects follow each other in Village::objects
+};
+
+// A part of a building between walls, doors excluded, or a whole square: cells [x, x + width) x [y, y + height).
+struct Room {
+    std::uint32_t building;
+    std::uint32_t x, y, width, height;
+
+    bool contains(std::uint32_t cellX, std::uint32_t cellY) const {
+        return cellX - x < width && cellY - y < height; // unsigned: a cell before the room wraps around to a large number
+    }
 };
 
 struct Inhabitant {
@@ -66,6 +77,7 @@ inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlace
 struct Village {
     NavGrid grid;
     std::vector<Building> buildings;
+    std::vector<Room> rooms;
     std::vector<SmartObject> objects;
     std::vector<Inhabitant> inhabitants;
 

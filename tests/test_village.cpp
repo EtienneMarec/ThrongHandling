@@ -98,7 +98,7 @@ TEST_CASE("village: same seed, same village; another seed, another one; too smal
 }
 
 TEST_CASE("reservations: first come first served in ascending id, one place each") {
-    const std::vector<SmartObject> objects = {{0, 0, ObjectKind::Bench, 1}, {1, 0, ObjectKind::Table, 2}};
+    const std::vector<SmartObject> objects = {{0, 0, 0, ObjectKind::Bench, 1}, {1, 0, 0, ObjectKind::Table, 2}};
     Reservations r(objects, 4);
     std::vector<std::uint32_t> refused, lost;
     r.grant(std::vector<Request>{{0, 0}, {1, 0}, {2, 1}, {3, 1}}, 10, refused);
@@ -154,7 +154,7 @@ RandomDay randomDay(std::uint32_t threads) {
     constexpr std::uint32_t kPeople = 3000, kObjects = 400, kTicks = 1200, kPatience = 90;
     std::vector<SmartObject> objects;
     for (std::uint32_t o = 0; o < kObjects; ++o)
-        objects.push_back({o, 0, ObjectKind::Bench, static_cast<std::uint8_t>(1 + draw(o, 0, 1, 8))});
+        objects.push_back({o, 0, 0, ObjectKind::Bench, static_cast<std::uint8_t>(1 + draw(o, 0, 1, 8))});
     Reservations r(objects, kPeople);
     JobSystem jobs(threads);
     std::vector<std::set<std::uint32_t>> model(kObjects);

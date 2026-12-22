@@ -1508,8 +1508,57 @@ def step8_video(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+COMMUTE_LAST_MINUTE = 120 + 150  # everyone leaves within 120 minutes of the village; the last ones have 150 more
+COMMUTE_BLOCKED = 0.05
+
+
+def step_b1b(info: dict, quick: bool, valid: bool) -> bool:
+    """Trips of the village at rush hour. Counts only: a busy machine gives the same ones."""
+    raw, out_dir = fresh_dirs("b1b")
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    agents = 10_000
+    impls = [("village-commute", "everyone to work"), ("village-commute-both", "half to work, half to bed")]
+    # The last two repeat the first one on other thread counts.
+    jobs = [(impl, seed, 4) for impl, _ in impls for seed in seeds] + [("village-commute-both", 1, t) for t in (2, 6)]
+
+    def go(job: tuple[str, int, int]) -> dict:
+        impl, seed, threads = job
+        path = raw / f"{impl}_{seed}_{threads}.csv"
+        bench("--impl", impl, "--village-report", "--agents", agents, "--seed", seed, "--threads", threads, "--ticks",
+              COMMUTE_LAST_MINUTE * 120, "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        rows = list(pool.map(go, jobs))
+    prints = {r["final_fingerprint"] for r in rows if r["impl"] == "village-commute-both" and r["seed"] == "1"}
+    checks = [("same final state on 2, 4 and 6 threads (seed 1, half to work, half to bed)", len(prints) == 1, "")]
+    rows = rows[: len(impls) * len(seeds)]
+    write_csv(out_dir / "summary.csv", rows)
+    table = ["| Rush hour | Arrived, worst seed | Last arrival, minute | Blocked, worst seed | Squeezing | Trip, median / p99, minutes | "
+             "Most people walking |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for impl, name in impls:
+        mine = [r for r in rows if r["impl"] == impl]
+        col = lambda key: [float(r[key]) for r in mine]  # noqa: E731
+        arrived, blocked = min(col("arrivals")), max(col("blocked_share"))
+        checks.append((f"{name}: everyone arrives by minute {COMMUTE_LAST_MINUTE}", arrived == agents, f"{arrived:,.0f} of {agents:,}"))
+        checks.append((f"{name}: less than {COMMUTE_BLOCKED:.0%} of the walking time blocked", blocked < COMMUTE_BLOCKED,
+                       f"{blocked:.1%} on the worst seed"))
+        table.append(f"| {name} | {arrived:,.0f} | {max(col('end_minute')):.0f} | {blocked:.1%} | "
+                     f"{max(col('squeezed_share')):.1%} | {median_of(col('trip_minutes_p50')):.0f} / "
+                     f"{median_of(col('trip_minutes_p99')):.0f} | {max(col('most_on_ground')):,.0f} |")
+    lines = ["# Track B1b: walking to one of 10,000 objects at rush hour", "",
+             f"{agents:,} inhabitants, 200 m, {len(seeds)} seeds, everyone leaves at a random moment of 120 minutes of the village "
+             f"(4 minutes of real time). Counts, not times: valid on a busy machine. Commit {info['git_commit']}"
+             f"{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+             *table, "", "| Criterion, fixed before the runs | Result | Detail |", "|---|---|---|",
+             *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+             "Blocked: less than 1 m in 5 s. Squeezing: the 4 s that follow, when a stuck walker does not look at the others.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b}
 
 
 def main() -> int:

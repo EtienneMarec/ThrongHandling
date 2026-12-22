@@ -8,18 +8,20 @@
 #include "sim/naive/naive_sim.h"
 #include "sim/simd/simd_sim.h"
 #include "sim/soa/soa_sim.h"
+#include "sim/village/village_commute.h"
 
 #include <array>
+#include <stdexcept>
 
 namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 18> kNames = {
+constexpr std::array<std::string_view, 20> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
     "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd", "city-flow-orca",
     "city-flow-orca-simd", "city-flow-mixed", "city-flow-mixed-simd",
-    "avoid-separation", "avoid-orca", "avoid-rvo"};
+    "avoid-separation", "avoid-orca", "avoid-rvo", "village-commute", "village-commute-both"};
 
 } // namespace
 
@@ -53,6 +55,13 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
     if (impl == "simd") {
         if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
         return std::make_unique<SimdSimulation>(scenario, options.threads);
+    }
+    if (impl == "village-commute" || impl == "village-commute-both") {
+        try {
+            return std::make_unique<village::CommuteSimulation>(scenario, options, impl == "village-commute-both");
+        } catch (const std::invalid_argument&) { // the city is too small for a village
+            return nullptr;
+        }
     }
     if (options.crowdRoutes && impl.substr(0, 9) != "city-flow") return nullptr;
     if (options.lod.on() && impl != "city-flow-orca" && impl != "city-flow-orca-simd") return nullptr;

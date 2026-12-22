@@ -30,6 +30,10 @@ int runNavBench(const Options& options, std::ostream& out, std::ostream& err);
 // travel times and the cost per agent (--scene NAME --scene-report). Returns 0 on success, 2 on a setup error.
 int runSceneReport(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track B1: runs a village-commute version until everyone has arrived or for --ticks, and reports trips, crowding and time
+// spent stuck (--village-report). Returns 0 on success, 2 on a setup error.
+int runVillageReport(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

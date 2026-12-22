@@ -44,6 +44,8 @@ struct Options {
     std::uint32_t positionsEvery = 8; // every K ticks
     std::string framesBin;            // city: map, then the position of every agent every positionsEvery measured ticks
 
+    bool villageReport = false;       // track B1: metrics of a village-commute version
+
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens
     std::uint32_t frames = 0;        // exit after this many frames; 0 = run until the window closes

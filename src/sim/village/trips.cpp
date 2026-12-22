@@ -1,0 +1,236 @@
+#include "sim/village/trips.h"
+
+#include "sim/common/job_system.h"
+#include "sim/common/steering.h"
+#include "sim/nav/city.h"
+#include "sim/nav/follow_path.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace throng::village {
+
+namespace {
+
+NavGrid largestRoom() {
+    NavGrid g;
+    g.reset(city::kBlock, city::kBlock, city::kCellSize);
+    return g;
+}
+
+} // namespace
+
+Trips::Trips(const Village& village, std::uint32_t budget, JobSystem* jobs)
+    : village_(village), grid_(village.grid), budget_(budget), jobs_(jobs), trips_(village.inhabitants.size()),
+      fields_(village.rooms.size()), builder_(village.grid), crowd_(village.grid), searchGrid_(largestRoom()), search_(searchGrid_) {
+    stats_.queued = static_cast<std::uint32_t>(fields_.size());
+}
+
+bool Trips::insideRoom(std::uint32_t room, std::uint32_t cell) const {
+    return village_.rooms[room].contains(grid_.cellX(cell), grid_.cellY(cell));
+}
+
+std::uint32_t Trips::toSearch(const Room& r, std::uint32_t cell) const {
+    return searchGrid_.index(grid_.cellX(cell) - r.x, grid_.cellY(cell) - r.y);
+}
+
+std::uint32_t Trips::toCity(const Room& r, std::uint32_t cell) const {
+    return grid_.index(r.x + searchGrid_.cellX(cell), r.y + searchGrid_.cellY(cell));
+}
+
+void Trips::start(std::uint32_t id, Vec2 position, std::uint32_t object, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    t.object = object;
+    t.room = village_.objects[object].room;
+    t.startedAt = t.checkTick = tick;
+    t.from = t.checkpoint = position;
+    if (insideRoom(t.room, grid_.cellAt(position))) askPath(id, tick);
+    else t.stage = Stage::ToRoom;
+}
+
+void Trips::askPath(std::uint32_t id, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    t.stage = Stage::Waiting;
+    t.askedAt = tick;
+    ++stats_.requests;
+    queue_.push_back({id, ++t.request});
+}
+
+void Trips::countWalker(std::uint32_t id, Vec2 position) {
+    const Trip& t = trips_[id];
+    if (t.object == kNone || t.stage == Stage::Waiting) return;
+    const std::uint32_t cell = grid_.cellAt(position);
+    std::uint8_t code = nav::kUnreached;
+    if (t.stage == Stage::ToRoom) {
+        if (fields_[t.room].complete) code = fields_[t.room].direction[cell];
+    } else {
+        // Towards its waypoint, which may be several cells away.
+        const auto sign = [](std::int64_t d) { return d > 0 ? 1 : d < 0 ? -1 : 0; };
+        const std::uint32_t to = t.path[t.waypoint];
+        const int dx = sign(std::int64_t{grid_.cellX(to)} - grid_.cellX(cell));
+        const int dy = sign(std::int64_t{grid_.cellY(to)} - grid_.cellY(cell));
+        const std::int64_t next = std::int64_t{cell} + dx + std::int64_t{dy} * grid_.width;
+        if (next != cell) code = nav::directionCode(grid_, cell, static_cast<std::uint32_t>(next));
+    }
+    crowd_.addShared(cell, code);
+}
+
+void Trips::serve(std::span<const Vec2> positions, std::uint32_t tick) {
+    if (!allBuilt_) {
+        buildFields(budget_);
+        return;
+    }
+    buildFields(std::max(1u, budget_ / 2));
+    findPaths(positions, tick, std::max(1u, budget_ / 2));
+    stats_.queued = static_cast<std::uint32_t>(queue_.size() + (active_.id == kNone ? 0 : 1));
+}
+
+void Trips::updateCrowd() {
+    if (!jobs_) {
+        crowd_.update();
+        return;
+    }
+    constexpr std::size_t kChunk = 4096; // cells
+    const std::size_t n = crowd_.cellCount();
+    jobs_->run(static_cast<std::uint32_t>((n + kChunk - 1) / kChunk), [&](std::uint32_t task, std::uint32_t) {
+        const std::size_t begin = task * kChunk;
+        crowd_.updateCells(begin, std::min(n, begin + kChunk));
+    });
+    crowd_.endUpdate();
+}
+
+void Trips::beginField(nav::FlowField& field, std::uint32_t room, const nav::CrowdMap* crowd) {
+    const Room& r = village_.rooms[room];
+    cells_.clear();
+    for (std::uint32_t y = r.y; y < r.y + r.height; ++y)
+        for (std::uint32_t x = r.x; x < r.x + r.width; ++x) cells_.push_back(grid_.index(x, y));
+    builder_.begin(field, cells_, crowd);
+}
+
+// First every field, without the crowd; then again in turn, for ever, with it. Walkers follow the old field until the new
+// one is complete.
+void Trips::buildFields(std::uint32_t budget) {
+    std::uint32_t left = budget;
+    while (left > 0) {
+        if (!started_) {
+            if (allBuilt_) updateCrowd();
+            beginField(allBuilt_ ? next_ : fields_[room_], room_, allBuilt_ ? &crowd_ : nullptr);
+            started_ = true;
+        }
+        std::uint64_t used = 0;
+        const nav::FlowFieldBuilder::Status status = builder_.run(left, used);
+        stats_.work += used;
+        left -= static_cast<std::uint32_t>(used);
+        if (status == nav::FlowFieldBuilder::Status::Running) return;
+        started_ = false;
+        const bool rebuilt = allBuilt_;
+        if (rebuilt) std::swap(fields_[room_], next_);
+        if (++room_ == fields_.size()) {
+            room_ = 0;
+            allBuilt_ = true;
+        }
+        if (rebuilt || allBuilt_) return; // the costs of the crowd are read once per tick at most
+    }
+}
+
+bool Trips::beginSearch(std::span<const Vec2> positions) {
+    while (!queue_.empty()) {
+        active_ = queue_.front();
+        queue_.pop_front();
+        Trip& t = trips_[active_.id];
+        if (t.object == kNone || t.stage != Stage::Waiting || t.request != active_.request) continue; // it has left since
+        const std::uint32_t cell = grid_.cellAt(positions[active_.id]);
+        if (!insideRoom(t.room, cell)) { // pushed out of the door while it waited
+            t.stage = Stage::ToRoom;
+            continue;
+        }
+        const Room& r = village_.rooms[t.room];
+        for (std::uint32_t y = 0; y < searchGrid_.height; ++y) {
+            for (std::uint32_t x = 0; x < searchGrid_.width; ++x) {
+                const std::uint32_t c = searchGrid_.index(x, y);
+                const bool inside = x < r.width && y < r.height;
+                searchGrid_.blocked[c] = inside ? grid_.blocked[toCity(r, c)] : std::uint8_t{1};
+                searchGrid_.extra[c] = inside ? grid_.extra[toCity(r, c)] : std::uint8_t{0};
+            }
+        }
+        search_.begin(toSearch(r, cell), toSearch(r, village_.objects[t.object].cell));
+        return true;
+    }
+    active_.id = kNone;
+    return false;
+}
+
+void Trips::findPaths(std::span<const Vec2> positions, std::uint32_t tick, std::uint32_t budget) {
+    std::uint32_t left = budget;
+    while (left > 0) {
+        if (active_.id == kNone && !beginSearch(positions)) return;
+        std::uint64_t used = 0;
+        const nav::AStar::Status status = search_.run(left, used);
+        stats_.work += used;
+        left -= static_cast<std::uint32_t>(used);
+        if (status == nav::AStar::Status::Running) return; // it goes on next tick
+        Trip& t = trips_[active_.id];
+        if (t.object != kNone && t.stage == Stage::Waiting && t.request == active_.request) {
+            // A room is one open space: there is always a path.
+            search_.path(t.path);
+            for (std::uint32_t& cell : t.path) cell = toCity(village_.rooms[t.room], cell);
+            t.waypoint = t.path.size() > 1 ? 1 : 0;
+            t.stage = Stage::Inside;
+            t.checkTick = tick;
+            t.checkpoint = positions[active_.id];
+            ++stats_.served;
+            stats_.waits.push_back(tick - t.askedAt);
+        }
+        active_.id = kNone;
+    }
+}
+
+Vec2 Trips::desiredVelocity(std::uint32_t id, Vec2 position, bool& lost) {
+    Trip& t = trips_[id];
+    if (t.object == kNone || t.stage == Stage::Waiting) return {0.0f, 0.0f};
+    if (t.stage == Stage::ToRoom) {
+        const nav::FlowField& field = fields_[t.room];
+        return field.complete ? nav::directionVector(field.direction[grid_.cellAt(position)]) * steer::kMaxSpeed : Vec2{};
+    }
+    const Vec2 goal = grid_.center(village_.objects[t.object].cell);
+    const nav::PathTarget target = nav::followPath(grid_, t.path, t.waypoint, position, goal);
+    lost = target.lost;
+    return lost ? Vec2{} : nav::walkTowards(position, target.point, target.last);
+}
+
+TripEvent Trips::check(std::uint32_t id, Vec2 position, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    if (t.object == kNone || t.stage == Stage::Waiting) return TripEvent::None;
+    if (t.stage == Stage::ToRoom) {
+        if (insideRoom(t.room, grid_.cellAt(position))) return TripEvent::Entered;
+        if (!fields_[t.room].complete) t.checkTick = tick; // it has not been able to walk yet
+    } else if (lengthSquared(grid_.center(village_.objects[t.object].cell) - position) < kReachRadius * kReachRadius) {
+        return TripEvent::Arrived;
+    }
+    if (tick - t.checkTick < kProgressTicks) return TripEvent::None;
+    const bool stuck = lengthSquared(position - t.checkpoint) < kMinProgress * kMinProgress;
+    t.checkpoint = position;
+    t.checkTick = tick;
+    return stuck ? TripEvent::Stuck : TripEvent::None;
+}
+
+void Trips::handle(std::uint32_t id, TripEvent event, Vec2 position, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    if (event == TripEvent::Entered) {
+        askPath(id, tick);
+    } else if (event == TripEvent::Lost) {
+        ++stats_.replans;
+        askPath(id, tick);
+    } else if (event == TripEvent::Stuck) {
+        ++stats_.stuck;
+        stats_.stuckCells.push_back(grid_.cellAt(position));
+        if (t.stage == Stage::Inside) askPath(id, tick);
+    } else if (event == TripEvent::Arrived) {
+        ++stats_.arrivals;
+        stats_.trips.push_back({tick - t.startedAt, std::sqrt(lengthSquared(position - t.from))});
+        t.object = kNone;
+    }
+}
+
+} // namespace throng::village
