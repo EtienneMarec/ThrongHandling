@@ -546,6 +546,46 @@ def step4_ticks(n: int, quick: bool) -> tuple[int, int]:
     return 60, max(GRID_MIN_TICKS, min(full, round(full * 200_000 / n)))
 
 
+def step4_summary(rows: list[dict], speed_n: int) -> list[dict]:
+    """Budget and speedup per configuration, from the rows of results/step4/summary.csv."""
+    by_config: dict[str, list[dict]] = {}
+    for r in sorted(rows, key=lambda r: r["agents"]):
+        by_config.setdefault(r["config"], []).append(r)
+    one = next(r for r in by_config["t1"] if r["agents"] == speed_n)
+    summary = []
+    for tag, mine in by_config.items():
+        largest, crossing = stats.budget_crossing([(r["agents"], r["p99_us"]) for r in mine], BUDGET_US)
+        at = next(r for r in mine if r["agents"] == speed_n)
+        summary.append({"tag": tag, "threads": at["threads"], "cpus": at["cpus"], "largest": largest, "crossing": crossing,
+                        "speedup": one["median_us"] / at["median_us"], "median_us": at["median_us"], "p99_us": at["p99_us"]})
+    return summary
+
+
+def step4_figures(summary: list[dict], speed_n: int, runs: int, info: dict, suffix: str = "") -> None:
+    main_cfg = [s for s in summary if not s["tag"].endswith("ht")]
+    ht = [s for s in summary if s["tag"].endswith("ht")]
+    one = next(s for s in summary if s["tag"] == "t1")
+    sub_common = f"{runs} runs per point · {short_cpu(info['cpu'])}" + suffix
+    if one["crossing"]:
+        plot.versus_threads(
+            [(s["threads"], s["crossing"]) for s in main_cfg if s["crossing"]],
+            [(s["threads"], s["crossing"], "12 threads on the\n6 P-cores (hyperthreads)") for s in ht if s["crossing"]],
+            ideal_per_thread=one["crossing"], ylabel="agents with p99 under 4 ms", yfmt="agents",
+            title="Step 4 · agents that fit the 4 ms budget, by thread count",
+            subtitle="interpolated p99 crossing · threads on P-cores first, then E-cores, then hyperthreads · "
+                     + sub_common,
+            out=FIGURES / "step4_capacity.png",
+        )
+    plot.versus_threads(
+        [(s["threads"], s["speedup"]) for s in main_cfg],
+        [(s["threads"], s["speedup"], "12 threads on the\n6 P-cores (hyperthreads)") for s in ht],
+        ideal_per_thread=1.0, ylabel=f"speedup of the median tick at {speed_n:,} agents", yfmt="x",
+        title=f"Step 4 · speedup over 1 thread at {speed_n:,} agents",
+        subtitle="median tick time on 1 thread / on T threads · same placement as the budget figure · " + sub_common,
+        out=FIGURES / "step4_speedup.png",
+    )
+
+
 def step4(info: dict, quick: bool, valid: bool) -> bool:
     raw, out_dir = fresh_dirs("step4")
     tiers = sysinfo.thread_tiers()
@@ -613,19 +653,8 @@ def step4(info: dict, quick: bool, valid: bool) -> bool:
                                                    for n in agents),
                    "detail": f"{len(configs)} configurations x {len(agents)} agent counts"})
 
-    # Budget and speedup per configuration.
-    def of(tag: str) -> list[dict]:
-        return sorted((r for r in rows if r["config"] == tag), key=lambda r: r["agents"])
-
-    base = {r["agents"]: r["median_us"] for r in of("t1")}
     speed_n = SPEEDUP_AGENTS if SPEEDUP_AGENTS in agents else agents[-1]
-    summary = []
-    for tag, t, desc, _ in configs:
-        largest, crossing = stats.budget_crossing([(r["agents"], r["p99_us"]) for r in of(tag)], BUDGET_US)
-        at = next(r for r in of(tag) if r["agents"] == speed_n)
-        summary.append({"tag": tag, "threads": t, "cpus": desc, "largest": largest, "crossing": crossing,
-                        "speedup": base[speed_n] / at["median_us"], "median_us": at["median_us"],
-                        "p99_us": at["p99_us"]})
+    summary = step4_summary(rows, speed_n)
 
     lines = [f"# Step 4: the simd version on several threads", ""]
     if not valid:
@@ -654,29 +683,7 @@ def step4(info: dict, quick: bool, valid: bool) -> bool:
               "", PARALLEL_NOTE, ""]
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
-    suffix = "" if valid else NOT_A_RESULT
-    main_cfg = [s for s in summary if not s["tag"].endswith("ht")]
-    ht = [s for s in summary if s["tag"].endswith("ht")]
-    one = next(s for s in summary if s["tag"] == "t1")
-    sub_common = f"{runs} runs per point · {short_cpu(info['cpu'])}" + suffix
-    if one["crossing"]:
-        plot.versus_threads(
-            [(s["threads"], s["crossing"]) for s in main_cfg if s["crossing"]],
-            [(s["threads"], s["crossing"], "12 threads on the 6 P-cores (hyperthreads)") for s in ht if s["crossing"]],
-            ideal_per_thread=one["crossing"], ylabel="agents with p99 under 4 ms", yfmt="agents",
-            title="Step 4 · agents that fit the 4 ms budget, by thread count",
-            subtitle="interpolated p99 crossing · threads on P-cores first, then E-cores, then hyperthreads · "
-                     + sub_common,
-            out=FIGURES / "step4_capacity.png",
-        )
-    plot.versus_threads(
-        [(s["threads"], s["speedup"]) for s in main_cfg],
-        [(s["threads"], s["speedup"], "12 threads on the 6 P-cores (hyperthreads)") for s in ht],
-        ideal_per_thread=1.0, ylabel=f"speedup of the median tick at {speed_n:,} agents", yfmt="x",
-        title=f"Step 4 · speedup over 1 thread at {speed_n:,} agents",
-        subtitle="median tick time on 1 thread / on T threads · same placement as the budget figure · " + sub_common,
-        out=FIGURES / "step4_speedup.png",
-    )
+    step4_figures(summary, speed_n, runs, info, "" if valid else NOT_A_RESULT)
     return all(c["passed"] for c in checks)
 
 # --------------------------------------------------------------------------------------------
@@ -1421,7 +1428,12 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
 
 
 def step8(info: dict, quick: bool, valid: bool) -> bool:
-    """The chart of the project, redrawn from the versioned CSVs of the other steps. Measures nothing."""
+    """The chart of the project and those of step 4, redrawn from the versioned CSVs. Measures nothing."""
+    step4_rows = [{**r, "threads": int(r["threads"]), "agents": int(r["agents"]), "median_us": float(r["median_us"]),
+                   "p99_us": float(r["p99_us"])}
+                  for r in csv.DictReader((RESULTS / "step4" / "summary.csv").open(newline="", encoding="utf-8"))]
+    step4_info = json.loads((RESULTS / "step4" / "machine.json").read_text(encoding="utf-8"))
+    step4_figures(step4_summary(step4_rows, SPEEDUP_AGENTS), SPEEDUP_AGENTS, int(step4_rows[0]["runs"]), step4_info)
 
     def crossing(file: str, agents_from: int = 0, **where: str) -> float | None:
         path = RESULTS / file

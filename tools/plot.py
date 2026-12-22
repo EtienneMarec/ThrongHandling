@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import matplotlib
 
 matplotlib.use("Agg")
@@ -209,7 +210,7 @@ def versus_threads(
     ax.plot(ideal_t, ideal_v, color=REFERENCE, linewidth=1.2, linestyle=(0, (4, 3)))
     label_box = {"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"}
     # Label the ideal line where it is still inside the plot.
-    ideal_label_t = min(top_t, top_v * 1.05 / ideal_per_thread)
+    ideal_label_t = min(top_t, top_v * 1.16 / ideal_per_thread)
     ax.annotate("ideal: 1 thread × threads", (ideal_label_t, ideal_per_thread * ideal_label_t), xytext=(8, -2),
                 textcoords="offset points", ha="left", va="center", color=TEXT_SECONDARY, fontsize=9,
                 bbox=label_box)
@@ -224,7 +225,9 @@ def versus_threads(
         ax.plot([x], [y], linestyle="none", marker="o", markersize=7, markerfacecolor="white", markeredgecolor=color,
                 markeredgewidth=2)
         value = _agents_value(y) if yfmt == "agents" else f"{y:.2f}×"
-        ax.annotate(f"{value}: {name}", (x, y), xytext=(0, -16), textcoords="offset points", ha="center",
+        above = y > float(np.interp(x, t, v))  # on the side of the point away from the curve
+        ax.annotate(f"{value}: {name}", (x, y), xytext=(0, 10 if above else -10), textcoords="offset points", ha="center",
+                    va="bottom" if above else "top",
                     color=TEXT_PRIMARY, fontsize=8, bbox=label_box)
 
     ax.set_xlim(0, top_t + 1)
