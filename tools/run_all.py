@@ -1579,6 +1579,8 @@ DAY_CRITERIA = [  # what, column, worst of the seeds, passes if, how to print it
     ("less than 5 % of the waking time blocked on the way", "blocked_share", max, lambda v: v < 0.05, "{:.1%}"),
     ("less than 5 % of the waking time with nothing to do", "idle_share", max, lambda v: v < 0.05, "{:.1%}"),
     ("at most 1 action given up without cause, per person", "dropped_per_person", max, lambda v: v <= 1, "{:.2f}"),
+    # With the need to wash, added to the three architectures afterwards (B1f); fixed before its first run.
+    ("at least 95 % wash in the day", "washed_share", min, lambda v: v >= 0.95, "{:.1%}"),
 ]
 
 
@@ -1613,7 +1615,7 @@ def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
             cells.append(f"{'PASS' if ok(v) else 'FAIL'}, {text.format(v)}")
         table.append(f"| {what} | " + " | ".join(cells) + " |")
     hours = ["| Hours per person, median seed | " + " | ".join(name for _, name in MINDS) + " |", "|---|" + "---:|" * len(MINDS)]
-    for key, name in [("sleep_h", "asleep"), ("work_h", "at work"), ("eat_h", "eating"), ("meet_h", "with others"),
+    for key, name in [("sleep_h", "asleep"), ("work_h", "at work"), ("eat_h", "eating"), ("meet_h", "with others"), ("wash_h", "washing"),
                       ("walk_h", "walking"), ("idle_h", "nothing to do")]:
         hours.append(f"| {name} | " + " | ".join(f"{median_of([float(r[key]) for r in mine[i]]):.1f}" for i, _ in MINDS) + " |")
     # The control has to fail on needs or on work, otherwise the criteria prove nothing.

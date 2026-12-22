@@ -77,6 +77,7 @@ Choice decideStateMachine(const Situation& s) {
         if (timeToWork(s)) return goOn(s);
         break;
     case Action::Meet:
+    case Action::Wash:
     case Action::Idle: break;
     }
     // The action is over, or can be interrupted.

@@ -75,7 +75,7 @@ public:
     std::string check() const;
 
 private:
-    static std::uint32_t groupOf(std::uint32_t room, Need need) { return room * 4 + static_cast<std::uint32_t>(need); }
+    static std::uint32_t groupOf(std::uint32_t room, Need need) { return room * kNeeds + static_cast<std::uint32_t>(need); }
 
     std::vector<std::uint8_t> places_, taken_; // by object
     std::vector<std::uint32_t> group_;         // by object: its room and need

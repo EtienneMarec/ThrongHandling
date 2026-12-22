@@ -19,9 +19,10 @@ namespace throng::village {
 inline constexpr std::uint32_t kNone = 0xFFFFFFFFu;
 
 enum class Role : std::uint8_t { Square, Home, Workshop, Tavern };
-enum class Need : std::uint8_t { Hunger, Sleep, Social, Work };
-enum class ObjectKind : std::uint8_t { Bed, Workplace, Counter, Table, Bench };
-inline constexpr std::uint32_t kObjectKinds = 5;
+enum class Need : std::uint8_t { Hunger, Sleep, Social, Work, Wash };
+inline constexpr std::uint32_t kNeeds = 5;
+enum class ObjectKind : std::uint8_t { Bed, Workplace, Counter, Table, Bench, Washstand };
+inline constexpr std::uint32_t kObjectKinds = 6;
 
 // What a kind of object offers. Times are in minutes of the village.
 struct Offer {
@@ -36,6 +37,7 @@ inline constexpr Offer kOffers[kObjectKinds] = {
     {Need::Hunger, 1.0f / 30.0f, 30},  // counter
     {Need::Social, 1.0f / 90.0f, 60},  // table
     {Need::Social, 1.0f / 180.0f, 30}, // bench: closer, but slower
+    {Need::Wash, 1.0f / 15.0f, 15},    // washstand
 };
 constexpr const Offer& offer(ObjectKind kind) { return kOffers[static_cast<std::uint32_t>(kind)]; }
 
@@ -72,10 +74,11 @@ struct Inhabitant {
 inline constexpr float kMaxCommute = 100.0f;            // m, from bed to workplace in a straight line
 inline constexpr std::uint32_t kBuildingsPerTavern = 10;
 inline constexpr std::uint32_t kCounterEvery = 8;       // one object in 8 of homes and workshops is a counter
+inline constexpr std::uint32_t kWashstandEvery = 16;    // one object in 16 of homes is a washstand
 // In the evening everyone wants a seat at the same time.
 inline constexpr std::uint32_t kHomeTableEvery = 3;     // one object in 3 of homes is a table
 inline constexpr std::uint32_t kBenchEvery = 8;         // one cell in 8 of the squares is a bench
-inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlaces = 2;
+inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlaces = 2, kWashstandPlaces = 3;
 
 struct Village {
     NavGrid grid;

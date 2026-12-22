@@ -24,7 +24,7 @@ std::uint32_t draw(std::uint32_t id, std::uint32_t tick, std::uint32_t stream, s
 bool belongs(ObjectKind kind, Role role) {
     switch (role) {
     case Role::Square: return kind == ObjectKind::Bench;
-    case Role::Home: return kind == ObjectKind::Bed || kind == ObjectKind::Counter || kind == ObjectKind::Table;
+    case Role::Home: return kind == ObjectKind::Bed || kind == ObjectKind::Counter || kind == ObjectKind::Table || kind == ObjectKind::Washstand;
     case Role::Workshop: return kind == ObjectKind::Workplace || kind == ObjectKind::Counter;
     case Role::Tavern: return kind == ObjectKind::Counter || kind == ObjectKind::Table;
     }

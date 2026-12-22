@@ -24,7 +24,7 @@ ScenarioConfig smallVillage(std::uint64_t seed) {
 
 const std::vector<Candidate> kPlaces = {{0, Action::Sleep, 10.0f, 0.002f}, {1, Action::Work, 20.0f, 0.002f},
                                         {2, Action::Eat, 9.0f, 0.03f},     {3, Action::Eat, 2.0f, 0.03f},
-                                        {4, Action::Meet, 5.0f, 0.01f}};
+                                        {4, Action::Meet, 5.0f, 0.01f},    {5, Action::Wash, 4.0f, 0.06f}};
 
 // Works from 8:00.
 Situation at(std::uint32_t hour, std::uint32_t minute, Needs needs, Action action = Action::Idle, std::uint32_t object = kNone) {
@@ -82,7 +82,7 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
 TEST_CASE("village day: the tree and the state machine only differ for the starving") {
     std::mt19937_64 rng(1);
     const auto unit = [&] { return static_cast<float>(rng() >> 40) / static_cast<float>(1 << 24); };
-    constexpr std::uint32_t kObjectOf[] = {kNone, 0, 1, 2, 4}; // of kPlaces, by action
+    constexpr std::uint32_t kObjectOf[] = {kNone, 0, 1, 2, 4, 5}; // of kPlaces, by action
     std::uint32_t fed = 0, starving = 0, atWork = 0;           // situations where they differ
     for (int i = 0; i < 500'000; ++i) {
         std::vector<Candidate> places;
@@ -91,7 +91,7 @@ TEST_CASE("village day: the tree and the state machine only differ for the starv
             if (rng() % 20 != 0) places.push_back(c); // sometimes there is no room
         }
         const auto action = static_cast<std::uint32_t>(rng() % kActions);
-        Situation s = at(static_cast<std::uint32_t>(rng() % 24), static_cast<std::uint32_t>(rng() % 60), {unit(), unit(), unit()},
+        Situation s = at(static_cast<std::uint32_t>(rng() % 24), static_cast<std::uint32_t>(rng() % 60), {unit(), unit(), unit(), unit()},
                          static_cast<Action>(action), kObjectOf[action]);
         s.arrived = rng() % 2 != 0;
         s.candidates = places;
@@ -116,7 +116,7 @@ TEST_CASE("village day: the random control only chooses between two actions, amo
         s.random = std::uint64_t{i * 4294967u} << 32;
         ++chosen[decideRandom(s).object];
     }
-    CHECK(*std::min_element(chosen.begin(), chosen.end()) > 150);
+    CHECK(*std::min_element(chosen.begin(), chosen.end()) > 125);
 }
 
 // What they measure is checked by a quick run of the step: python tools/run_all.py --quick --steps b1e.
@@ -162,7 +162,7 @@ TEST_CASE("village life: no conflict at any tick, every minute accounted for, sa
         std::uint64_t eating = 0, walking = 0;
         for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
             const DayLog& l = sim.log(id);
-            wrong += l.asleep + l.working + l.eating + l.meeting + l.walking + l.idle != kTicks;
+            wrong += l.asleep + l.working + l.eating + l.meeting + l.washing + l.walking + l.idle != kTicks;
             eating += l.eating;
             walking += l.walking;
         }

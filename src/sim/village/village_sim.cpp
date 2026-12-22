@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace throng::village {
 
@@ -12,7 +13,7 @@ namespace {
 
 // Streams, added to steer::kVillageBase.
 constexpr std::uint32_t kOffsetX = 20, kOffsetY = 21, kWorkStart = 30, kFirstHunger = 31, kFirstSleep = 32, kFirstSocial = 33,
-                        kDecision = 34;
+                        kDecision = 34, kFirstClean = 35;
 
 constexpr std::uint32_t kEarliestStart = 420, kStartSpread = 121; // work starts between 7:00 and 9:00
 
@@ -20,8 +21,16 @@ constexpr std::uint32_t kEarliestStart = 420, kStartSpread = 121; // work starts
 constexpr float kHungerLoss = 1.0f / 600.0f, kHungerLossAsleep = 1.0f / 1800.0f;
 constexpr float kSleepLoss = 1.0f / 960.0f;
 constexpr float kSocialLoss = 1.0f / 1440.0f;
+constexpr float kCleanLoss = 1.0f / 1440.0f;
 
-constexpr std::uint32_t kPerNeed = 7;  // candidates for a meal, and for company
+// What people look for around them, and how many candidates at most.
+struct Search {
+    Need need;
+    Action action;
+    std::uint32_t most;
+};
+constexpr Search kSearches[] = {{Need::Hunger, Action::Eat, 5}, {Need::Social, Action::Meet, 5}, {Need::Wash, Action::Wash, 4}};
+static_assert(2 + kSearches[0].most + kSearches[1].most + kSearches[2].most <= kMaxCandidates); // with a bed and a workplace
 constexpr std::uint32_t kPerRoom = 3;  // of them in one room at most: several rooms to choose from
 constexpr float kDetour = 1.4f;        // length of a trip over the straight line, about
 constexpr float kMetersPerMinute = steer::kMaxSpeed * static_cast<float>(kTicksPerMinute) * kDt;
@@ -47,7 +56,8 @@ VillageSimulation::VillageSimulation(const ScenarioConfig& scenario, const RunOp
         Person& p = people_[id];
         p.workStart = kEarliestStart + static_cast<std::uint32_t>(draw(id, kWorkStart, 0.0f, static_cast<float>(kStartSpread)));
         // In bed since 10 h before work, about.
-        p.needs = {draw(id, kFirstHunger, 0.4f, 0.8f), draw(id, kFirstSleep, 0.6f, 0.8f), draw(id, kFirstSocial, 0.3f, 0.9f)};
+        p.needs = {draw(id, kFirstHunger, 0.4f, 0.8f), draw(id, kFirstSleep, 0.6f, 0.8f), draw(id, kFirstSocial, 0.3f, 0.9f),
+                   draw(id, kFirstClean, 0.3f, 0.9f)};
         p.action = Action::Sleep;
         p.arrived = true;
     }
@@ -61,6 +71,7 @@ Action VillageSimulation::actionOf(std::uint32_t object) const {
     case Need::Sleep: return Action::Sleep;
     case Need::Social: return Action::Meet;
     case Need::Work: return Action::Work;
+    case Need::Wash: return Action::Wash;
     }
     return Action::Idle;
 }
@@ -94,11 +105,11 @@ void VillageSimulation::buildDirectory() {
         });
         directory_.roomsByDistance.insert(directory_.roomsByDistance.end(), order.begin(), order.end());
     }
-    for (std::uint32_t k = 0; k < 2; ++k) {
+    for (std::uint32_t k = 0; k < std::size(kSearches); ++k) {
         for (std::uint32_t r = 0; r < n; ++r) {
             directory_.start[k].push_back(static_cast<std::uint32_t>(directory_.objects[k].size()));
             for (std::uint32_t o = 0; o < village_.objects.size(); ++o)
-                if (village_.objects[o].room == r && actionOf(o) == (k == 0 ? Action::Eat : Action::Meet)) directory_.objects[k].push_back(o);
+                if (village_.objects[o].room == r && actionOf(o) == kSearches[k].action) directory_.objects[k].push_back(o);
         }
         directory_.start[k].push_back(static_cast<std::uint32_t>(directory_.objects[k].size()));
     }
@@ -117,6 +128,7 @@ void VillageSimulation::advance(std::uint32_t id, std::uint32_t tick) {
     n.hunger = unit(n.hunger + (uses && p.action == Action::Eat ? gain : -(asleep ? kHungerLossAsleep : kHungerLoss) * minutes));
     n.sleep = unit(n.sleep + (asleep ? gain : -kSleepLoss * minutes));
     n.social = unit(n.social + (uses && p.action == Action::Meet ? gain : -kSocialLoss * minutes));
+    n.clean = unit(n.clean + (uses && p.action == Action::Wash ? gain : -kCleanLoss * minutes));
 
     const bool shift = onShift(minuteAt(p.since), p.workStart);
     if (shift) log.shift += ticks;
@@ -129,6 +141,7 @@ void VillageSimulation::advance(std::uint32_t id, std::uint32_t tick) {
             break;
         case Action::Eat: log.eating += ticks; break;
         case Action::Meet: log.meeting += ticks; break;
+        case Action::Wash: log.washing += ticks; break;
         case Action::Idle: break;
         }
     } else if (p.action != Action::Idle) {
@@ -154,19 +167,20 @@ std::uint32_t VillageSimulation::findCandidates(std::uint32_t id, std::uint64_t 
     add(village_.inhabitants[id].workplace, Action::Work);
     const auto rooms = static_cast<std::uint32_t>(village_.rooms.size());
     const std::uint32_t* order = &directory_.roomsByDistance[std::size_t{directory_.nearestRoom[g.cellAt(here)]} * rooms];
-    for (std::uint32_t k = 0; k < 2; ++k) {
+    for (std::uint32_t k = 0; k < std::size(kSearches); ++k) {
+        const Search& search = kSearches[k];
         std::uint32_t found = 0;
-        for (std::uint32_t rank = 0; rank < rooms && found < kPerNeed; ++rank) {
+        for (std::uint32_t rank = 0; rank < rooms && found < search.most; ++rank) {
             const std::uint32_t begin = directory_.start[k][order[rank]], size = directory_.start[k][order[rank] + 1] - begin;
             // In the evening every seat is taken: full rooms must cost nothing.
-            if (reservations_.openInRoom(order[rank], k == 0 ? Need::Hunger : Need::Social) == 0) continue;
+            if (reservations_.openInRoom(order[rank], search.need) == 0) continue;
             // From a random object, so that people do not all ask for the same one.
             const auto first = static_cast<std::uint32_t>((random & 0xFFFFFFFFu) * size >> 32);
             std::uint32_t inRoom = 0;
-            for (std::uint32_t i = 0; i < size && inRoom < kPerRoom && found < kPerNeed; ++i) {
+            for (std::uint32_t i = 0; i < size && inRoom < kPerRoom && found < search.most; ++i) {
                 const std::uint32_t object = directory_.objects[k][begin + (first + i) % size];
                 if (!reservations_.hasRoom(object)) continue;
-                add(object, k == 0 ? Action::Eat : Action::Meet);
+                add(object, search.action);
                 ++inRoom;
                 ++found;
             }
@@ -229,6 +243,7 @@ void VillageSimulation::stepMinds() {
         // Given up before the end: on the way, or before the need was served. Going to work on time is not a whim.
         const bool served = p.action == Action::Sleep ? p.needs.sleep >= 0.9f
                             : p.action == Action::Eat ? p.needs.hunger >= 0.9f
+                            : p.action == Action::Wash ? p.needs.clean >= 0.9f
                             : p.action == Action::Meet ? p.needs.social >= 0.9f || now - p.usedSince >= 30 * kTicksPerMinute
                                                        : !onShift(minuteAt(now), p.workStart);
         if (p.action != Action::Idle && next != Action::Work && !(p.arrived && served)) ++logs_[q.inhabitant].dropped;
@@ -279,7 +294,9 @@ std::uint64_t VillageSimulation::stateHash() const {
     for (std::uint32_t id = 0; id < agentCount(); ++id) {
         const Person& p = people_[id];
         const Vec2 position = walkers_.position(id), velocity = walkers_.velocity(id);
-        for (const float v : {position.x, position.y, velocity.x, velocity.y, p.needs.hunger, p.needs.sleep, p.needs.social}) h.f32(v);
+        for (const float v : {position.x, position.y, velocity.x, velocity.y, p.needs.hunger, p.needs.sleep, p.needs.social,
+                              p.needs.clean})
+            h.f32(v);
         h.byte(static_cast<std::uint8_t>(p.action));
         h.byte(p.arrived);
     }

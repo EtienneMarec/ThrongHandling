@@ -108,7 +108,7 @@ void giveRoles(std::vector<Building>& blocks, std::uint64_t seed) {
 
 // Beds or workplaces: one object per cell at most, no more objects than needed, and places for everyone.
 struct Supply {
-    std::uint64_t cells = 0;   // of all the buildings of the role, counters excepted
+    std::uint64_t cells = 0;   // of all the buildings of the role, counters, tables and washstands excepted
     std::uint64_t objects = 0;
     std::uint32_t places = 0;  // per object
     std::uint64_t next = 0;    // index of the next cell
@@ -121,6 +121,8 @@ struct Supply {
 };
 
 bool isCounter(std::size_t indexInBuilding) { return indexInBuilding % kCounterEvery == kCounterEvery / 2; }
+bool isWashstand(Role role, std::size_t indexInBuilding) { return role == Role::Home && indexInBuilding % kWashstandEvery == 1; }
+// The two rules above come first.
 bool isHomeTable(Role role, std::size_t indexInBuilding) { return role == Role::Home && indexInBuilding % kHomeTableEvery == 0; }
 
 void placeObjects(Village& v, std::uint32_t inhabitants) {
@@ -130,7 +132,7 @@ void placeObjects(Village& v, std::uint32_t inhabitants) {
         cells.push_back(roomCells(v.grid, b));
         if (b.role != Role::Home && b.role != Role::Workshop) continue;
         Supply& s = b.role == Role::Home ? beds : workplaces;
-        for (std::size_t i = 0; i < cells.back().size(); ++i) s.cells += !isCounter(i) && !isHomeTable(b.role, i);
+        for (std::size_t i = 0; i < cells.back().size(); ++i) s.cells += !isCounter(i) && !isWashstand(b.role, i) && !isHomeTable(b.role, i);
     }
     beds.plan(inhabitants);
     workplaces.plan(inhabitants);
@@ -153,6 +155,8 @@ void placeObjects(Village& v, std::uint32_t inhabitants) {
                 else add(cell, ObjectKind::Table, kTablePlaces);
             } else if (isCounter(i)) {
                 add(cell, ObjectKind::Counter, kCounterPlaces);
+            } else if (isWashstand(b.role, i)) {
+                add(cell, ObjectKind::Washstand, kWashstandPlaces);
             } else if (isHomeTable(b.role, i)) {
                 add(cell, ObjectKind::Table, kTablePlaces);
             } else {

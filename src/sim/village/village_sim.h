@@ -8,7 +8,7 @@
 #include <span>
 #include <vector>
 
-// Track B1: people who live a whole day. Everyone has three needs and working hours, decides every 30 ticks (in turn by id),
+// Track B1: people who live a whole day. Everyone has four needs and working hours, decides every 30 ticks (in turn by id),
 // or at once when they arrive, are refused a place or lose it, asks for a place, walks there and uses it.
 //
 // A tick:
@@ -28,7 +28,7 @@ inline constexpr std::uint32_t kPatienceTicks = 90 * kTicksPerMinute; // a place
 
 // What each inhabitant has done since the start of the count, in ticks unless said otherwise.
 struct DayLog {
-    std::uint32_t asleep = 0, working = 0, eating = 0, meeting = 0, walking = 0, idle = 0;
+    std::uint32_t asleep = 0, working = 0, eating = 0, meeting = 0, washing = 0, walking = 0, idle = 0;
     std::uint32_t stuck = 0;          // part of walking
     std::uint32_t shift = 0;          // working hours seen
     std::uint32_t atWork = 0;         // part of them spent using the workplace
@@ -100,7 +100,8 @@ private:
     struct Directory {
         std::vector<std::uint32_t> nearestRoom;          // by cell
         std::vector<std::uint32_t> roomsByDistance;      // [room * rooms + rank]
-        std::vector<std::uint32_t> start[2], objects[2]; // eat, meet: objects[start[room] .. start[room + 1]) of a room
+        // By kind of search (kSearches): objects[start[room] .. start[room + 1]) of a room.
+        std::vector<std::uint32_t> start[3], objects[3];
     };
 
     static std::uint32_t minuteAt(std::uint32_t tick) { return (kStartMinute + tick / kTicksPerMinute) % kMinutesPerDay; }

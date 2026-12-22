@@ -11,15 +11,15 @@
 
 namespace throng::village {
 
-enum class Action : std::uint8_t { Idle, Sleep, Work, Eat, Meet };
-inline constexpr std::uint32_t kActions = 5;
+enum class Action : std::uint8_t { Idle, Sleep, Work, Eat, Meet, Wash };
+inline constexpr std::uint32_t kActions = 6;
 
 inline constexpr std::uint32_t kMinutesPerDay = 1440;
 inline constexpr std::uint32_t kHalfShift = 240, kBreak = 60; // two halves of 4 h, with an hour in between
 inline constexpr std::uint32_t kShift = 2 * kHalfShift + kBreak;
 
 struct Needs {
-    float hunger = 1.0f, sleep = 1.0f, social = 1.0f; // from 0 (urgent) to 1 (satisfied)
+    float hunger = 1.0f, sleep = 1.0f, social = 1.0f, clean = 1.0f; // from 0 (urgent) to 1 (satisfied)
 };
 
 // A place that has room.
@@ -40,7 +40,7 @@ struct Situation {
     std::uint32_t object = kNone;
     bool arrived = false;
     std::uint32_t usedMinutes = 0;
-    // The places it can choose among: its bed and its workplace first, then the nearest counters, tables and benches.
+    // The places it can choose among: its bed and its workplace first, then the nearest objects for the other needs.
     std::span<const Candidate> candidates;
     std::uint64_t random = 0; // drawn for this decision
 };

@@ -84,8 +84,8 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
     sim.endCount();
 
     const double n = sim.agentCount();
-    double asleep = 0, working = 0, eating = 0, meeting = 0, walking = 0, idle = 0, stuck = 0, dropped = 0, refused = 0;
-    std::uint32_t starved = 0, slept = 0, worked = 0, longestStarving = 0;
+    double asleep = 0, working = 0, eating = 0, meeting = 0, washing = 0, walking = 0, idle = 0, stuck = 0, dropped = 0, refused = 0;
+    std::uint32_t starved = 0, slept = 0, worked = 0, washed = 0, longestStarving = 0;
     std::vector<double> presence;
     for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
         const DayLog& l = sim.log(id);
@@ -93,6 +93,7 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
         working += l.working;
         eating += l.eating;
         meeting += l.meeting;
+        washing += l.washing;
         walking += l.walking;
         idle += l.idle;
         stuck += l.stuck;
@@ -101,20 +102,21 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
         longestStarving = std::max(longestStarving, l.longestStarving);
         starved += l.longestStarving > 3 * kHour;
         slept += l.asleep >= 6 * kHour;
+        washed += l.washing >= 5 * kTicksPerMinute;
         presence.push_back(l.shift == 0 ? 1.0 : static_cast<double>(l.atWork) / l.shift);
         worked += presence.back() >= 0.8;
     }
     std::sort(presence.begin(), presence.end());
-    const double awake = working + eating + meeting + walking + idle;
+    const double awake = working + eating + meeting + washing + walking + idle;
     std::ostringstream row;
     row << o.impl << ',' << sim.agentCount() << ',' << o.scenario.seed << ',' << o.run.threads << ',' << conflicts << ','
-        << starved << ',' << static_cast<double>(longestStarving) / kHour << ',' << slept / n << ',' << worked / n << ','
+        << starved << ',' << static_cast<double>(longestStarving) / kHour << ',' << slept / n << ',' << worked / n << ',' << washed / n << ','
         << quantile(presence, 0.1) << ',' << stuck / awake << ',' << idle / awake << ',' << dropped / n << ',' << refused / n
-        << ',' << asleep / n / kHour << ',' << working / n / kHour << ',' << eating / n / kHour << ',' << meeting / n / kHour
+        << ',' << asleep / n / kHour << ',' << working / n / kHour << ',' << eating / n / kHour << ',' << meeting / n / kHour << ',' << washing / n / kHour
         << ',' << walking / n / kHour << ',' << idle / n / kHour << ',' << most << ',' << longestWait(*sim.navStats()) << ','
         << std::hex << std::setw(16) << std::setfill('0') << sim.stateHash();
-    return write(o, "impl,agents,seed,threads,conflict_ticks,starved_3h,longest_starving_h,slept_6h_share,worked_80_share,"
-                    "presence_p10,blocked_share,idle_share,dropped_per_person,refused_per_person,sleep_h,work_h,eat_h,meet_h,"
+    return write(o, "impl,agents,seed,threads,conflict_ticks,starved_3h,longest_starving_h,slept_6h_share,worked_80_share,washed_share,"
+                    "presence_p10,blocked_share,idle_share,dropped_per_person,refused_per_person,sleep_h,work_h,eat_h,meet_h,wash_h,"
                     "walk_h,idle_h,most_on_ground,longest_path_wait_ticks,final_state", row.str(), out, err);
 }
 
