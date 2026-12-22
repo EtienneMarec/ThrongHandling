@@ -9,6 +9,7 @@ namespace {
 constexpr float kHungry = 0.5f;    // time for a meal
 constexpr float kStarving = 0.1f;  // leaves work for it
 constexpr float kFull = 0.95f;     // enough
+constexpr float kDirty = 0.4f;     // time to wash
 constexpr float kExhausted = 0.05f;
 constexpr std::uint32_t kBedBefore = 600; // goes to bed 10 h before work
 constexpr std::uint32_t kReadyBefore = 15; // minutes kept in hand on the way to work
@@ -76,13 +77,16 @@ Choice decideStateMachine(const Situation& s) {
         if (s.needs.hunger < kStarving && start(s, Action::Eat, next)) return next;
         if (timeToWork(s)) return goOn(s);
         break;
-    case Action::Meet:
     case Action::Wash:
+        if (s.needs.clean < kFull) return goOn(s);
+        break;
+    case Action::Meet:
     case Action::Idle: break;
     }
     // The action is over, or can be interrupted.
     if (timeToWork(s) && start(s, Action::Work, next)) return next;
     if (s.needs.hunger < kHungry && start(s, Action::Eat, next)) return next;
+    if (s.needs.clean < kDirty && start(s, Action::Wash, next)) return next;
     if (timeToSleep(s) && start(s, Action::Sleep, next)) return next;
     if (start(s, Action::Meet, next)) return next;
     return {};
