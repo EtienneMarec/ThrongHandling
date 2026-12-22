@@ -1090,3 +1090,21 @@ one yet: the times below come from a busy machine and only show orders of magnit
   tick. Tasks of 32 now.
 - Neither changes a choice: a whole day ends in the published state (seed 1, state machine and utility AI), and the four ways to
   choose pick the same places at the 8 hours.
+
+## 2026-12-22 — Track B1e: the cost of a day, on an idle machine
+
+`results/b1e/report.md`: 10,000 people, seed 1, levels of detail of step 7, every tick of 24 h, three runs, load of 8 % before.
+
+- **The village fits the budget with room to spare**: p99 of the tick from 0.72 to 0.79 ms on 6 threads for the three architectures,
+  for 4 ms allowed, and 3.00 ms on one thread (state machine). This is far below the city of step 7 because most people are busy
+  with an object, where they cost nothing: only those who walk avoid each other.
+- **Deciding is cheap**: 0.013 to 0.016 ms per tick at the median, 0.072 ms at worst at p99 (utility AI), for 0.4 ms allowed. On one
+  thread the state machine spends 5 % of the tick on it.
+- On the same situations a state machine takes 13 ns per decision, the behavior tree 34 and the utility AI 34. **The guess was wrong**: the
+  utility AI was expected to cost 5 to 20 times the state machine, it costs 2.7 times. And finding the candidates, the same for
+  all, takes 125 ns: four times the most expensive choice. The architecture is not where the time goes, so it can be
+  chosen for how easy it is to change.
+- The tick times do not rank the architectures: two runs of the same one differ by up to 20 %, more than the gap between them.
+- Rush hours show: 0.83 ms of p99 from 12:00, when everyone goes to eat, 0.36 ms in the middle of the night.
+- Limits: one seed; and the criteria on the quality of the day were judged in full simulation, this cost with levels of detail. What
+  the levels of detail change to a whole day has not been measured.

@@ -85,7 +85,8 @@ the easiest to change? The criteria were fixed before the code.
 | B1a | Homes, workshops, taverns; 10,000 to 13,000 objects that say what they offer; reservations | no conflict on random requests, same bits on 1, 2 and 6 threads | done (tests) |
 | B1b | A flow field per room, then a path inside | everyone arrives at rush hour, time blocked | done (`results/b1b`): 10,000 of 10,000 on five seeds, 3.1 % of the walking time blocked at worst |
 | B1c, B1d | Needs, working hours, reservations; state machine, behavior tree, utility AI, random control | seven criteria over a day of 24 h, five seeds | done (`results/b1d`): the three architectures pass, the control fails |
-| B1e | Cost of the decisions and of the whole tick, a need added to the three, video of a day | 4 ms at p99, 0.4 ms for the decisions, lines changed | to do |
+| B1e | Cost of the decisions and of the whole tick | p99 of at most 4 ms, and 0.4 ms for the decisions | done (`results/b1e`): at most 0.79 ms on 6 threads and 3.00 ms on 1, decisions 0.072 ms at worst; 13 ns per decision for the state machine, 34 for the two others |
+| B1f | A need added to the three, video of a day | lines and places changed | to do |
 
 ## Determinism
 
