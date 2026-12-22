@@ -27,6 +27,7 @@ import door_video
 import plot
 import stats
 import sysinfo
+import village_video
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "vs2022"
