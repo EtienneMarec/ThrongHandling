@@ -836,3 +836,50 @@ What the video shows that the numbers do not:
 - With separation, agents are pushed over the edge of the walls: only their center is stopped, their body is not.
 - ORCA jams and clears in bursts: 137 agents arrive in the first 64 s, 9 in the next 48 s, 39 in the last 8 s.
 - RVO freezes in the first seconds: 4 agents arrive in 120 s.
+
+## 2026-12-22 — Step 7: levels of detail
+
+`--lod-near`, `--lod-middle`, `--lod-far` for the ORCA city (`sim/city/lod.h`): the farther an agent is from the camera (the middle of
+the world), the less often it decides: every tick, every 4 ticks, every 16 ticks, then abstract (every 16 ticks, along its flow field at
+0.8 of its speed, without neighbors). Everybody moves at every tick, stopped by the walls. Turns are taken by agent id. Same bits as
+the scalar version for 1, 2 and 6 threads; without levels, same bits as before.
+
+### Is a difference real? The noise floor
+A crowd is chaotic: change one agent and a minute later everybody is elsewhere. So the full simulation is compared with itself, with
+the few agents in the corners (more than 190 m away) deciding every 4 ticks. That alone moves 4.6 % of the agents to another tile
+of the density map. First try, dropped: a path budget 2 units larger. It gave the same bits, a field takes as many ticks to build.
+
+### Speed of an abstract agent
+Kept at 0.8 of the wanted speed. With everybody abstract (seeds 101 and 102): 5 % more arrivals than the full simulation and a useful
+speed 8 % lower. No single speed fits both.
+
+### Settings (seeds 101–103, medians)
+
+| Distances: 1/4, 1/16, abstract | Arrivals | Given up | Misplaced agents | Neighbor tests per agent |
+|---|---:|---:|---:|---:|
+| full | 0.212 | 0.133 | – | 88.3 |
+| 40 m, –, – | 0.205 | 0.175 | 5.0 % | 36.2 |
+| 40, 80, – | 0.192 | 0.199 | 6.6 % | 29.2 |
+| 40, 80, 120 | 0.184 | 0.247 | 7.4 % | 25.6 |
+| 40, –, 80 (added) | 0.195 | 0.116 | 8.9 % | 24.1 |
+| –, –, 40 | 0.232 | 0.014 | 10.7 % | 13.0 |
+
+The last one is out: agents come into view on top of each other (overlap depth p99 40.6 cm within 40 m). A ring of 1/4 between the
+abstract agents and the camera is enough to pull them apart (under 2 cm).
+
+### Result, seeds 1–5, 20,000 agents (`results/step7/report.md`)
+
+| Setting | Arrivals | Useful speed | Misplaced (noise 4.6 %) | Overlaps near the camera | Neighbor tests | Error criteria |
+|---|---:|---:|---:|---:|---:|---|
+| 1/4 | −6.8 % | 0.0 % | 5.3 % | 1.18 times | −62 % | PASS |
+| 1/4, 1/16 | −14.1 % | −0.7 % | 6.1 % | 1.11 times | −73 % | FAIL (arrivals) |
+| 1/4, 1/16, abstract | −14.5 % | −3.8 % | 7.5 % | 0.85 times | −75 % | FAIL (arrivals) |
+| 1/4, abstract | −6.7 % | −6.0 % | 8.4 % | 0.79 times | −79 % | PASS |
+
+- **ORCA every 16 ticks is the worst of both**: it still looks at the others, but too late, and agents block each other. Not
+  looking at them at all, far away, is both cheaper and closer to the full simulation.
+- Not in the criteria, but seen: with 1/4 alone, 31 % more routes are given up than in the full simulation; with 1/4 and abstract, 46 % fewer,
+  since abstract agents cannot block each other. The levels keep the flow of the city, not its jams.
+- Fewer neighbor tests is not a cost: sorting, moving and rebuilding the fields are still done for everybody. **The agents in the
+  budget, and the last criterion (twice as many on 6 threads), are not measured yet**: the machine was busy.
+- The camera does not move. A moving one would bring more agents into view per second.
