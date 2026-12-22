@@ -84,6 +84,13 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
     }
 }
 
+TEST_CASE("village day: the state machine and the tree do not go home to wash in the break") {
+    for (const MindKind mind : {MindKind::StateMachine, MindKind::BehaviorTree}) {
+        CHECK(decide(mind, at(12, 10, {0.9f, 0.8f, 0.9f, 0.1f})).action == Action::Meet);
+        CHECK(decide(mind, at(17, 10, {0.9f, 0.8f, 0.9f, 0.1f})).action == Action::Wash);
+    }
+}
+
 TEST_CASE("village day: the tree and the state machine only differ for the starving") {
     std::mt19937_64 rng(1);
     const auto unit = [&] { return static_cast<float>(rng() >> 40) / static_cast<float>(1 << 24); };

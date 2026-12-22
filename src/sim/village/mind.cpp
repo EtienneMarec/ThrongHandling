@@ -48,6 +48,9 @@ bool timeToWork(const Situation& s) {
     return static_cast<float>(left) <= (work ? work->minutes : 0.0f) + static_cast<float>(pause ? 0 : kReadyBefore);
 }
 
+// Not in the break: the washstands are at home, and it is short.
+bool timeToWash(const Situation& s) { return s.needs.clean < kDirty && minutesUntil(s.workStart, s.minute) >= kShift; }
+
 bool timeToSleep(const Situation& s) {
     const std::uint32_t left = minutesUntil(s.minute, s.workStart);
     return s.needs.sleep < kExhausted || (left <= kBedBefore && s.needs.sleep < kHungry);
@@ -86,7 +89,7 @@ Choice decideStateMachine(const Situation& s) {
     // The action is over, or can be interrupted.
     if (timeToWork(s) && start(s, Action::Work, next)) return next;
     if (s.needs.hunger < kHungry && start(s, Action::Eat, next)) return next;
-    if (s.needs.clean < kDirty && start(s, Action::Wash, next)) return next;
+    if (timeToWash(s) && start(s, Action::Wash, next)) return next;
     if (timeToSleep(s) && start(s, Action::Sleep, next)) return next;
     if (start(s, Action::Meet, next)) return next;
     return {};
@@ -113,7 +116,6 @@ bool starving(const Situation& s) { return s.needs.hunger < kStarving; }
 bool hungry(const Situation& s) { return s.needs.hunger < kHungry; }
 bool atTable(const Situation& s) { return s.action == Action::Eat && s.needs.hunger < kFull; }
 bool washing(const Situation& s) { return s.action == Action::Wash && s.needs.clean < kFull; }
-bool dirty(const Situation& s) { return s.needs.clean < kDirty; }
 bool stillTired(const Situation& s) { return s.action == Action::Sleep && s.needs.sleep < 1.0f; }
 
 // Depth first: a node, then its children.
@@ -125,7 +127,7 @@ constexpr Node kTree[] = {
         sequence(3), when(timeToWork), act(Action::Work),
         sequence(3), when(stillTired), act(Action::Sleep),
         sequence(3), when(hungry), act(Action::Eat),
-        sequence(3), when(dirty), act(Action::Wash),
+        sequence(3), when(timeToWash), act(Action::Wash),
         sequence(3), when(timeToSleep), act(Action::Sleep),
         act(Action::Meet),
 };
