@@ -47,6 +47,7 @@ std::string usage() {
            "                        one summary row per hour, then one for all of them\n"
            "  --mind-bench          track B1: time each architecture on the situations met by --impl at 8 hours of the day,\n"
            "                        as far as --ticks goes, from 6:00 too\n"
+           "  --talk-bench          track B3: time the three ways to find the line to say among 100 to 10,000 made-up rules\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
            "                        with --village-report: what everyone is doing too, from 6:00\n"
@@ -133,6 +134,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--same-hours") o.scenario.sameHours = true;
         else if (a == "--village-cost") o.villageCost = true;
         else if (a == "--mind-bench") o.mindBench = true;
+        else if (a == "--talk-bench") o.talkBench = true;
         else if (a == "--lod-near") ok = number(o.run.lod.near);
         else if (a == "--lod-middle") ok = number(o.run.lod.middle);
         else if (a == "--lod-far") ok = number(o.run.lod.far);

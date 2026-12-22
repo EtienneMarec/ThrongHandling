@@ -46,6 +46,7 @@ add_library(throng_bench STATIC
     bench/options.cpp
     bench/scene_bench.cpp
     bench/scene_metrics.cpp
+    bench/talk_bench.cpp
     bench/village_bench.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)
 

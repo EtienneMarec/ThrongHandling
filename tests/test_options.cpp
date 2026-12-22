@@ -37,6 +37,7 @@ TEST_CASE("bad options are rejected with a message") {
     CHECK(parse({"--headless", "--impl", "city-flow", "--frames-bin", "a.bin"}).options.framesBin == "a.bin");
     CHECK(parse({"--headless", "--impl", "village-fsm", "--village-report", "--frames-bin", "a.bin"}).ok);
     CHECK_FALSE(parse({"--headless", "--impl", "village-fsm", "--frames-bin", "a.bin"}).ok);
+    CHECK(parse({"--headless", "--talk-bench"}).options.talkBench);
     CHECK(parse({"--headless", "--scene-report", "--positions-csv", "a.csv"}).options.positionsCsv == "a.csv");
     CHECK(parse({"--frames", "10", "--screenshot", "a.png"}).ok);
     CHECK(parse({"--start-tick", "600"}).options.startTick == 600);

@@ -40,6 +40,10 @@ int runVillageReport(const Options& options, std::ostream& out, std::ostream& er
 int runVillageCost(const Options& options, std::ostream& out, std::ostream& err);
 int runMindBench(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track B3: finds lines in made-up rule books of several sizes, with every picker (--talk-bench), caches warm and cold. Returns 0 on
+// success, 1 if the pickers disagree, 2 on a setup error.
+int runTalkBench(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng
