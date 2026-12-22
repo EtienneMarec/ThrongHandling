@@ -1932,8 +1932,9 @@ def step_b3b(info: dict, quick: bool, valid: bool) -> bool:
              f"{agents:,} people, utility AI, levels of detail of results/b1g, {len(seeds)} seed(s), from 4:00 to 6:00 of the next day, with provisional lines. "
              f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
              "The checker never reads the memories: it works out who may know what from the positions, the events and who said what to whom.", "",
-             "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|",
-             *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "", *table, "",
+             "| Check | Result | Detail |", "|---|---|---|",
+             *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+             "The last two were added with the code; the others were fixed before it.", "", *table, "",
              "A sample of the conversations of seed 1: conversations_seed1.txt.", ""]
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return all(ok for _, ok, _ in checks)
