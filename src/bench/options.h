@@ -42,6 +42,7 @@ struct Options {
     bool sceneReport = false;        // step 6: metrics of --scene
     std::string positionsCsv;        // --scene-report: positions of the agents still in the scene (empty = not written)
     std::uint32_t positionsEvery = 8; // every K ticks
+    std::string framesBin;            // city: map, then the position of every agent every positionsEvery measured ticks
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens

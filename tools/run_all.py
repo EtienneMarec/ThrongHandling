@@ -22,6 +22,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import city_video
 import door_video
 import plot
 import stats
@@ -1450,8 +1451,53 @@ def step8(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+VIDEO_AGENTS, VIDEO_CITY_SECONDS, VIDEO_DOOR_SECONDS = 80_000, 17, 13
+
+
+def step8_video(info: dict, quick: bool, valid: bool) -> bool:
+    """The 30-second video: the city with an agent count measured under the budget in step 7, then the door of step 6."""
+    cost = {(r["setting"], r["threads"], r["agents"]): float(r["p99_us"]) / 1000
+            for r in csv.DictReader((RESULTS / "step7" / "cost.csv").open(newline="", encoding="utf-8"))}
+    p99_ms = cost["1/4, abstract", "6", str(VIDEO_AGENTS)]
+    if p99_ms > BUDGET_US / 1000:
+        raise RuntimeError(f"{VIDEO_AGENTS} agents are over the budget: {p99_ms} ms")
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    raw = RAW / "step8"
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    city_seconds = 1 if quick else VIDEO_CITY_SECONDS
+    every = 60 // door_video.FPS  # real time
+    bench("--impl", "city-flow-orca-simd", "--crowd-routes", "--density", LOD_DENSITY, "--lod-near", near, "--lod-middle", middle,
+          "--lod-far", far, "--agents", VIDEO_AGENTS, "--seed", 1, "--threads", 6, "--warmup", 1800, "--ticks", city_seconds * 60,
+          "--frames-bin", raw / "city.bin", "--positions-every", every)
+    door_seconds = 10 if quick else 120
+    door_every = door_seconds * 60 // (VIDEO_DOOR_SECONDS * door_video.FPS)
+    panels = []
+    for title, impl, scene in DOOR_VIDEO:
+        path = raw / f"{impl}_{scene}.csv"
+        bench("--impl", impl, "--scene", scene, "--scene-report", "--agents", 300, "--seed", 1, "--ticks", door_seconds * 60,
+              "--positions-csv", path, "--positions-every", door_every)
+        panels.append((title, path))
+
+    figures = raw if quick else FIGURES
+    recording = city_video.read_recording(raw / "city.bin")
+
+    def frames():
+        for i, img in enumerate(city_video.city_frames(recording, near, middle, p99_ms, city_seconds)):
+            if i == round(0.62 * city_seconds * door_video.FPS):
+                img.save(figures / "city.png", optimize=True)
+            yield img
+        for img in door_video.door_frames(panels, 300, door_seconds, door_every):
+            yield city_video.fit(img)
+
+    door_video.encode(frames(), figures / "throng_30s.mp4", crf=28)
+    del recording  # closes the file, 160 MB
+    (raw / "city.bin").unlink()
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video}
 
 
 def main() -> int:

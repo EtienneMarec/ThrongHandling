@@ -33,6 +33,8 @@ TEST_CASE("bad options are rejected with a message") {
     CHECK_FALSE(parse({"--density", "-1"}).ok);
     CHECK_FALSE(parse({"--headless", "--positions-csv", "a.csv"}).ok); // --scene-report only
     CHECK_FALSE(parse({"--positions-every", "0"}).ok);
+    CHECK_FALSE(parse({"--headless", "--impl", "naive", "--frames-bin", "a.bin"}).ok); // a city only
+    CHECK(parse({"--headless", "--impl", "city-flow", "--frames-bin", "a.bin"}).options.framesBin == "a.bin");
     CHECK(parse({"--headless", "--scene-report", "--positions-csv", "a.csv"}).options.positionsCsv == "a.csv");
     CHECK(parse({"--frames", "10", "--screenshot", "a.png"}).ok);
     CHECK(parse({"--start-tick", "600"}).options.startTick == 600);

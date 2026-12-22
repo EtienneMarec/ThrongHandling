@@ -39,7 +39,8 @@ std::string usage() {
            "  --lod-middle D        ticks, farther than this one every 16, farther than --lod-far without looking at the\n"
            "  --lod-far D           others (city-flow-orca versions; default: all of them every tick)\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
-           "  --positions-every K   every K ticks (default 8)\n"
+           "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
+           "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
            "  --hpa-cluster C       cluster side for --nav-bench hpa (default 16)\n"
@@ -124,6 +125,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--near-radius") ok = number(o.nearRadius);
         else if (a == "--tiles-csv") ok = text(o.tilesCsv);
         else if (a == "--positions-csv") ok = text(o.positionsCsv);
+        else if (a == "--frames-bin") ok = text(o.framesBin);
         else if (a == "--positions-every") ok = number(o.positionsEvery);
         else if (a == "--crowd-routes") o.run.crowdRoutes = true;
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
@@ -165,6 +167,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (!(o.run.lod.near <= o.run.lod.middle && o.run.lod.middle <= o.run.lod.far))
         r.error = "--lod-near, --lod-middle and --lod-far must be in this order";
     else if (!o.tilesCsv.empty() && o.overlapEvery == 0) r.error = "--tiles-csv requires --overlap-every";
+    else if (!o.framesBin.empty() && !(o.headless && o.impl.substr(0, 5) == "city-" && !o.sceneReport))
+        r.error = "--frames-bin requires --headless and a city version";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();

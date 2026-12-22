@@ -108,10 +108,38 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     const std::size_t tripsBefore = nav ? nav->trips.size() : 0;
     const std::size_t waitsBefore = nav ? nav->waits.size() : 0;
 
+    // --frames-bin, read by tools/city_video.py. Header: agents, map width and height in cells (uint32), cell size
+    // (float32), one byte per cell (1 = wall). Then x and y of every agent, by id, in 1/65535 of the map side (uint16).
+    std::ofstream framesFile;
+    std::vector<std::uint16_t> frame;
+    if (!o.framesBin.empty()) {
+        ensureParentDir(o.framesBin);
+        framesFile.open(o.framesBin, std::ios::binary);
+        const NavGrid& map = *sim->navGrid();
+        const std::uint32_t header[3] = {sim->agentCount(), map.width, map.height};
+        framesFile.write(reinterpret_cast<const char*>(header), sizeof header);
+        framesFile.write(reinterpret_cast<const char*>(&map.cellSize), sizeof map.cellSize);
+        framesFile.write(reinterpret_cast<const char*>(map.blocked.data()), static_cast<std::streamsize>(map.blocked.size()));
+        if (!framesFile) {
+            err << "cannot write " << o.framesBin << '\n';
+            return 2;
+        }
+    }
+
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
         const std::int64_t start = nowNs();
         sim->step();
         tickNs[t] = nowNs() - start;
+        if (framesFile.is_open() && t % o.positionsEvery == 0) { // outside the timed region, but it empties the caches
+            sim->snapshot(snap);
+            frame.clear();
+            const float scale = 65535.0f / sim->worldSide();
+            for (const AgentSnapshot& a : snap) {
+                frame.push_back(static_cast<std::uint16_t>(std::clamp(a.position.x * scale, 0.0f, 65535.0f)));
+                frame.push_back(static_cast<std::uint16_t>(std::clamp(a.position.y * scale, 0.0f, 65535.0f)));
+            }
+            framesFile.write(reinterpret_cast<const char*>(frame.data()), static_cast<std::streamsize>(frame.size() * sizeof frame[0]));
+        }
         if (traced) {
             tickStart[t] = start;
             firstPhase[t + 1] = traced->tracedPhases();

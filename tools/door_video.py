@@ -10,6 +10,7 @@ import csv
 import shutil
 import subprocess
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -76,25 +77,36 @@ def draw_scene(frame: Frame | None) -> Image.Image:
     return img.resize((img.width // OVERSAMPLE, img.height // OVERSAMPLE), Image.Resampling.LANCZOS)
 
 
-def write_video(panels: list[tuple[str, Path]], agents: int, seconds: int, every: int, out: Path,
-                still: Path | None = None, still_at: float = 0.5) -> None:
-    """Panels (title, positions file) two per row. `still`: also save the frame at that share of the video."""
+def encode(frames: Iterable[Image.Image], out: Path, crf: int = 30) -> None:
+    """Writes images of one size as an H.264 video at FPS."""
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg not found in the PATH")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    encoder = None
+    for img in frames:
+        if encoder is None:
+            encoder = subprocess.Popen(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{img.width}x{img.height}",
+                 "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                 "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+        assert encoder.stdin is not None
+        encoder.stdin.write(img.tobytes())
+    if encoder is None or encoder.stdin is None:
+        raise RuntimeError("no frame to encode")
+    encoder.stdin.close()
+    if encoder.wait() != 0:
+        raise RuntimeError("ffmpeg failed")
+
+
+def door_frames(panels: list[tuple[str, Path]], agents: int, seconds: int, every: int) -> Iterator[Image.Image]:
+    """One image every `every` ticks. Panels (title, positions file), two per row."""
     data = [(title, read_positions(path)) for title, path in panels]
     pw, ph = round(WIDTH * PIXELS_PER_METER), round(HEIGHT * PIXELS_PER_METER)
     rows = (len(data) + 1) // 2
     size = (2 * pw + 3 * GAP, rows * (ph + TITLE) + GAP + FOOTER)
     speed = every * FPS / TICKS_PER_SECOND
     big, small = font(26, bold=True), font(21)
-    ticks = range(0, seconds * TICKS_PER_SECOND + 1, every)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    encoder = subprocess.Popen(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r",
-         str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "30", "-pix_fmt", "yuv420p", "-movflags",
-         "+faststart", str(out)], stdin=subprocess.PIPE)
-    assert encoder.stdin is not None
-    for i, tick in enumerate(ticks):
+    for tick in range(0, seconds * TICKS_PER_SECOND + 1, every):
         img = Image.new("RGB", size, BACKGROUND)
         d = ImageDraw.Draw(img)
         for n, (title, frames) in enumerate(data):
@@ -107,9 +119,19 @@ def write_video(panels: list[tuple[str, Path]], agents: int, seconds: int, every
         foot = size[1] - FOOTER + 6
         d.text((GAP + 4, foot), f"{tick / TICKS_PER_SECOND:.0f} s, shown {speed:g} times faster", font=small, fill=TEXT)
         d.text((size[0] - GAP - 4, foot), "red: overlaps another agent by more than 5 cm", font=small, fill=OVERLAP, anchor="ra")
-        encoder.stdin.write(img.tobytes())
-        if still is not None and i == round(still_at * (len(ticks) - 1)):
-            img.save(still, optimize=True)
-    encoder.stdin.close()
-    if encoder.wait() != 0:
-        raise RuntimeError("ffmpeg failed")
+        yield img
+
+
+def write_video(panels: list[tuple[str, Path]], agents: int, seconds: int, every: int, out: Path,
+                still: Path | None = None, still_at: float = 0.5) -> None:
+    """`still`: also save the frame at that share of the video."""
+    last = seconds * TICKS_PER_SECOND // every
+
+    def frames() -> Iterator[Image.Image]:
+        for i, img in enumerate(door_frames(panels, agents, seconds, every)):
+            if still is not None and i == round(still_at * last):
+                still.parent.mkdir(parents=True, exist_ok=True)
+                img.save(still, optimize=True)
+            yield img
+
+    encode(frames(), out)
