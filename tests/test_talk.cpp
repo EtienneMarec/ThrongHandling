@@ -24,7 +24,7 @@ ScenarioConfig smallVillage(std::uint64_t seed) {
 // A rule for every topic, so that the file is complete.
 std::string withRest(const std::string& rules) {
     std::string text = rules;
-    for (const char* topic : {"greeting", "news", "reaction", "whotoldyou", "answer", "asknews", "smalltalk", "goodbye"})
+    for (const char* topic : {"greeting", "news", "reaction", "whotoldyou", "answer", "asknews", "nonews", "smalltalk", "reply", "goodbye"})
         text += std::string(topic) + " : ...\n";
     return text;
 }
@@ -60,22 +60,30 @@ Day runDay(std::uint32_t threads, TalkOptions options, std::uint32_t minutes) {
 
 TEST_CASE("talk book: the file of the village is valid, and says what it means") {
     const TalkBook book = parseTalkBook(villageTalkText());
-    CHECK(book.rules.size() == book.texts.size());
+    CHECK(book.tones.size() == book.rules.size());
+    REQUIRE(book.firstText.size() == book.rules.size() + 1);
+    CHECK(book.firstText.back() == book.texts.size());
+    CHECK(book.texts.size() >= 200);
     // Words that only a witness can say, in the lines where someone tells or reacts.
     for (std::uint32_t r = 0; r < book.rules.size(); ++r) {
         const auto criteria = book.rules.criteria(r);
         const auto topic = static_cast<Topic>(criteria.front().lo);
         bool claims = false;
-        for (const char* words : {"I saw", "I was there", "I heard {who} and"}) claims = claims || book.texts[r].find(words) != std::string::npos;
+        for (std::uint32_t t = book.firstText[r]; t < book.firstText[r + 1]; ++t)
+            for (const char* words : {"I saw", "I was there", "I heard {who} "}) claims = claims || book.texts[t].find(words) != std::string::npos;
         if (!claims || (topic != Topic::News && topic != Topic::Reaction)) continue;
-        CAPTURE(book.texts[r]);
+        CAPTURE(book.texts[book.firstText[r]]);
         CHECK(std::any_of(criteria.begin(), criteria.end(), [](const Criterion& c) { return c.fact == Fact::Firsthand && c.lo == 1; }));
     }
 }
 
 TEST_CASE("talk book: reads topics, facts, ranges and names") {
-    const TalkBook book = parseTalkBook(withRest("# a comment\r\n\nnews kind=fight-theft hour=18-23 firsthand=yes : Look : there!\r\n"));
-    REQUIRE(book.rules.size() == 9);
+    const TalkBook book = parseTalkBook(withRest("# a comment\r\n\nnews kind=fight-theft hour=18-23 firsthand=yes +cold : Look : there!\r\n  : And here.\r\n"));
+    REQUIRE(book.rules.size() == 11);
+    CHECK(book.firstText[1] == 2);
+    CHECK(book.texts[1] == "And here.");
+    CHECK(book.tones[0] == Tone::Cold);
+    CHECK(book.tones[1] == Tone::Plain);
     CHECK(book.texts[0] == "Look : there!");
     const auto c = book.rules.criteria(0);
     REQUIRE(c.size() == 4);
@@ -87,7 +95,7 @@ TEST_CASE("talk book: reads topics, facts, ranges and names") {
 
 TEST_CASE("talk book: refuses what could be wrong") {
     for (const char* rule : {"gossip : Hm.", "news color=1 : Hm.", "news hour=24 : Hm.", "news hour=9-8 : Hm.", "news kind=party : Hm.", "news hour : Hm.",
-                             "news hour=1 hour=2 : Hm.", "news : ", "news Hm.", "news : {what}", "news : {where", "greeting : {where}",
+                             "news hour=1 hour=2 : Hm.", "news : ", "news Hm.", "news : {what}", "news +loud : Hm.", "news kind=fight-theft : Over {thing}.", "news : {where", "greeting : {where}",
                              "news : {who} lost a ring.",                                // maybe the speaker
                              "reaction involved=no : Poor {who}!",                       // maybe the listener
                              "news involved=no : {who} and {other} had a fight.",        // maybe a theft
@@ -100,15 +108,40 @@ TEST_CASE("talk book: refuses what could be wrong") {
 }
 
 TEST_CASE("talk book: fills the slots") {
-    const Event fight{EventKind::Fight, Role::Tavern, 100 * kTicksPerMinute, 1, 2, {}};
+    const Event fight{EventKind::Fight, Role::Tavern, 1, 100 * kTicksPerMinute, 1, 2, {}};
     const Slots s{2, 3, 4, &fight, 130 * kTicksPerMinute};
-    CHECK(fillSlots("{who}, {other}: {partner} {where} {when}, {source}; {speaker} {listener}.", s) ==
-          "Bruno-1, Clara-2: Bruno-1 at the tavern a moment ago, Elsa-4; Clara-2 Denis-3.");
+    CHECK(fillSlots("{who}, {other}: {partner} {where} {when}, {source}, {thing}; {speaker} {listener}.", s) ==
+          nameOf(1) + ", " + nameOf(2) + ": " + nameOf(1) + " at the tavern a moment ago, " + nameOf(4) + ", a spilled drink; Agnes Albin.");
+}
+
+TEST_CASE("talk book: the first 10,000 names are all different") {
+    std::vector<std::string> names;
+    for (std::uint32_t id = 0; id < 10'000; ++id) names.push_back(nameOf(id));
+    std::sort(names.begin(), names.end());
+    CHECK(std::adjacent_find(names.begin(), names.end()) == names.end());
+}
+
+TEST_CASE("talk relations: when there is no room, the one who matters least is forgotten") {
+    Relations relations(2);
+    for (std::uint32_t who = 0; who < kAcquaintances; ++who) relations.meet(1, 10 + who, who == 3 ? 0 : who == 5 ? -80 : 20).lastTalk = 100 + who;
+    CHECK(relations.of(0).empty());
+    relations.meet(1, 50, 5);
+    CHECK(relations.find(1, 13) == nullptr); // neither liked nor disliked
+    REQUIRE(relations.find(1, 50));
+    relations.like(1, 50, 200);
+    CHECK(relations.find(1, 50)->affinity == 100);
+    relations.like(1, 50, -300);
+    CHECK(relations.find(1, 50)->affinity == -100);
+    relations.like(1, 99, 5); // a stranger: nothing
+    relations.meet(1, 51, 0);
+    CHECK(relations.find(1, 10) == nullptr); // liked as the others, but not seen for longest
+    CHECK(relations.find(1, 15) != nullptr); // an enemy is not forgotten
+    CHECK(relations.of(1).size() == kAcquaintances);
 }
 
 TEST_CASE("talk memory: when it is full, the least important goes, then the oldest") {
     std::vector<Event> events;
-    for (std::uint32_t e = 0; e < 20; ++e) events.push_back({e == 0 ? EventKind::Birth : e == 5 ? EventKind::Lost : EventKind::Theft, Role::Home, e});
+    for (std::uint32_t e = 0; e < 20; ++e) events.push_back({e == 0 ? EventKind::Birth : e == 5 ? EventKind::Lost : EventKind::Theft, Role::Home, 0, e});
     Memories memories(2);
     for (std::uint16_t e = 0; e < kMemories; ++e) CHECK(memories.learn(1, {e, 0, 0, 1, e, kNone}, events));
     CHECK_FALSE(memories.learn(1, {3, 2, 0, 0, 50, kNone}, events)); // known already: keeps the first source
@@ -147,14 +180,14 @@ TEST_CASE("talk checker: finds each kind of false line") {
         }
     }
     // Outside the city: nobody sees it.
-    const std::vector<Event> events = {{EventKind::Theft, Role::Workshop, village.tick(), 0, kNone, {-100.0f, -100.0f}}};
+    const std::vector<Event> events = {{EventKind::Theft, Role::Workshop, 0, village.tick(), 0, kNone, {-100.0f, -100.0f}}};
     const auto faultsOf = [&](const std::vector<Line>& lines, const std::vector<Conversation>& conversations = {}) {
         TalkChecker checker(village);
         for (const Line& l : lines) checker.check(events, std::span(&l, 1), conversations);
         return checker.counts();
     };
     const auto line = [&](std::uint32_t speaker, std::uint32_t listener, std::uint32_t object, Topic topic, std::uint32_t source = kNone) {
-        return Line{0, speaker, listener, object, topic, 0, topic == Topic::Greeting ? kNone : 0u, source, false, false};
+        return Line{0, speaker, listener, object, topic, 0, 0, SmallSubject::Work, topic == Topic::Greeting ? kNone : 0u, source, false, false};
     };
     CHECK(faultsOf({line(a[0], a[1], tableA, Topic::Greeting)}).faults() == 0);
     CHECK(faultsOf({line(a[0], b[0], tableA, Topic::Greeting)}).misplaced == 1);

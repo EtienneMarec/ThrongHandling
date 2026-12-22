@@ -11,10 +11,20 @@ namespace throng::village {
 namespace {
 
 // Streams, added to steer::kVillageBase.
-constexpr std::uint32_t kEventMinute = 40, kEventKind = 41, kEventPerson = 42;
+constexpr std::uint32_t kEventMinute = 40, kEventKind = 41, kEventPerson = 42, kEventDetail = 48;
 
 constexpr std::uint32_t kFirstEvent = 360, kLastEvent = 1380; // minutes of the day: 6:00 to 23:00
 constexpr std::uint32_t kTries = 200;                         // people looked at before waiting for the next minute
+
+// Out of 100 events, by kind: most of them are small.
+constexpr std::uint32_t kShare[kEventKinds] = {0, 6, 8, 22, 20, 2, 17, 25};
+
+EventKind drawKind(std::uint64_t random) {
+    auto left = static_cast<std::uint32_t>(random % 100);
+    std::uint32_t kind = 1;
+    while (left >= kShare[kind]) left -= kShare[kind++];
+    return static_cast<EventKind>(kind);
+}
 
 } // namespace
 
@@ -64,7 +74,7 @@ void EventSource::planDay(std::uint32_t day) {
         const std::uint32_t number = day * perDay_ + k;
         const auto minute = static_cast<std::uint32_t>(
             kFirstEvent + rng::bits(seed_, number, 0, steer::kVillageBase + kEventMinute) % (kLastEvent - kFirstEvent));
-        const auto kind = static_cast<EventKind>(1 + rng::bits(seed_, number, 0, steer::kVillageBase + kEventKind) % (kEventKinds - 1));
+        const auto kind = drawKind(rng::bits(seed_, number, 0, steer::kVillageBase + kEventKind));
         planned_.push_back({(day * kMinutesPerDay + minute - kStartMinute) * kTicksPerMinute, number, kind});
     }
 }
@@ -85,10 +95,13 @@ bool EventSource::happen(const Planned& planned, const Seats& seats) {
         case EventKind::Quarrel: fits = place != Role::Tavern && seated; break;
         case EventKind::Lost: fits = place == Role::Square; break;
         case EventKind::Birth: fits = place == Role::Home; break;
+        case EventKind::Accident: fits = place == Role::Workshop && village_.action(who) == Action::Work; break;
+        case EventKind::Song: fits = (place == Role::Tavern || place == Role::Square) && seated; break;
         case EventKind::None: break;
         }
         if (!fits) continue;
-        Event e{planned.kind, place, village_.tick(), who, kNone, village_.walkers().position(who)};
+        const auto detail = static_cast<std::uint8_t>(rng::bits(seed_, planned.number, 0, steer::kVillageBase + kEventDetail) % kDetails);
+        Event e{planned.kind, place, detail, village_.tick(), who, kNone, village_.walkers().position(who)};
         if (needsTwo(planned.kind)) {
             std::uint32_t there[Seats::kMostPlaces];
             const std::uint32_t count = seats.sitting(held.object, there);

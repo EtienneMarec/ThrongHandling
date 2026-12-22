@@ -52,16 +52,19 @@ public:
         for (Memory& m : of(id))
             if (!worst || worse(m, *worst)) worst = &m;
         ++forgotten_;
-        if (worse(memory, *worst)) return false;
+        const bool refused = worse(memory, *worst);
+        untold_ += (refused ? memory : *worst).told == 0;
+        if (refused) return false;
         *worst = memory;
         return true;
     }
     std::uint64_t forgotten() const { return forgotten_; }
+    std::uint64_t forgottenUntold() const { return untold_; } // part of them never told to anybody
 
 private:
     std::vector<Memory> slots_;
     std::vector<std::uint8_t> count_;
-    std::uint64_t forgotten_ = 0;
+    std::uint64_t forgotten_ = 0, untold_ = 0;
 };
 
 } // namespace throng::village

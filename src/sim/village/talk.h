@@ -2,7 +2,9 @@
 
 #include "sim/village/talk_book.h"
 #include "sim/village/talk_memory.h"
+#include "sim/village/talk_relations.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -14,7 +16,7 @@
 //   1. conversations end when someone leaves; events happen, and their witnesses remember them;
 //   2. those whose turn it is (once a minute) may start to talk with someone free at their table;
 //   3. lines are chosen in parallel, reading only: 4 to 8 per conversation, in turn, one per minute of the village;
-//   4. what they change (memories, the end of the conversation) is applied on one thread, in the order of the conversations.
+//   4. what they change (memories, relations, moods, the end of the conversation) is applied on one thread, in the order of the conversations.
 //
 // Whoever speaks only uses what is in their own memory, and what was said in the conversation. sim/village/talk_checker.h verifies it
 // without looking at the memories.
@@ -29,6 +31,10 @@ struct Conversation {
     std::uint8_t phase = 0;                      // tick of the minute when its lines come
     // The last line.
     Topic topic = Topic::Greeting;
+    Tone tone = Tone::Plain;
+    SmallSubject subject = SmallSubject::Work;
+    std::uint8_t subjects = 0;    // of small talk, already used: one bit each
+    bool asked = false;           // one of them asked for news
     std::uint32_t event = kNone;  // what they speak of, kNone if nothing
     std::uint8_t mouths = 0;      // the news went through before the one who told it
     bool listenerKnew = false;    // before being told
@@ -44,6 +50,8 @@ struct Line {
     std::uint32_t speaker = kNone, listener = kNone, object = kNone;
     Topic topic = Topic::Greeting;
     std::uint32_t rule = kNoRule;
+    std::uint32_t text = 0;         // one of those of the rule
+    SmallSubject subject = SmallSubject::Work; // small talk and replies
     std::uint32_t event = kNone;    // the line is about it
     std::uint32_t source = kNone;   // news and answers: who the speaker has it from, themselves for a witness
     bool knew = false;              // reactions: "I knew"
@@ -54,7 +62,7 @@ enum class PickerKind : std::uint8_t { Scan, Sorted, Bits };
 
 struct TalkOptions {
     PickerKind picker = PickerKind::Scan;
-    std::uint32_t eventsPerDay = kEventsPerDay;
+    std::uint32_t eventsPerDay = 0; // 0: one for kPeoplePerEvent inhabitants
     bool omniscient = false; // the control: everyone remembers every event as if they had seen it
 };
 
@@ -70,6 +78,9 @@ public:
     const std::vector<Line>& lines() const { return lines_; } // of the last step
     const std::vector<Conversation>& conversations() const { return conversations_; } // free slots included
     const Memories& memories() const { return memories_; }
+    const Relations& relations() const { return relations_; }
+    std::uint32_t jobOf(std::uint32_t id) const { return trades_[id]; } // the same for everyone in a workshop; the names are in talk_book.cpp
+    Mood moodOf(std::uint32_t id) const;
     std::uint64_t started() const { return started_; }
 
     // The other control: a memory that nobody could have. Returns false if the person knew.
@@ -78,18 +89,24 @@ public:
     std::uint64_t stateHash() const;
 
 private:
-    struct Subject {
+    struct Choice {
         Topic topic = Topic::SmallTalk;
         std::uint32_t event = kNone;
         const Memory* memory = nullptr; // what the speaker knows about it; reactions have none
+        SmallSubject subject = SmallSubject::Work;
     };
     bool wantsToTalk(std::uint32_t id) const;
     void startConversation(std::uint32_t id);
     void endConversation(std::uint32_t slot);
-    Subject choose(const Conversation& c, std::uint64_t random) const;
+    void giveJobs();
+    void meetNeighbors();
+    void setMood(std::uint32_t id, Mood mood, std::uint32_t minutes);
+    Choice smallTalk(const Conversation& c, std::uint64_t random) const;
+    Choice choose(const Conversation& c, std::uint64_t random) const;
     const Memory* bestNews(const Conversation& c, std::uint64_t random) const;
-    Context contextOf(const Conversation& c, const Subject& subject) const;
+    Context contextOf(const Conversation& c, const Choice& choice) const;
     std::uint32_t pick(const Context& context, std::uint64_t random) const;
+    std::uint32_t pickText(std::uint32_t rule, std::uint32_t speaker, std::uint32_t listener, std::uint64_t random) const;
     Line say(const Conversation& c) const;
     void apply(std::uint32_t slot, const Line& line);
 
@@ -105,6 +122,21 @@ private:
     Seats seats_;
     EventSource source_;
     Memories memories_;
+    Relations relations_;
+    std::vector<std::uint8_t> trades_; // by person
+
+    struct Feeling {
+        Mood mood = Mood::Fine;
+        std::uint32_t until = 0; // tick
+    };
+    std::vector<Feeling> feelings_; // by person
+    // By person: the last texts they said or heard, so that they do not come back at once.
+    static constexpr std::uint32_t kRecent = 24;
+    struct Recent {
+        std::array<std::uint16_t, kRecent> texts;
+        std::uint8_t next = 0;
+    };
+    std::vector<Recent> recent_;
 
     std::vector<Conversation> conversations_;
     std::vector<std::uint32_t> free_;                 // slots

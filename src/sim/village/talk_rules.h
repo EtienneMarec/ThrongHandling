@@ -24,17 +24,19 @@ enum class Fact : std::uint8_t {
     Hunger, Sleep, Social, Clean,
     // Around them, and what was just said.
     Place, Hour, AtTable, Crowd, LineNumber, PreviousTopic, PreviousTone, SpeakerMood, ListenerMood,
+    Subject, // of the small talk: work, food...
     Count
 };
 inline constexpr std::uint32_t kFacts = static_cast<std::uint32_t>(Fact::Count);
 
 // A fact goes from 0 to kFactValues[fact] - 1.
 inline constexpr std::array<std::uint8_t, kFacts> kFactValues = {
-    8,
+    10,
     8, 2, 8, 8, 4, 2, 2, 2,
     5, 4, 4, 8, 8, 2, 2, 8, 8,
     4, 4, 4, 4,
-    4, 24, 2, 4, 8, 8, 4, 4, 4};
+    4, 24, 2, 4, 8, 10, 4, 4, 4,
+    8};
 
 using Context = std::array<std::uint8_t, kFacts>;
 

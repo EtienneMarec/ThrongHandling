@@ -1,65 +1,611 @@
-# What people say in the village (track B3). One line per rule:
+# What people say in the village (track B3). One rule per line, and more texts for the same rule below it:
 #
-#   topic fact=value fact=low-high ... : the text
+#   topic fact=value fact=low-high ... +tone : a text
+#     : another text
 #
-# Among the rules of the topic whose facts are all true, the one with the most facts wins; ties are drawn at random. The facts and
-# their values are listed in src/sim/village/talk_book.cpp. Every topic needs a rule without any fact.
+# Among the rules of the topic whose facts are all true, the one with the most facts wins; ties are drawn at random. Among the texts of the
+# rule, those that one of the two has just said or heard are left aside. The facts and their values are listed in
+# src/sim/village/talk_book.cpp. Every topic needs a rule without any fact.
 #
-# Slots: {speaker} {listener}; about the event: {who} {other} {where} {when}; {partner}, the other one, when the speaker was in it;
-# {source}, who told it to the speaker. A rule that could give a false or silly text with its slots is refused when the file is read.
+# Tones change what the listener feels and thinks of the speaker: +warm, +cold, +sad.
 #
-# These lines are provisional: they only have to show that nobody says what they cannot know.
+# Slots: {speaker} {listener}, by first name; about the event: {who} {other} {where} {when}, {thing} (stolen, lost, sung, hurt, fought
+# over); {partner}, the other one, when the speaker was in it; {source}, who told it to the speaker. A rule that could give a false or silly
+# text with its slots is refused when the file is read.
 
-greeting : Hello, {listener}.
-greeting line=0 : Good to see you, {listener}. May I sit with you?
-greeting line=1 : Hello, {speaker} here. Sit down.
-greeting line=0 hour=4-11 : Good morning, {listener}.
-greeting line=0 hour=18-23 : Good evening, {listener}.
+# ---------------------------------------------------------------- Greetings. Line 0 starts the conversation, line 1 answers.
+
+greeting : Hello.
+
+greeting line=0 times_met=never : I don't think we have met. I am {speaker}.
+  : We have never talked, have we? My name is {speaker}.
+  : New faces every day. I am {speaker}.
+  : May I? {speaker}, that is my name.
+  : I see you around, but I never asked your name. I am {speaker}.
+greeting line=0 times_met=never temper=shy : Um, hello. I am {speaker}.
+  : Sorry to bother you. I am {speaker}.
+greeting line=0 times_met=never temper=grumpy : {speaker}. And you are?
+  : If we have to share, I am {speaker}.
+greeting line=0 times_met=never temper=cheerful-joker +warm : A new friend! I am {speaker}.
+  : Hello there! {speaker}, at your service.
+greeting line=1 times_met=never : Pleased to meet you. {speaker}.
+  : {speaker}. Good to put a name to a face.
+  : Welcome. They call me {speaker}.
+  : And I am {speaker}. There is room for two.
+  : I am {speaker}. Make yourself comfortable.
+greeting line=1 times_met=never temper=grumpy : {speaker}. I was enjoying the quiet.
+  : {speaker}. That is all you need to know.
+
+greeting line=0 times_met=once-often hour=4-11 : Good morning, {listener}.
+  : Morning, {listener}.
+  : Up already, {listener}?
+  : A good day to you, {listener}.
+greeting line=0 times_met=once-often hour=12-17 : Good afternoon, {listener}.
+  : Hello, {listener}.
+  : Ah, {listener}. Good to sit for a while.
+  : {listener}. How goes it?
+greeting line=0 times_met=once-often hour=18-23 : Good evening, {listener}.
+  : Evening, {listener}.
+  : Ah, {listener}. The day is over at last.
+  : There you are, {listener}.
+  : Hello, {listener}. Is it as loud where you were?
+greeting line=0 times_met=once-often hour=0-3 : Still awake, {listener}?
+  : You should be in bed, {listener}. So should I.
+greeting line=0 times_met=once-often last_talk=today hour=0-23 : You again, {listener}!
+  : Back so soon, {listener}?
+  : {listener}! We meet again.
+  : Where were we, {listener}?
+  : Hello again, {listener}.
+  : {listener}. I was about to say I missed you.
+  : Still here, {listener}?
+  : Oh good, {listener}. I had more to say.
+  : Shall we go on, {listener}?
+  : So, {listener}, as I was saying.
+greeting line=0 times_met=once-often affinity=friend-close hour=0-23 +warm : {listener}! I was hoping to see you.
+  : My dear {listener}!
+  : {listener}, come closer, I can hardly hear you.
+  : If it isn't my favorite face. Hello, {listener}!
+  : {listener}! Now the day gets better.
+greeting line=0 times_met=once-often affinity=hostile-cold hour=0-23 +cold : Oh. {listener}.
+  : {listener}. I did not see you there.
+  : You, {listener}. Of all people.
+  : {listener}. Let us be polite.
+greeting line=1 times_met=once-often : Hello, {listener}.
+  : {listener}. Good to see you.
+  : Well met, {listener}.
+  : And to you, {listener}.
+  : Ah, some company.
+  : I was just thinking of getting some company.
+greeting line=1 times_met=once-often affinity=friend-close +warm : {listener}! Always a pleasure.
+  : I kept you a place, {listener}.
+  : Just the person I wanted, {listener}.
+  : It does me good to see you, {listener}.
+greeting line=1 times_met=once-often affinity=hostile-cold +cold : What do you want, {listener}?
+  : It is a free bench, I suppose.
+  : Hm. {listener}.
+  : Make it short, {listener}.
+greeting line=1 times_met=once-often mood=upset : Hello, {listener}. Not my best day.
+  : {listener}. Forgive me, I am in a foul mood.
+  : Hello, {listener}. I have had better days.
+greeting line=1 times_met=once-often mood=tired : Hello, {listener}. Don't mind my yawning.
+  : {listener}. Talk to me, or I will fall asleep.
+  : Hello, {listener}. I am half asleep already.
+  : Evening, {listener}? Morning? I am too tired to know.
+  : {listener}. Speak softly, I am worn out.
+  : Ah, {listener}. I was about to doze off.
+  : Hello, {listener}. What a long day.
+  : Good, {listener}. Keep me awake.
+
+# ---------------------------------------------------------------- News. Always at least: kind, involved, firsthand.
 
 news : Something happened {where}, {when}.
-news kind=fight involved=no firsthand=yes : I saw {who} and {other} fighting {where} {when}!
+
+news kind=fight involved=no firsthand=yes : I saw {who} and {other} fighting {where} {when}! Over {thing}!
+  : Fists were flying {where} {when}. {who} against {other}. I saw it all.
+  : {who} hit {other} {where} {when}. I saw it, I was that close.
 news kind=fight involved=no firsthand=no : They say {who} and {other} had a fight {where} {when}.
-news kind=fight involved=no firsthand=no mouths=3-7 : Everybody says {who} and {other} had a fight {where} {when}.
-news kind=fight involved=yes : {partner} and I came to blows {where} {when}.
+  : {who} and {other} came to blows {when}. Over {thing}, I hear.
+  : Did you hear? A fight {where}: {who} and {other}.
+news kind=fight involved=no firsthand=no mouths=3-7 : Everybody is talking about it: {who} and {other} had a fight {where}.
+  : The whole village knows by now. {who} and {other}, fighting over {thing}!
+news kind=fight involved=yes +sad : {partner} and I came to blows {where} {when}. Over {thing}. I am not proud of it.
+  : I got into a fight with {partner} {when}. It started with {thing}.
+  : If you see {partner}, don't mention me. We fought {when}.
+
 news kind=theft involved=no firsthand=yes : I was there when {who} was robbed {where} {when}.
+  : Somebody stole {thing} from {who} {when}. I was there, and I saw no thief.
+  : I was there {when}: {who} turned around, and {thing} was gone.
 news kind=theft involved=no firsthand=no : I heard that {who} was robbed {where} {when}.
-news kind=theft involved=yes : Someone took my tools {where} {when}!
+  : There is a thief about. Ask {who}: {thing}, gone.
+  : Watch your things. Somebody took {thing} from {who} {when}.
+news kind=theft involved=yes +sad : Someone took {thing} from me {where} {when}!
+  : I was robbed {when}. {thing}, gone, just like that.
+  : I turned my back for a moment {when}, and {thing} was gone.
+
 news kind=quarrel involved=no firsthand=yes : I heard {who} and {other} shouting at each other {where} {when}.
-news kind=quarrel involved=no firsthand=no : It seems {who} and {other} are not on speaking terms after a quarrel {when}.
-news kind=quarrel involved=yes : {partner} and I had words {where} {when}.
-news kind=lost involved=no firsthand=yes : I saw {who} looking everywhere for a ring {where} {when}.
-news kind=lost involved=no firsthand=no : {who} lost a ring {where} {when}, I am told.
-news kind=lost involved=yes : I lost my ring {where} {when}. Tell me if you find it.
-news kind=birth involved=no firsthand=yes : I was there {when}: {who} has a new baby!
-news kind=birth involved=no firsthand=no : Have you heard? {who} has a new baby!
-news kind=birth involved=yes : I had a baby {when}!
+  : {who} and {other} had words {when}. I was right there. It was about {thing}.
+  : You should have seen {who} and {other} {when}. All that noise about {thing}!
+  : I had to listen to {who} and {other} arguing about {thing} {when}.
+  : I was there when {who} and {other} fell out {when}. All that for {thing}.
+  : {who} called {other} all sorts of names {when}. I was there. I learned some words.
+news kind=quarrel involved=no firsthand=no : It seems {who} and {other} are not on speaking terms.
+  : {who} and {other} had a quarrel {where} {when}.
+  : They say {who} and {other} fell out over {thing}.
+  : Don't invite {who} and {other} together. They quarreled {when}.
+news kind=quarrel involved=yes +sad : {partner} and I had words {where} {when}. About {thing}.
+  : I quarreled with {partner} {when}. It still bothers me.
+  : {partner} shouted at me {when}. All that for {thing}.
+
+news kind=lost involved=no firsthand=yes : I saw {who} looking everywhere for {thing} {where} {when}.
+  : {who} was on all fours {where} {when}, looking for {thing}. I saw it.
+  : I saw {who} turn out every pocket {when}. Lost {thing}, it seems.
+news kind=lost involved=no firsthand=no : {who} lost {thing} {where} {when}, I am told.
+  : If you find {thing}, it belongs to {who}.
+  : {who} is looking for {thing}. Lost {when}, they say.
+news kind=lost involved=yes : I lost {thing} {where} {when}. Tell me if you find it.
+  : You haven't seen {thing}, have you? I lost it {when}.
+  : I am still looking for {thing}. I lost it {where} {when}.
+
+news kind=birth involved=no firsthand=yes : I was there {when}: {who} has a baby {thing}!
+  : A baby {thing} for {who}! I was in the house {when}, I heard the first cry.
+news kind=birth involved=no firsthand=no : Have you heard? {who} has a baby {thing}!
+  : One more in the village: {who} has a {thing}!
+  : Good news for once. {who} has a baby {thing}.
+news kind=birth involved=yes +warm : I have a baby {thing}! Born {when}, can you believe it?
+  : Look at me, I am a parent! A {thing}!
+  : It is a {thing}! I have not stopped smiling.
+
+news kind=accident involved=no firsthand=yes : {who} hurt {thing} {where} {when}. I saw it, it was not pretty.
+  : I was not far from {who} {when}. One wrong move, and {thing} was hurt.
+  : I saw {who} get hurt {when}. Only {thing}, luckily.
+  : You should have heard {who} scream {when}. {thing}, hurt at work. I saw it.
+  : I saw it happen {when}: {who} looked away, and hurt {thing}.
+news kind=accident involved=no firsthand=no : {who} had an accident {where} {when}.
+  : They say {who} hurt {thing} {when}.
+  : {who} got hurt at work. {thing}, I am told.
+  : Poor {who}. An accident {where}, they say. {thing}.
+  : They had to help {who} {when}. {thing}, hurt at work.
+news kind=accident involved=yes +sad : I hurt {thing} {where} {when}. It still stings.
+  : Careful, don't bump into me. I hurt {thing} {when}.
+  : I was clumsy {when}, and hurt {thing}. I feel like a beginner.
+
+news kind=song involved=no firsthand=yes : {who} sang {thing} {where} {when}. I was there, people clapped.
+  : I heard {who} sing {when}. It was {thing}, and not bad at all.
+  : You missed something. {who} sang {thing} {where} {when}. I was there.
+  : {who} sang {thing} {when}. I heard it, and I still have it in my head.
+news kind=song involved=no firsthand=no : They say {who} sang {thing} {where} {when}.
+  : I am told {who} can sing. {thing}, {when}.
+  : {who} has started singing {where}, it seems. {thing}, of all things.
+news kind=song involved=yes +warm : I sang {thing} {where} {when}. They even clapped!
+  : Did you hear me {when}? I sang {thing}.
+  : I finally dared to sing {when}. {thing}, from start to end.
+
+# ---------------------------------------------------------------- Reactions, to someone who has just told something.
 
 reaction : Really?
+
 reaction knew=no : I had no idea!
+  : That is new to me.
+  : You don't say.
 reaction knew=no kind=fight : A fight? Again?
+  : At their age!
+  : Was anybody hurt?
+  : I hope someone pulled them apart.
+  : People are mad.
+  : I would have hidden under the table.
+reaction knew=no kind=fight listener_involved=yes : You? In a fight? I would never have guessed.
+  : And who won?
+  : Let me see your face. You will have a black eye.
+  : You should make peace, you know.
 reaction knew=no kind=theft : Nobody is safe any more.
+  : I will hide my things tonight.
+  : Who would do that?
+  : A thief, among us!
+  : They will never get it back.
+  : I hope they catch whoever did it.
+reaction knew=no kind=theft listener_involved=yes +warm : That is terrible. Did you see who it was?
+  : I am sorry. If I see it, I will tell you.
+  : Poor you! Come to me if you need anything.
+reaction knew=no kind=quarrel : They will make up. They always do.
+  : Those two? Really?
+  : I am glad I was not at that table.
+  : I would not want to be between those two.
+  : Words are cheap. Tomorrow it is forgotten.
+  : Which one started it, I wonder.
+  : Pride, nothing but pride.
+reaction knew=no kind=quarrel listener_involved=yes : Give it a day or two.
+  : You were right to speak up.
+  : Maybe you should say sorry first.
+  : That is a pity. Sleep on it.
+reaction knew=no kind=lost : It will turn up. Things always do.
+  : I will look under the benches.
+  : I would lose my head if it were not attached.
+  : I have not seen it.
+  : Somebody must have picked it up.
+  : That is what pockets are for.
+reaction knew=no kind=lost listener_involved=yes +warm : I will keep my eyes open for you.
+  : Where did you have it last?
+  : Don't worry, someone will bring it back.
+  : I will ask around.
 reaction knew=no kind=birth : What wonderful news!
-reaction knew=no kind=lost listener_involved=yes : I will keep my eyes open.
-reaction knew=no kind=theft listener_involved=yes : That is terrible. Did you see who it was?
+  : I must bring them something.
+  : Another mouth to feed! And another pair of hands.
+  : That is the best thing I have heard all day.
+reaction knew=no kind=birth listener_involved=yes +warm : Congratulations! You must be so happy.
+  : A baby! Let me be the first to drink to that.
+  : How wonderful! Get some sleep while you can.
+reaction knew=no kind=accident : Ouch. It hurts just to hear it.
+  : That could happen to any of us.
+  : I keep saying it: slow down at work.
+  : Will it heal?
+  : I hope it is not serious.
+  : Poor soul. No work for a few days, then.
+reaction knew=no kind=accident listener_involved=yes +warm : Ouch! Does it still hurt?
+  : Put something cold on it.
+  : You should rest. The work can wait.
+  : Show me. That does not look good.
+reaction knew=no kind=song : I am sorry I missed that.
+  : I cannot sing a note myself.
+  : We need more of that around here.
+  : I would have joined in.
+  : Better a song than a quarrel.
+  : That is an old favorite of mine.
+  : As long as it is not at night.
+reaction knew=no kind=song listener_involved=yes +warm : You, singing! I want to hear it.
+  : Sing it again, just for me.
+  : I never knew you could sing.
+  : Bravo! That takes courage.
+
 reaction knew=yes : Yes, I heard about it.
+  : Everybody knows that by now.
+  : So I was told.
+  : Old news, my friend.
+  : I heard the same.
+  : Then we heard the same story.
 reaction knew=yes firsthand=yes : I know, I was there.
-reaction after=answer : Then it must be true.
+  : You are telling me? I was there!
+  : Yes, I saw it too.
+  : I saw it with my own eyes.
+  : That is right. I was there as well.
+reaction knew=yes listener_involved=yes : I heard. How are you now?
+  : People told me. I did not dare to ask.
+  : Yes, word gets around.
+reaction knew=yes firsthand=yes listener_involved=yes : I know, I saw you!
+  : I was there, remember?
+  : I saw it. Everybody did.
+reaction knew=yes firsthand=yes kind=quarrel : I was there. I heard every word.
+  : I know. I pretended not to listen.
+  : They were loud enough. I was there too.
+  : I know, I was there. I looked at my feet the whole time.
+reaction knew=yes firsthand=yes kind=song : I was there. I even hummed along.
+  : I heard it too. I was there.
+  : I know, I was there. I clapped.
+  : I was there. I have heard worse.
+reaction knew=yes firsthand=yes kind=song listener_involved=yes : I know, I was listening!
+  : I was there. You should do it again.
+  : I heard you. I was not far.
+reaction knew=yes firsthand=yes kind=accident : I was there. I had to look away.
+  : I saw it. I still feel it in my own bones.
+  : I know, I was there. It happened so fast.
+
+# Always five facts here: it has to win over the kind of event.
+reaction after=answer knew=no firsthand=no listener_involved=no : Then it must be true.
+  : Hm. I would not swear by it.
+  : Well, if you got it from there...
+  : Then half the village knows.
+  : I will ask them myself.
+  : People do like to talk.
+  : I see. I will keep it to myself.
+  : That explains it.
+
+# ---------------------------------------------------------------- "Who told you?"
 
 whotoldyou : Who told you that?
+  : Where did you hear that?
+  : Says who?
+  : How do you know?
+  : And who did you get that from?
 whotoldyou kind=theft : Are you sure? Who says so?
+  : That is serious. Who told you?
+whotoldyou affinity=hostile-cold : And why should I believe you? Who said it?
+  : From you, I want to know who said it first.
 
 answer : I don't remember.
+  : Now you ask me... I forgot.
 answer firsthand=no : {source} told me.
+  : I have it from {source}.
+  : {source}. We were sitting together.
+  : It was {source} who told me.
+  : {source} said so.
+answer firsthand=no mouths=2-7 : {source} told me, but others told it before.
+  : {source}, who had it from somebody else.
+  : I have it from {source}. It has been going around.
+
+# ---------------------------------------------------------------- Asking for news
 
 asknews : Anything new?
+  : What do people say?
+  : Have you heard anything?
+  : Tell me something I don't know.
+  : Any news?
 asknews hour=18-23 : So, what happened today?
+  : What did I miss today?
+  : What is the talk of the village tonight?
+  : Did anything happen while I was working?
+asknews temper=gossip : Come on, you must have heard something.
+  : Tell me everything. Who did what?
+  : I need a good story. What do you have?
 
-smalltalk : Nice weather, is it not?
-smalltalk after=asknews : Nothing that I know of.
-smalltalk hunger=0 : I could eat a horse.
-smalltalk sleep=0-1 : I can hardly keep my eyes open.
-smalltalk spot=tavern : The soup is good here.
-smalltalk hour=20-23 : It is getting late.
+nonews : Nothing that I know of.
+  : Not a thing.
+  : No, all quiet.
+  : If something happened, nobody told me.
+  : Nothing worth repeating.
+  : You know as much as I do.
+  : I am always the last to know.
+nonews temper=grumpy : I mind my own business.
+  : Nothing. And that suits me.
+nonews temper=gossip : Nothing, and it is killing me.
+  : Not yet. Ask me again later.
 
-goodbye : Goodbye, {listener}.
-goodbye hour=20-23 : Good night, {listener}.
+# ---------------------------------------------------------------- Small talk, by subject
+
+smalltalk : It is good to sit down for a while.
+
+smalltalk subject=work : My hands know the work better than I do.
+  : There is always more work than day.
+smalltalk subject=work job=smith : The forge is hot, but I would not trade it.
+  : I still hear the hammer when I close my eyes.
+  : Good iron is hard to find.
+  : A blade is easy. A good hinge, that is work.
+smalltalk subject=work job=baker : Nobody thinks of the baker until the bread is gone.
+  : I have flour in my ears again.
+  : A good crust is all in the waiting.
+  : The oven does what it wants, some days.
+smalltalk subject=work job=weaver : I count threads even in my sleep.
+  : One wrong thread, and you start all over.
+  : Blue is the hardest color to get right.
+  : My back is bent from the loom.
+smalltalk subject=work job=carpenter : Measure twice, cut once. I cut twice.
+  : I have more splinters than fingers.
+  : Oak is honest wood. Pine lies to you.
+  : Every door in this village sticks. Not my doors.
+smalltalk subject=work job=potter : Half of my pots crack. The other half I am proud of.
+  : I have clay under my nails for life.
+  : A pot is mostly patience.
+  : The kiln decides, not me.
+smalltalk subject=work job=tanner : I know, I smell of leather. You get used to it.
+  : Good leather outlives the one who made it.
+  : Nobody sits near a tanner by choice. Thank you.
+  : The skins don't scrape themselves.
+smalltalk subject=work job=brewer : The new barrel needs one more week.
+  : I taste my own beer. For the work, of course.
+  : Everybody is a friend of the brewer.
+  : Bad water, bad beer. It is that simple.
+smalltalk subject=work job=mason : Stone does not forgive, but it does not complain.
+  : I look at a wall, and I only see what is crooked.
+  : My knees are older than I am.
+  : They will walk past my wall for a hundred years.
+smalltalk subject=work same_work=yes times_met=once-often : We should ask for better tools at the workshop.
+  : Have you seen the state of our workshop?
+  : You and I do half of the work in there.
+  : Our workshop gets louder every day.
+
+smalltalk subject=food : I never say no to a second plate.
+  : Bread, cheese, and nobody talking. That is a meal.
+  : I think about supper more than I should.
+  : Some people eat to live. Not me.
+smalltalk subject=food hunger=0 : I could eat a horse.
+  : My stomach is louder than you are.
+  : I am starving. Don't stand between me and a plate.
+smalltalk subject=food hunger=1 : I am getting hungry.
+  : I could do with a bite.
+  : Is it time to eat yet?
+smalltalk subject=food hunger=3 : I ate too much. I regret nothing.
+  : I could not eat another bite.
+smalltalk subject=food job=baker : Eat bread. I say that as a friend, and as a baker.
+
+smalltalk subject=rest : I would like one day with nothing to do.
+  : It feels good to sit.
+  : My feet thank me for this bench.
+  : A nap never hurt anybody.
+smalltalk subject=rest mood=tired : I can hardly keep my eyes open.
+  : I could sleep standing up.
+  : My bed is calling me.
+  : If I stop talking, wake me up.
+  : Is it bedtime yet?
+smalltalk subject=rest sleep=3 : I slept like a stone.
+  : I feel rested, for once.
+
+smalltalk subject=home : I should fix that door at home. I say it every week.
+  : There is always somebody at the table at home.
+  : Someone at home snores. I will not say who.
+  : The best part of the day is closing the door behind me.
+  : My house creaks at night. I like it.
+smalltalk subject=home same_home=yes times_met=once-often : Was it you who left the door open at home?
+  : We live under the same roof, and we meet here.
+  : The table at home wobbles. Shall we fix it?
+  : I hear your steps at night, you know.
+smalltalk subject=home same_home=yes times_met=never : So we live under the same roof, and never talked.
+  : You live here too? This house is too big.
+smalltalk subject=home spot=home : It is good to be indoors.
+  : These walls have heard it all.
+  : This table is older than both of us.
+
+smalltalk subject=here : I like this spot.
+  : This is a good place to watch people.
+smalltalk subject=here spot=square : The square is the best room of the village.
+  : Everybody walks through here sooner or later.
+  : I like to sit here and guess where people are going.
+  : These benches could be softer.
+  : If you sit here long enough, you see everyone.
+smalltalk subject=here spot=tavern : The tavern is where the day ends well.
+  : I always sit at this table when I can.
+  : It is loud in here. I like it.
+  : This table has more stains than wood.
+  : One more, and then I go home. I say that every time.
+smalltalk subject=here spot=tavern crowd=3 : Four at a table, now that is an evening.
+  : We are squeezed in here like herrings.
+smalltalk subject=here spot=home : Quiet in here, for once.
+  : I like this corner of the house.
+  : You can hear the whole street from here.
+
+smalltalk subject=you : And you, how are you?
+  : Tell me about you.
+  : How do you like it here?
+smalltalk subject=you times_met=once-often : How have you been?
+  : How is life treating you?
+  : You look well.
+  : Are you getting enough sleep?
+  : Are you busy these days?
+smalltalk subject=you times_met=once-often listener_mood=upset +warm : You look troubled. What is it?
+  : Something is wrong, I can tell.
+  : Cheer up. It will pass.
+smalltalk subject=you times_met=once-often listener_mood=tired : You look tired.
+  : Go to bed, you are half asleep.
+  : When did you last sleep?
+smalltalk subject=you times_met=once-often listener_mood=cheerful : You are in a good mood!
+  : What makes you smile like that?
+smalltalk subject=you affinity=friend-close times_met=few-often +warm : I am glad I have you to talk to.
+  : We should do this more often.
+  : You know you can count on me.
+  : What would I do without you?
+smalltalk subject=you same_work=yes times_met=once-often : How was your side of the workshop?
+  : Did they give you the hard jobs again?
+
+smalltalk subject=time : The days go by so fast.
+  : I never know what day it is.
+smalltalk subject=time hour=4-10 : The day is young.
+  : Mornings are the best part.
+  : I like it when the village wakes up.
+smalltalk subject=time hour=11-16 : Half of the day is gone already.
+  : The afternoons are long.
+smalltalk subject=time hour=17-19 : The evening is mine, at last.
+  : The light is lovely at this hour.
+smalltalk subject=time hour=20-23 : It is getting late.
+  : One more story, and then to bed.
+  : The nights are too short.
+
+smalltalk subject=washing : I need a good wash.
+  : Don't sit too close. I have not washed yet.
+  : There is always a line at the washstand.
+  : I am more dust than skin today.
+smalltalk subject=washing job=tanner : I could wash all day, and still smell of leather.
+
+# ---------------------------------------------------------------- Replies to small talk, on the same subject
+
+reply : So it is.
+  : True enough.
+
+reply subject=work : Somebody has to do it.
+  : Work is work.
+  : At least it keeps us busy.
+  : I would rather do yours than mine.
+  : You are good at it, people say.
+  : And tomorrow we start again.
+reply subject=work temper=proud : Nobody works like I do.
+  : They would be lost without me.
+reply subject=work temper=grumpy : Don't talk to me about work.
+  : We work, and others get rich.
+reply subject=work same_work=yes : You are telling me! I was right next to you.
+  : If the two of us stop, the whole workshop stops.
+  : We make a good team.
+reply subject=food : Now you make me hungry.
+  : Everything tastes better in company.
+  : I like it simple: soup and bread.
+  : You and your stomach!
+  : There is nothing better than a hot meal.
+reply subject=food hunger=0-1 : Stop it, I have an empty stomach.
+  : Then let us go and eat.
+reply subject=rest : You have earned it.
+  : Rest is for the rich.
+  : Sit as long as you like.
+  : Close your eyes. I will not tell anybody.
+  : I know the feeling.
+reply subject=rest mood=tired : You too? I can barely stand.
+  : Don't yawn, you will start me off.
+reply subject=home : Home is home.
+  : Mine is no better.
+  : At least you have a roof.
+  : There are worse places.
+  : Mine is always full of people.
+reply subject=home same_home=yes : That was not me!
+  : We should talk about it at home, with the others.
+  : I live there too, remember?
+reply subject=here : I come here as often as I can.
+  : I could stay here for hours.
+  : It is better with company.
+  : You could do worse.
+  : I know what you mean.
+reply subject=here temper=grumpy : Too many people for my taste.
+  : I have seen better.
+reply subject=you : I can't complain.
+  : Well enough, thank you.
+  : One day after the other.
+  : Better, now that I am sitting.
+  : The same as always.
+  : Good of you to ask.
+reply subject=you mood=upset +sad : Not well, to be honest.
+  : I would rather not talk about it.
+  : It has been a hard day.
+  : I am still shaken.
+reply subject=you mood=tired : Tired. So tired.
+  : I need a bed, not a bench.
+  : I will sleep well tonight.
+reply subject=you mood=cheerful +warm : I feel wonderful!
+  : Never better.
+  : It is a good day, for once.
+reply subject=you affinity=friend-close +warm : Better when you are around.
+  : With friends like you, I am fine.
+  : You always know what to say.
+reply subject=you affinity=hostile-cold +cold : As if you cared.
+  : Fine. Was there anything else?
+reply subject=time : Where does the time go?
+  : We are not getting any younger.
+  : Tomorrow is another day.
+  : That is how it goes.
+reply subject=washing : A little dirt never killed anybody.
+  : I was not going to say anything.
+  : There is a washstand at home. Use it.
+  : I had noticed.
+reply after=smalltalk tone=warm subject=you affinity=neutral-close +warm : That is kind of you.
+  : You are a good friend.
+  : I needed to hear that.
+
+# ---------------------------------------------------------------- Goodbyes
+
+goodbye : Goodbye.
+  : I have to go.
+  : Until next time.
+goodbye times_met=never : Nice to meet you, {listener}.
+  : Now we know each other, {listener}. See you around.
+  : I am glad we talked, {listener}.
+goodbye times_met=once-often : See you, {listener}.
+  : Goodbye, {listener}.
+  : Take care, {listener}.
+  : I will leave you in peace, {listener}.
+  : Until next time, {listener}.
+goodbye times_met=once-often hour=4-16 : Have a good day, {listener}.
+  : Back to it, then. See you, {listener}.
+  : I will not keep you, {listener}.
+goodbye times_met=once-often hour=20-23 : Good night, {listener}.
+  : Sleep well, {listener}.
+  : Get home safely, {listener}.
+  : Enough for tonight. Bye, {listener}.
+goodbye times_met=once-often affinity=friend-close hour=0-23 +warm : Take good care of yourself, {listener}.
+  : Come and see me soon, {listener}.
+  : It was good to talk to you, {listener}.
+  : Until tomorrow, my friend.
+goodbye times_met=once-often affinity=hostile-cold hour=0-23 +cold : That is enough, {listener}.
+  : I have better things to do.
+  : We are done here.
+goodbye after=news times_met=never-often hour=0-23 knew=no : Thank you for telling me. I have to go.
+  : I did not know. I will ask around, {listener}.
+  : That is something to think about on the way. Goodbye, {listener}.
+goodbye after=news times_met=never-often hour=0-23 knew=yes : I knew that one. Goodbye, {listener}.
+  : So I heard. I have to go, {listener}.
+  : News travels fast. Goodbye, {listener}.
+goodbye after=news times_met=never-often : Hm. I have to go.
+  : I must think about that. Goodbye, {listener}.
+  : We will talk about it another time, {listener}.
+  : Well, well. I will let you go on that.
