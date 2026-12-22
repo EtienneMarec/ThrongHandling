@@ -20,7 +20,7 @@ namespace throng::village {
 
 struct Request {
     std::uint32_t inhabitant;
-    std::uint32_t object;
+    std::uint32_t object; // kNone: gives back the place held
 };
 
 // Asks decide(id, out) for every id in [0, inhabitants), on every thread; decide adds at most one request to `out`.

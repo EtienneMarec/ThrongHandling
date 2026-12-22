@@ -19,6 +19,7 @@ add_executable(throng_tests
     test_orca.cpp
     test_rvo.cpp
     test_village.cpp
+    test_village_day.cpp
     test_village_trips.cpp)
 target_link_libraries(throng_tests PRIVATE throng_bench doctest::doctest)
 # Use the real <ostream> instead of doctest forward declarations, so std::string_view can be printed.
@@ -40,6 +41,8 @@ foreach(trips "to work" "far away")
     add_test(NAME throng_tests_village_trips_${name} COMMAND throng_tests "--test-case=village trips ${trips}*")
     string(APPEND others ",village trips ${trips}*")
 endforeach()
+add_test(NAME throng_tests_village_life COMMAND throng_tests "--test-case=village life*")
+string(APPEND others ",village life*")
 add_test(NAME throng_tests_avoid_orca COMMAND throng_tests "--test-case=avoid sim (ORCA)*")
 foreach(scene crossing door both circle lanes turns)
     add_test(NAME throng_tests_avoid_rvo_${scene} COMMAND throng_tests "--test-case=avoid sim (RVO) ${scene}*")

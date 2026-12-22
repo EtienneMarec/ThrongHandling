@@ -1,7 +1,7 @@
 #pragma once
 
 #include "sim/simulation.h"
-#include "sim/village/walkers.h"
+#include "sim/village/village_sim.h"
 
 // Track B1b: trips without decisions, to see whether the village can be walked at all at rush hour. Everyone starts in bed
 // and leaves for their workplace once, at a moment drawn evenly in `window` ticks. With `bothWays`, every other inhabitant
@@ -9,7 +9,6 @@
 
 namespace throng::village {
 
-inline constexpr std::uint32_t kTicksPerMinute = 120; // a minute of the village lasts 2 s, a day 48 minutes
 inline constexpr std::uint32_t kRushTicks = 120 * kTicksPerMinute; // working hours are spread by +- 1 h
 
 class CommuteSimulation final : public Simulation {

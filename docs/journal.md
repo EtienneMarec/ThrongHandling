@@ -1016,3 +1016,30 @@ The question of track B1: can 10,000 inhabitants decide their whole day within t
   left 11 to 45 people too far away on 4 seeds of 10, found by the test; it now goes on swapping until nobody is.
 - Places are asked for in parallel and given on one thread in ascending id. Test: 3,000 people ask 29,536 times for 400 objects
   chosen at random, 2,530 refusals, 0 conflict in 1,200 ticks, same state on 1, 2 and 6 threads, and as a plain model on sets.
+
+## 2026-12-22 — Track B1b: walking to one of 10,000 objects
+
+A flow field for each object does not fit, so a trip follows a shared field to the place, then a path of its own inside (A* on 30 x
+30 cells at most). Tuned on seeds 101 and 102, everyone leaving within 2 hours of the village (4 minutes).
+
+- **One field per building jams for ever.** Everyone enters by the nearest door, which may open on the wrong room; two groups then
+  meet at the inner door, and ORCA never clears a door used both ways (step 6). 56 and 72 people of 10,000 never arrived, all of them
+  at one inner door per seed. **One field per room** (46 instead of 25) sends people to the right door: everyone arrives, 0.4 to
+  0.8 % of the walking time blocked instead of 4.8 to 6.0 %.
+- **Doors used both ways** still jam when half the village goes to work while the other half comes home: 7,984 arrivals of 10,000,
+  13.5 % of the time blocked. Letting one group through at a time (step 6) works, but holds people for 20 s, 10 minutes of the
+  village, and needs a count of who waits at 60 doors. Instead, **a walker who has not moved 1 m in 5 s squeezes through**: for some
+  time it does not look at the others, who still avoid it.
+
+| Squeezes for | Seed 101: arrived | Blocked | Time spent squeezing |
+|---:|---:|---:|---:|
+| never | 7,984 | 13.5 % | 0 |
+| 60, 120 ticks | not finished in the time given | | |
+| 240 ticks (kept) | 9,992, the last ones on their way | 2.1 % | 1.7 % |
+| 480 ticks | 10,000 | 2.0 % | 3.2 % |
+| 900 ticks | 9,999, the last one on its way | 2.0 % | 5.6 % |
+
+- Squeezing hides a weakness of ORCA, it does not repair it: people overlap for those seconds. The share of time is reported.
+- Rebuilding the fields one after the other took 1.3 ms of every tick, even with everyone asleep. They are now built eight at a
+  time, by eight tasks whatever the number of threads, so the result does not depend on it: a sleeping village went from 1.56 to
+  0.53 ms per tick on 6 threads (busy machine, indicative).

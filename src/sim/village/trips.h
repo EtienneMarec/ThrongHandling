@@ -13,7 +13,7 @@
 
 // Walking to one of 10,000 objects. A flow field per object would not fit, so a trip has two stages:
 //   1. to the room (or square) of the object, along a flow field shared by everyone who goes there; its destination is
-//      every open cell of the room, so that each walker takes the nearest door. Fields are rebuilt in turn with the cost
+//      every open cell of the room, so that each walker takes the nearest door. Fields are rebuilt in turn, a few at a time, with the cost
 //      of the crowd, as in sim/city/route_service.h;
 //   2. inside, along a path of its own to the object: an A* limited to the cells of the room.
 // Fields lead to rooms and not to buildings: people who entered by the wrong side met others at the inner door, and two
@@ -84,7 +84,7 @@ private:
     void askPath(std::uint32_t id, std::uint32_t tick);
     void updateCrowd();
     void buildFields(std::uint32_t budget);
-    void beginField(nav::FlowField& field, std::uint32_t room, const nav::CrowdMap* crowd);
+    void beginFields();
     void findPaths(std::span<const Vec2> positions, std::uint32_t tick, std::uint32_t budget);
     bool beginSearch(std::span<const Vec2> positions);
 
@@ -96,11 +96,19 @@ private:
     NavStats stats_;
 
     std::vector<nav::FlowField> fields_; // by room
-    nav::FlowFieldBuilder builder_;
     nav::CrowdMap crowd_;
+    // Fields are built kBatch at a time, each by a task of its own with its share of the budget: the number of tasks is
+    // fixed, so the fields do not depend on the threads.
+    static constexpr std::uint32_t kBatch = 8;
+    struct FieldJob {
+        std::unique_ptr<nav::FlowFieldBuilder> builder;
+        nav::FlowField next;
+        std::uint64_t used = 0;
+        bool running = false;
+    };
+    std::vector<FieldJob> jobsOfBatch_;
     std::vector<std::uint32_t> cells_; // of the field being started
-    nav::FlowField next_;              // the field being rebuilt
-    std::uint32_t room_ = 0;       // and its room
+    std::uint32_t firstRoom_ = 0;      // of the batch
     bool allBuilt_ = false, started_ = false;
 
     std::deque<Search> queue_;

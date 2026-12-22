@@ -28,10 +28,12 @@ add_library(throng_sim STATIC
     sim/naive/naive_sim.cpp
     sim/soa/soa_sim.cpp
     sim/simd/simd_sim.cpp
+    sim/village/mind.cpp
     sim/village/reservations.cpp
     sim/village/trips.cpp
     sim/village/village.cpp
     sim/village/village_commute.cpp
+    sim/village/village_sim.cpp
     sim/village/walkers.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)

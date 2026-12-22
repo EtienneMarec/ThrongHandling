@@ -32,6 +32,9 @@ public:
     // On the ground, on the way to `object`.
     void walkTo(std::uint32_t id, std::uint32_t object);
 
+    // On the ground, without a destination.
+    void stand(std::uint32_t id);
+
     void step();
     std::uint32_t tick() const { return tick_; }
 
@@ -67,6 +70,7 @@ private:
         std::uint64_t squeezed = 0;
     };
 
+    void putOnGround(std::uint32_t id);
     void removeFromGround(std::uint32_t id);
     void gatherRange(std::size_t begin, std::size_t end);
     void updateRange(std::size_t begin, std::size_t end, Worker& worker);

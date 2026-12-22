@@ -21,6 +21,16 @@ std::uint32_t draw(std::uint32_t id, std::uint32_t tick, std::uint32_t stream, s
     return static_cast<std::uint32_t>(rng::bits(42, id, tick, stream) % n);
 }
 
+bool belongs(ObjectKind kind, Role role) {
+    switch (role) {
+    case Role::Square: return kind == ObjectKind::Bench;
+    case Role::Home: return kind == ObjectKind::Bed || kind == ObjectKind::Counter || kind == ObjectKind::Table;
+    case Role::Workshop: return kind == ObjectKind::Workplace || kind == ObjectKind::Counter;
+    case Role::Tavern: return kind == ObjectKind::Counter || kind == ObjectKind::Table;
+    }
+    return false;
+}
+
 } // namespace
 
 TEST_CASE("village: everyone has a bed and a workplace of their own, close enough") {
@@ -64,8 +74,7 @@ TEST_CASE("village: objects stand on open cells that everyone can reach, in the 
                 const std::uint32_t x = v.grid.cellX(o.cell), y = v.grid.cellY(o.cell);
                 const bool inside = x >= building.x && x < building.x + 30 && y >= building.y && y < building.y + 30;
                 bad += !inside || o.building != b || o.places == 0 || !v.grid.walkable(o.cell) || reach[o.cell] == nav::kNoCell;
-                bad += (o.kind == ObjectKind::Bed) != (building.role == Role::Home) && o.kind != ObjectKind::Counter;
-                bad += (o.kind == ObjectKind::Bench) != (building.role == Role::Square);
+                bad += !belongs(o.kind, building.role);
                 cells.insert(o.cell);
             }
         }

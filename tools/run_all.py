@@ -1557,8 +1557,67 @@ def step_b1b(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in checks)
 
 
+MINDS = [("village-fsm", "State machine"), ("village-bt", "Behavior tree"), ("village-utility", "Utility"),
+         ("village-random", "Random (control)")]
+DAY_CRITERIA = [  # what, column, worst of the seeds, passes if, how to print it. Fixed before the code (2026-12-22).
+    ("no conflict of reservation, checked at every tick", "conflict_ticks", max, lambda v: v == 0, "{:.0f} ticks"),
+    ("nobody with a hunger of zero for more than 3 h in a row", "starved_3h", max, lambda v: v == 0, "{:.0f} people"),
+    ("at least 95 % sleep 6 h or more", "slept_6h_share", min, lambda v: v >= 0.95, "{:.1%}"),
+    ("at least 90 % are at work for 80 % of their hours", "worked_80_share", min, lambda v: v >= 0.90, "{:.1%}"),
+    ("less than 5 % of the waking time blocked on the way", "blocked_share", max, lambda v: v < 0.05, "{:.1%}"),
+    ("less than 5 % of the waking time with nothing to do", "idle_share", max, lambda v: v < 0.05, "{:.1%}"),
+    ("at most 1 action given up without cause, per person", "dropped_per_person", max, lambda v: v <= 1, "{:.2f}"),
+]
+
+
+def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
+    """A day of 10,000 people with each architecture. Counts only: a busy machine gives the same ones."""
+    raw, out_dir = fresh_dirs("b1d")
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    agents = 10_000
+    # The last one repeats the first one on another thread count.
+    jobs = [(impl, seed, 4) for seed in seeds for impl, _ in MINDS] + [(MINDS[0][0], 1, 2)]
+
+    def go(job: tuple[str, int, int]) -> dict:
+        impl, seed, threads = job
+        path = raw / f"{impl}_{seed}_{threads}.csv"
+        bench("--impl", impl, "--village-report", "--agents", agents, "--seed", seed, "--threads", threads, "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        rows = list(pool.map(go, jobs))
+    again, rows = rows[-1], rows[:-1]
+    same = again["final_state"] == next(r for r in rows if r["impl"] == again["impl"] and r["seed"] == "1")["final_state"]
+    write_csv(out_dir / "summary.csv", rows)
+    mine = {impl: [r for r in rows if r["impl"] == impl] for impl, _ in MINDS}
+    table = ["| Criterion, on the worst seed | " + " | ".join(name for _, name in MINDS) + " |", "|---|" + "---:|" * len(MINDS)]
+    passed = {impl: [] for impl, _ in MINDS}
+    for what, key, worst, ok, text in DAY_CRITERIA:
+        cells = []
+        for impl, _ in MINDS:
+            v = worst(float(r[key]) for r in mine[impl])
+            passed[impl].append(ok(v))
+            cells.append(f"{'PASS' if ok(v) else 'FAIL'}, {text.format(v)}")
+        table.append(f"| {what} | " + " | ".join(cells) + " |")
+    hours = ["| Hours per person, median seed | " + " | ".join(name for _, name in MINDS) + " |", "|---|" + "---:|" * len(MINDS)]
+    for key, name in [("sleep_h", "asleep"), ("work_h", "at work"), ("eat_h", "eating"), ("meet_h", "with others"),
+                      ("walk_h", "walking"), ("idle_h", "nothing to do")]:
+        hours.append(f"| {name} | " + " | ".join(f"{median_of([float(r[key]) for r in mine[i]]):.1f}" for i, _ in MINDS) + " |")
+    # The control has to fail on needs or on work, otherwise the criteria prove nothing.
+    control_fails = not all(passed["village-random"][1:4])
+    minds_pass = all(all(passed[impl]) for impl, _ in MINDS[:3])
+    lines = ["# Track B1: a day in the life of 10,000 people", "",
+             f"From 6:00 to 6:00 the next day, full simulation (no levels of detail), {len(seeds)} seeds. Counts, not times: valid on "
+             f"a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+             *table, "", *hours, "",
+             f"- The random control fails on needs or on work, as it must: {'PASS' if control_fails else 'FAIL'}.",
+             f"- Same final state on 2 and 4 threads (state machine, seed 1): {'PASS' if same else 'FAIL'}.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return minds_pass and control_fails and same
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d}
 
 
 def main() -> int:

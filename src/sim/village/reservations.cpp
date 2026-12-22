@@ -15,6 +15,10 @@ void Reservations::grant(std::span<const Request> requests, std::uint32_t expire
         const Request& r = requests[i];
         if (i > 0 && r.inhabitant <= requests[i - 1].inhabitant)
             throw std::invalid_argument("requests must be in ascending id, one per inhabitant");
+        if (r.object == kNone) {
+            release(r.inhabitant);
+            continue;
+        }
         Holding& h = holdings_[r.inhabitant];
         if (h.object == r.object) {
             if (!h.inUse()) h.expires = expires;

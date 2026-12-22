@@ -17,11 +17,12 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 20> kNames = {
+constexpr std::array<std::string_view, 24> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
     "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd", "city-flow-orca",
     "city-flow-orca-simd", "city-flow-mixed", "city-flow-mixed-simd",
-    "avoid-separation", "avoid-orca", "avoid-rvo", "village-commute", "village-commute-both"};
+    "avoid-separation", "avoid-orca", "avoid-rvo", "village-commute", "village-commute-both", "village-random", "village-fsm",
+    "village-bt", "village-utility"};
 
 } // namespace
 
@@ -56,8 +57,12 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
         return std::make_unique<SimdSimulation>(scenario, options.threads);
     }
-    if (impl == "village-commute" || impl == "village-commute-both") {
+    if (impl.substr(0, 8) == "village-") {
         try {
+            using village::MindKind;
+            for (const MindKind mind : {MindKind::Random, MindKind::StateMachine, MindKind::BehaviorTree, MindKind::Utility})
+                if (impl == village::mindName(mind)) return std::make_unique<village::VillageSimulation>(scenario, options, mind);
+            if (impl != "village-commute" && impl != "village-commute-both") return nullptr;
             return std::make_unique<village::CommuteSimulation>(scenario, options, impl == "village-commute-both");
         } catch (const std::invalid_argument&) { // the city is too small for a village
             return nullptr;

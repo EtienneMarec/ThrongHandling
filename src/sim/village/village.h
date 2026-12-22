@@ -72,6 +72,9 @@ struct Inhabitant {
 inline constexpr float kMaxCommute = 100.0f;            // m, from bed to workplace in a straight line
 inline constexpr std::uint32_t kBuildingsPerTavern = 10;
 inline constexpr std::uint32_t kCounterEvery = 8;       // one object in 8 of homes and workshops is a counter
+// In the evening everyone wants a seat at the same time.
+inline constexpr std::uint32_t kHomeTableEvery = 3;     // one object in 3 of homes is a table
+inline constexpr std::uint32_t kBenchEvery = 8;         // one cell in 8 of the squares is a bench
 inline constexpr std::uint32_t kCounterPlaces = 4, kTablePlaces = 4, kBenchPlaces = 2;
 
 struct Village {

@@ -23,8 +23,10 @@ NavGrid largestRoom() {
 
 Trips::Trips(const Village& village, std::uint32_t budget, JobSystem* jobs)
     : village_(village), grid_(village.grid), budget_(budget), jobs_(jobs), trips_(village.inhabitants.size()),
-      fields_(village.rooms.size()), builder_(village.grid), crowd_(village.grid), searchGrid_(largestRoom()), search_(searchGrid_) {
+      fields_(village.rooms.size()), crowd_(village.grid), searchGrid_(largestRoom()), search_(searchGrid_) {
     stats_.queued = static_cast<std::uint32_t>(fields_.size());
+    jobsOfBatch_.resize(kBatch);
+    for (FieldJob& job : jobsOfBatch_) job.builder = std::make_unique<nav::FlowFieldBuilder>(village.grid);
 }
 
 bool Trips::insideRoom(std::uint32_t room, std::uint32_t cell) const {
@@ -100,37 +102,49 @@ void Trips::updateCrowd() {
     crowd_.endUpdate();
 }
 
-void Trips::beginField(nav::FlowField& field, std::uint32_t room, const nav::CrowdMap* crowd) {
-    const Room& r = village_.rooms[room];
-    cells_.clear();
-    for (std::uint32_t y = r.y; y < r.y + r.height; ++y)
-        for (std::uint32_t x = r.x; x < r.x + r.width; ++x) cells_.push_back(grid_.index(x, y));
-    builder_.begin(field, cells_, crowd);
+void Trips::beginFields() {
+    if (allBuilt_) updateCrowd();
+    for (std::uint32_t k = 0; k < kBatch; ++k) {
+        FieldJob& job = jobsOfBatch_[k];
+        job.running = firstRoom_ + k < fields_.size();
+        if (!job.running) continue;
+        const Room& r = village_.rooms[firstRoom_ + k];
+        cells_.clear();
+        for (std::uint32_t y = r.y; y < r.y + r.height; ++y)
+            for (std::uint32_t x = r.x; x < r.x + r.width; ++x) cells_.push_back(grid_.index(x, y));
+        job.builder->begin(job.next, cells_, allBuilt_ ? &crowd_ : nullptr);
+    }
 }
 
-// First every field, without the crowd; then again in turn, for ever, with it. Walkers follow the old field until the new
-// one is complete.
+// First every field, without the crowd; then again in turn, for ever, with it. Walkers follow the old fields until the new
+// ones are complete.
 void Trips::buildFields(std::uint32_t budget) {
-    std::uint32_t left = budget;
-    while (left > 0) {
-        if (!started_) {
-            if (allBuilt_) updateCrowd();
-            beginField(allBuilt_ ? next_ : fields_[room_], room_, allBuilt_ ? &crowd_ : nullptr);
-            started_ = true;
-        }
-        std::uint64_t used = 0;
-        const nav::FlowFieldBuilder::Status status = builder_.run(left, used);
-        stats_.work += used;
-        left -= static_cast<std::uint32_t>(used);
-        if (status == nav::FlowFieldBuilder::Status::Running) return;
-        started_ = false;
-        const bool rebuilt = allBuilt_;
-        if (rebuilt) std::swap(fields_[room_], next_);
-        if (++room_ == fields_.size()) {
-            room_ = 0;
-            allBuilt_ = true;
-        }
-        if (rebuilt || allBuilt_) return; // the costs of the crowd are read once per tick at most
+    if (!started_) {
+        beginFields();
+        started_ = true;
+    }
+    const std::uint32_t share = std::max(1u, budget / kBatch);
+    auto work = [&](std::uint32_t k, std::uint32_t) {
+        FieldJob& job = jobsOfBatch_[k];
+        job.used = 0;
+        if (job.running) job.running = job.builder->run(share, job.used) == nav::FlowFieldBuilder::Status::Running;
+    };
+    if (jobs_) jobs_->run(kBatch, work);
+    else for (std::uint32_t k = 0; k < kBatch; ++k) work(k, 0);
+
+    bool done = true;
+    for (const FieldJob& job : jobsOfBatch_) {
+        stats_.work += job.used;
+        done = done && !job.running;
+    }
+    if (!done) return;
+    started_ = false;
+    for (std::uint32_t k = 0; k < kBatch && firstRoom_ + k < fields_.size(); ++k)
+        std::swap(fields_[firstRoom_ + k], jobsOfBatch_[k].next);
+    firstRoom_ += kBatch;
+    if (firstRoom_ >= fields_.size()) {
+        firstRoom_ = 0;
+        allBuilt_ = true;
     }
 }
 

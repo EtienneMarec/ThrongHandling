@@ -21,7 +21,7 @@ ScenarioConfig smallVillage(std::uint64_t seed) {
     return s;
 }
 
-constexpr std::uint32_t kWindow = 1200, kTicks = 12000; // at most: a run ends when everyone has arrived
+constexpr std::uint32_t kWindow = 1200, kTicks = 18000; // at most: a run ends when everyone has arrived (100 m can be 220 m on foot)
 constexpr std::uint32_t kPathBudget = 4000;
 
 bool legalMove(const NavGrid& g, std::uint32_t a, std::uint32_t b) {

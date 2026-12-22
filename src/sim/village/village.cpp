@@ -121,6 +121,7 @@ struct Supply {
 };
 
 bool isCounter(std::size_t indexInBuilding) { return indexInBuilding % kCounterEvery == kCounterEvery / 2; }
+bool isHomeTable(Role role, std::size_t indexInBuilding) { return role == Role::Home && indexInBuilding % kHomeTableEvery == 0; }
 
 void placeObjects(Village& v, std::uint32_t inhabitants) {
     std::vector<std::vector<std::uint32_t>> cells;
@@ -129,7 +130,7 @@ void placeObjects(Village& v, std::uint32_t inhabitants) {
         cells.push_back(roomCells(v.grid, b));
         if (b.role != Role::Home && b.role != Role::Workshop) continue;
         Supply& s = b.role == Role::Home ? beds : workplaces;
-        for (std::size_t i = 0; i < cells.back().size(); ++i) s.cells += !isCounter(i);
+        for (std::size_t i = 0; i < cells.back().size(); ++i) s.cells += !isCounter(i) && !isHomeTable(b.role, i);
     }
     beds.plan(inhabitants);
     workplaces.plan(inhabitants);
@@ -146,12 +147,14 @@ void placeObjects(Village& v, std::uint32_t inhabitants) {
         for (std::size_t i = 0; i < cells[index].size(); ++i) {
             const std::uint32_t cell = cells[index][i];
             if (b.role == Role::Square) {
-                if (i % 16 == 0) add(cell, ObjectKind::Bench, kBenchPlaces);
+                if (i % kBenchEvery == 0) add(cell, ObjectKind::Bench, kBenchPlaces);
             } else if (b.role == Role::Tavern) {
                 if (i % 2 == 0) add(cell, ObjectKind::Counter, kCounterPlaces);
                 else add(cell, ObjectKind::Table, kTablePlaces);
             } else if (isCounter(i)) {
                 add(cell, ObjectKind::Counter, kCounterPlaces);
+            } else if (isHomeTable(b.role, i)) {
+                add(cell, ObjectKind::Table, kTablePlaces);
             } else {
                 const bool home = b.role == Role::Home;
                 Supply& s = home ? beds : workplaces;

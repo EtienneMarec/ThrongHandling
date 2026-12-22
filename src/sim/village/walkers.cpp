@@ -53,18 +53,26 @@ void Walkers::removeFromGround(std::uint32_t id) {
     slot_[id] = kNone;
 }
 
-void Walkers::walkTo(std::uint32_t id, std::uint32_t object) {
+void Walkers::putOnGround(std::uint32_t id) {
+    if (slot_[id] != kNone) return;
     const Vec2 p = position_[id];
-    if (slot_[id] == kNone) {
-        const std::uint32_t k = count_++;
-        slot_[id] = k;
-        cur_.px[k] = p.x;
-        cur_.py[k] = p.y;
-        cur_.vx[k] = cur_.vy[k] = 0.0f;
-        cur_.id[k] = id;
-        cur_.cell[k] = packCell(p);
-    }
-    trips_.start(id, p, object, tick_);
+    const std::uint32_t k = count_++;
+    slot_[id] = k;
+    cur_.px[k] = p.x;
+    cur_.py[k] = p.y;
+    cur_.vx[k] = cur_.vy[k] = 0.0f;
+    cur_.id[k] = id;
+    cur_.cell[k] = packCell(p);
+}
+
+void Walkers::walkTo(std::uint32_t id, std::uint32_t object) {
+    putOnGround(id);
+    trips_.start(id, position_[id], object, tick_);
+}
+
+void Walkers::stand(std::uint32_t id) {
+    putOnGround(id);
+    trips_.stop(id);
 }
 
 template <typename F>
