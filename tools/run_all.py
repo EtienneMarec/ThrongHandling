@@ -1395,8 +1395,39 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+def step8(info: dict, quick: bool, valid: bool) -> bool:
+    """The chart of the project, redrawn from the versioned CSVs of the other steps. Measures nothing."""
+
+    def crossing(file: str, agents_from: int = 0, **where: str) -> float | None:
+        path = RESULTS / file
+        if not path.exists():
+            return None
+        rows = [r for r in csv.DictReader(path.open(newline="", encoding="utf-8")) if all(r[k] == v for k, v in where.items())]
+        points = sorted((int(r["agents"]), float(r["p99_us"])) for r in rows if int(r["agents"]) >= agents_from)
+        return stats.budget_crossing(points, BUDGET_US)[1]
+
+    rows = [
+        ("naive, every pair", crossing("step1/summary.csv", impl="naive"), None),
+        ("uniform grid", crossing("step2/summary.csv", impl="grid"), None),
+        ("structure of arrays", crossing("step3/summary.csv", impl="soa"), None),
+        ("+ AVX2", crossing("step3b/summary.csv", impl="simd"), None),
+        ("+ threads", crossing("step4/summary.csv", config="t1"), crossing("step4/summary.csv", config="t6")),
+        ("city: walls and flow fields", *(crossing("step5b/summary.csv", method="flow field", threads=t) for t in "16")),
+        ("city: ORCA, routes avoid the crowd",
+         *(crossing("step6d/cost.csv", method="ORCA + crowd routes", threads=t) for t in "16")),
+        ("same, with levels of detail", *(crossing("step7/cost.csv", setting="1/4, abstract", threads=t) for t in "16")),
+    ]
+    rows = [r for r in rows if r[1] or r[2]]
+    for name, one, six in rows:
+        print(f"   {name}: {one or 0:,.0f} on 1 thread, {six or 0:,.0f} on 6")
+    plot.agents_in_budget(rows, "How many agents fit in 4 ms per tick, version by version",
+                          "60 ticks/s, 0.25 agents per m², p99 of the tick; Core i7-13650HX. The city rows do more work per agent.",
+                          FIGURES / "agents_in_budget.png")
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8}
 
 
 def main() -> int:

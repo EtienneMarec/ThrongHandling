@@ -283,3 +283,45 @@ def lines(
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def agents_in_budget(rows: list[tuple[str, float | None, float | None]], title: str, subtitle: str, out: Path) -> None:
+    """Agents that fit in the budget, one row per version: (name, on 1 thread, on 6 threads), None if not measured.
+
+    Dots, not bars: on a log scale the length of a bar means nothing.
+    """
+    one, six = PATH_SERIES["A*"], PATH_SERIES["HPA*"]  # the first two slots, validated together
+    fig, ax = plt.subplots(figsize=(9, 1.6 + 0.5 * len(rows)), dpi=150)
+    ax.set_xscale("log")
+    ax.xaxis.grid(True, which="major", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(REFERENCE)
+    ax.tick_params(colors=TEXT_SECONDARY, labelsize=9, length=0)
+    ax.minorticks_off()
+    ax.xaxis.set_major_formatter(FuncFormatter(_agents_label))
+    for y, (_, a, b) in enumerate(rows):
+        if a and b:
+            ax.plot([a, b], [y, y], color=GRID, linewidth=2, zorder=1, solid_capstyle="round")
+        for value, color, dx, align in ((a, one, -9 if b else 9, "right" if b else "left"), (b, six, 9, "left")):
+            if value:
+                ax.plot([value], [y], marker="o", markersize=9, color=color, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
+                ax.annotate(f"{value:,.0f}" if value < 10_000 else _agents_value(value), (value, y), xytext=(dx, 0), textcoords="offset points", ha=align, va="center",
+                            color=TEXT_PRIMARY, fontsize=9)
+    ax.set_yticks(range(len(rows)), [name for name, _, _ in rows])
+    for label in ax.get_yticklabels():
+        label.set_color(TEXT_PRIMARY)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    values = [v for _, a, b in rows for v in (a, b) if v]
+    ax.set_xlim(min(values) / 1.6, max(values) * 2)
+    ax.set_xlabel("agents with p99 tick time ≤ 4 ms (log scale)", color=TEXT_SECONDARY, fontsize=10)
+    handles = [plt.Line2D([], [], linestyle="none", marker="o", markersize=8, color=c, label=t)
+               for c, t in ((one, "1 thread"), (six, "6 threads"))]
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9, x=0)
+    ax.legend(handles=handles, loc="upper right", frameon=False, fontsize=9, labelcolor=TEXT_PRIMARY)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)

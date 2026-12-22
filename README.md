@@ -34,6 +34,8 @@ The naive baseline fits about 1,575 agents (idle machine, 1 thread, interpolated
 arrays of step 3 fits about 32,000 at 108 ns per agent. The same arrays with AVX2 (step 3b) reach the 1-thread
 target: 100,000 agents at 3.31 ms median and 3.73 ms p99, about 107,000 agents at the interpolated crossing.
 
+![Agents in the budget, version by version](results/figures/agents_in_budget.png)
+
 | Version (1 thread) | Agents with p99 ≤ 4 ms (interpolated) | Median ns per agent per tick |
 |---|---:|---|
 | 1. naive | 1,575 | 2,190 at 1,600 agents (grows with n) |
