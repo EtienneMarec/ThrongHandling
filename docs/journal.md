@@ -1236,3 +1236,32 @@ who told them. The layer reads the village and never changes it.
 - At most 22 lines to choose in a tick, against about 30 expected.
 - The lines are provisional, and it shows: "I can hardly keep my eyes open" comes back several times in one conversation.
 - The time all this takes has not been measured: the machine was busy.
+
+## 2026-12-22 — Track B3c: relations, and lines written by hand (built; the official run waits for a human to read the lines)
+
+One event a day for 20 people (500 for the village, 20 before), two more kinds (accidents at work, songs), and most of them small: 2 births and
+6 fights out of 100. Everyone knows up to 16 people, starting with a few from their house and their workshop. What one thinks of the
+other goes from -100 to 100, one way. It changes with the tone of each line, at the end of a conversation, and after a quarrel or a fight;
+below -50 they no longer speak. It decides whom to talk to, the tone, and whether one tells one's own troubles. Moods last from 30 minutes to
+3 hours. A trade per workshop, a temper per person. 549 texts in 153 rules, in `data/talk_rules.txt`.
+
+Tuning seeds only, 10,000 people, from 4:00 to 6:00 of the next day:
+
+| | Asked | Seed 101 | Seed 103 |
+|---|---:|---:|---:|
+| Lines about something the speaker cannot know | 0 | 0 | 0 |
+| People who had a conversation | 90 % | 100 % | 100 % |
+| Lines about a precise fact | 30 % | 34.5 % | 33.7 % |
+| Lines the listener heard in the hour before | at most 10 % | 0.4 % | 0.4 % |
+
+- **What avoids repetition is not the number of rules but the memory of the texts.** A rule has several texts, and those that one of the two
+  said or heard among their last 24 are left aside.
+- The most precise rule always wins, so a rule that is precise and often true takes over: "You again!" for everyone met the same day,
+  yawning for everyone tired in the evening. More texts for these few rules took the repetitions from 1.2 % to 0.4 % (seed 101).
+- With one trade drawn for each workshop, 30 of the 60 people in the conversations read were masons. Trades are now given in turn.
+- Reading found what no count shows: "I hear your steps at night" said to a stranger, "I saw it" about a song, "thank you for telling me" said by
+  someone who was there. Each became one more fact in the rule.
+- About 1,100 memories are lost per day to make room, nearly all before being told: 16 is a little short for those who see the most.
+- Quarrels and accidents fill the conversations read, although 45 % of the events drawn are songs and lost things: people tell the most important
+  first. Not counted.
+- The step `b3b` is replaced by `b3c`, which checks the same things and more; the results of B3b are those of their commit.
