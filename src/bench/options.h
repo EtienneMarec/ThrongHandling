@@ -46,6 +46,11 @@ struct Options {
 
     bool villageReport = false;       // track B1: metrics of a village-commute version
     bool villageCost = false;         // track B1: tick times of a day, hour by hour
+    bool talkReport = false;          // track B3: a day of conversations, checked line by line
+    std::string talkControl;          // "", omniscient or plant: what the checker must find
+    std::string talkPicker = "scan";  // scan, sorted or bits: they must give the same day
+    std::uint32_t talkEvents = 20;    // --talk-report: events per day
+    std::string transcript;           // --talk-report: some conversations, to read (empty = not written)
     bool talkBench = false;           // track B3: ns to find the line to say, by size of the rule book
     bool mindBench = false;           // track B1: ns per decision of every architecture on the same situations
 

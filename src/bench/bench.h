@@ -44,6 +44,10 @@ int runMindBench(const Options& options, std::ostream& out, std::ostream& err);
 // success, 1 if the pickers disagree, 2 on a setup error.
 int runTalkBench(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track B3: a day of the village with conversations, every line checked by a TalkChecker (--talk-report). Lines that nobody could say
+// are counted, not refused. Returns 0 on success, 2 on a setup error.
+int runTalkReport(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

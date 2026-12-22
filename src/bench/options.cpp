@@ -48,6 +48,13 @@ std::string usage() {
            "  --mind-bench          track B1: time each architecture on the situations met by --impl at 8 hours of the day,\n"
            "                        as far as --ticks goes, from 6:00 too\n"
            "  --talk-bench          track B3: time the three ways to find the line to say among 100 to 10,000 made-up rules\n"
+           "  --talk-report         track B3: the day of a village version with conversations, from 4:00 to 6:00 of the next day, every\n"
+           "                        line checked: does the speaker know it?\n"
+           "  --talk-control C      with it: omniscient (everyone knows everything) or plant (one false memory, at 18:00): the\n"
+           "                        checker must object\n"
+           "  --talk-picker P       with it: scan, sorted or bits (default scan)\n"
+           "  --talk-events E       with it: events per day (default 20)\n"
+           "  --transcript PATH     with it: write a sample of the conversations\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
            "                        with --village-report: what everyone is doing too, from 6:00\n"
@@ -135,6 +142,11 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--village-cost") o.villageCost = true;
         else if (a == "--mind-bench") o.mindBench = true;
         else if (a == "--talk-bench") o.talkBench = true;
+        else if (a == "--talk-report") o.talkReport = true;
+        else if (a == "--talk-control") ok = text(o.talkControl);
+        else if (a == "--talk-picker") ok = text(o.talkPicker);
+        else if (a == "--talk-events") ok = number(o.talkEvents);
+        else if (a == "--transcript") ok = text(o.transcript);
         else if (a == "--lod-near") ok = number(o.run.lod.near);
         else if (a == "--lod-middle") ok = number(o.run.lod.middle);
         else if (a == "--lod-far") ok = number(o.run.lod.far);
@@ -186,6 +198,10 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (!o.framesBin.empty() && !(o.headless && !o.sceneReport &&
                                        (o.impl.substr(0, 5) == "city-" || (o.villageReport && o.impl.substr(0, 8) == "village-"))))
         r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report";
+    else if (!o.talkControl.empty() && o.talkControl != "omniscient" && o.talkControl != "plant")
+        r.error = "--talk-control must be omniscient or plant";
+    else if (o.talkPicker != "scan" && o.talkPicker != "sorted" && o.talkPicker != "bits")
+        r.error = "--talk-picker must be scan, sorted or bits";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();
