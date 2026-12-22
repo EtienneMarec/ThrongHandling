@@ -1,6 +1,6 @@
 # Step 6d: separation, ORCA or both in the city
 
-Commit 616b861, 2026-12-22T07:12:23. Flow fields, 10 destinations, medians over 5 seeds, 60 s counted after 60 s. These counts depend on the seed only. Same bits as the scalar version for 1, 2 and 6 threads: checked by ctest (test_city_sim).
+Commit d6dddf5, 2026-12-22T07:58:52. Flow fields, 10 destinations, medians over 5 seeds, 60 s counted after 60 s. These counts depend on the seed only. Same bits as the scalar version for 1, 2 and 6 threads: checked by ctest (test_city_sim).
 
 | Agents | Agents per m² | Method | Given up per agent per min (worst seed) | of which near a door | Arrivals per agent per min (worst seed) | Overlaps per agent per tick | Overlap depth p99 |
 |---:|---:|---|---:|---:|---:|---:|---:|
@@ -33,46 +33,46 @@ Given up: less than 1 m of progress in 5 s, the agent draws another destination.
 
 ## Cost
 
-CPU load before measuring: 3.6 %, AC power: True. 300 ticks after 30 s, 3 runs pooled, seed 1. The counts above are 60 to 120 s into the run, when ORCA's jams have grown further. Points measured again because one run was disturbed: 0 of 36; still disturbed after 4 attempts (last attempt kept): none.
+CPU load before measuring: 3.9 %, AC power: True. 300 ticks after 30 s, 3 runs pooled, seed 1. The counts above are 60 to 120 s into the run, when ORCA's jams have grown further. Points measured again because one run was disturbed: 0 of 36; still disturbed after 4 attempts (last attempt kept): none.
 
 | Method | Threads | Agents | Median tick | p99 tick | ns per agent |
 |---|---:|---:|---:|---:|---:|
-| separation | 1 | 2,000 | 0.29 ms | 0.47 ms | 144 |
-| ORCA | 1 | 2,000 | 2.48 ms | 3.01 ms | 1241 |
-| mixed | 1 | 2,000 | 2.56 ms | 3.10 ms | 1281 |
-| separation + crowd routes | 1 | 2,000 | 1.01 ms | 1.44 ms | 504 |
-| ORCA + crowd routes | 1 | 2,000 | 2.79 ms | 3.39 ms | 1397 |
-| mixed + crowd routes | 1 | 2,000 | 2.87 ms | 3.43 ms | 1433 |
-| separation | 1 | 5,000 | 0.48 ms | 0.71 ms | 96 |
-| ORCA | 1 | 5,000 | 5.23 ms | 6.20 ms | 1046 |
-| mixed | 1 | 5,000 | 5.33 ms | 6.17 ms | 1066 |
-| separation + crowd routes | 1 | 5,000 | 1.35 ms | 1.78 ms | 271 |
-| ORCA + crowd routes | 1 | 5,000 | 5.34 ms | 6.31 ms | 1069 |
-| mixed + crowd routes | 1 | 5,000 | 5.38 ms | 6.14 ms | 1075 |
-| separation | 1 | 10,000 | 1.02 ms | 1.32 ms | 102 |
-| ORCA | 1 | 10,000 | 10.34 ms | 11.60 ms | 1034 |
-| mixed | 1 | 10,000 | 10.73 ms | 12.16 ms | 1073 |
-| separation + crowd routes | 1 | 10,000 | 1.88 ms | 2.46 ms | 188 |
-| ORCA + crowd routes | 1 | 10,000 | 10.26 ms | 11.62 ms | 1026 |
-| mixed + crowd routes | 1 | 10,000 | 10.36 ms | 11.51 ms | 1036 |
-| separation | 6 | 5,000 | 0.12 ms | 0.20 ms | 24 |
-| ORCA | 6 | 5,000 | 0.98 ms | 1.32 ms | 197 |
-| mixed | 6 | 5,000 | 1.02 ms | 1.37 ms | 204 |
-| separation + crowd routes | 6 | 5,000 | 1.19 ms | 1.51 ms | 238 |
-| ORCA + crowd routes | 6 | 5,000 | 1.92 ms | 2.42 ms | 383 |
-| mixed + crowd routes | 6 | 5,000 | 1.96 ms | 2.35 ms | 391 |
-| separation | 6 | 10,000 | 0.21 ms | 0.35 ms | 21 |
-| ORCA | 6 | 10,000 | 2.00 ms | 2.41 ms | 200 |
-| mixed | 6 | 10,000 | 2.10 ms | 2.56 ms | 210 |
-| separation + crowd routes | 6 | 10,000 | 1.37 ms | 1.77 ms | 137 |
-| ORCA + crowd routes | 6 | 10,000 | 2.98 ms | 3.54 ms | 298 |
-| mixed + crowd routes | 6 | 10,000 | 3.02 ms | 3.56 ms | 302 |
-| separation | 6 | 20,000 | 0.46 ms | 0.74 ms | 23 |
-| ORCA | 6 | 20,000 | 4.21 ms | 5.05 ms | 210 |
-| mixed | 6 | 20,000 | 4.46 ms | 5.04 ms | 223 |
-| separation + crowd routes | 6 | 20,000 | 1.65 ms | 2.35 ms | 82 |
-| ORCA + crowd routes | 6 | 20,000 | 5.04 ms | 5.96 ms | 252 |
-| mixed + crowd routes | 6 | 20,000 | 5.07 ms | 6.22 ms | 254 |
+| separation | 1 | 2,000 | 0.29 ms | 0.45 ms | 146 |
+| ORCA | 1 | 2,000 | 2.53 ms | 3.06 ms | 1264 |
+| mixed | 1 | 2,000 | 2.61 ms | 3.11 ms | 1303 |
+| separation + crowd routes | 1 | 2,000 | 1.01 ms | 1.45 ms | 503 |
+| ORCA + crowd routes | 1 | 2,000 | 2.81 ms | 3.43 ms | 1403 |
+| mixed + crowd routes | 1 | 2,000 | 2.89 ms | 3.47 ms | 1443 |
+| separation | 1 | 5,000 | 0.48 ms | 0.74 ms | 96 |
+| ORCA | 1 | 5,000 | 5.25 ms | 6.06 ms | 1050 |
+| mixed | 1 | 5,000 | 5.40 ms | 6.18 ms | 1080 |
+| separation + crowd routes | 1 | 5,000 | 1.34 ms | 1.91 ms | 269 |
+| ORCA + crowd routes | 1 | 5,000 | 5.38 ms | 6.24 ms | 1076 |
+| mixed + crowd routes | 1 | 5,000 | 5.40 ms | 6.25 ms | 1080 |
+| separation | 1 | 10,000 | 1.03 ms | 1.33 ms | 103 |
+| ORCA | 1 | 10,000 | 10.45 ms | 11.80 ms | 1044 |
+| mixed | 1 | 10,000 | 10.74 ms | 12.06 ms | 1074 |
+| separation + crowd routes | 1 | 10,000 | 1.88 ms | 2.40 ms | 188 |
+| ORCA + crowd routes | 1 | 10,000 | 10.34 ms | 11.59 ms | 1034 |
+| mixed + crowd routes | 1 | 10,000 | 10.41 ms | 12.29 ms | 1041 |
+| separation | 6 | 5,000 | 0.12 ms | 0.22 ms | 24 |
+| ORCA | 6 | 5,000 | 1.01 ms | 1.28 ms | 201 |
+| mixed | 6 | 5,000 | 1.03 ms | 1.36 ms | 206 |
+| separation + crowd routes | 6 | 5,000 | 1.17 ms | 1.45 ms | 235 |
+| ORCA + crowd routes | 6 | 5,000 | 1.93 ms | 2.35 ms | 386 |
+| mixed + crowd routes | 6 | 5,000 | 1.93 ms | 2.39 ms | 386 |
+| separation | 6 | 10,000 | 0.22 ms | 0.40 ms | 22 |
+| ORCA | 6 | 10,000 | 2.02 ms | 2.55 ms | 202 |
+| mixed | 6 | 10,000 | 2.10 ms | 2.53 ms | 210 |
+| separation + crowd routes | 6 | 10,000 | 1.35 ms | 1.58 ms | 135 |
+| ORCA + crowd routes | 6 | 10,000 | 3.00 ms | 3.49 ms | 300 |
+| mixed + crowd routes | 6 | 10,000 | 3.02 ms | 3.51 ms | 302 |
+| separation | 6 | 20,000 | 0.46 ms | 0.84 ms | 23 |
+| ORCA | 6 | 20,000 | 4.28 ms | 5.04 ms | 214 |
+| mixed | 6 | 20,000 | 4.50 ms | 5.31 ms | 225 |
+| separation + crowd routes | 6 | 20,000 | 1.62 ms | 1.99 ms | 81 |
+| ORCA + crowd routes | 6 | 20,000 | 5.05 ms | 5.89 ms | 252 |
+| mixed + crowd routes | 6 | 20,000 | 5.11 ms | 5.96 ms | 256 |
 
 Agents in the budget (p99 at most 4 ms):
 
@@ -80,16 +80,16 @@ Agents in the budget (p99 at most 4 ms):
 |---|---:|---:|---:|
 | separation | 1 | 10,000 | above every point |
 | separation | 6 | 20,000 | above every point |
-| ORCA | 1 | 2,000 | 2,866 |
-| ORCA | 6 | 10,000 | 16,076 |
-| mixed | 1 | 2,000 | 2,808 |
-| mixed | 6 | 10,000 | 15,771 |
+| ORCA | 1 | 2,000 | 2,864 |
+| ORCA | 6 | 10,000 | 15,794 |
+| mixed | 1 | 2,000 | 2,799 |
+| mixed | 6 | 10,000 | 15,342 |
 | separation + crowd routes | 1 | 10,000 | above every point |
 | separation + crowd routes | 6 | 20,000 | above every point |
-| ORCA + crowd routes | 1 | 2,000 | 2,550 |
-| ORCA + crowd routes | 6 | 10,000 | 11,775 |
-| mixed + crowd routes | 1 | 2,000 | 2,546 |
-| mixed + crowd routes | 6 | 10,000 | 11,569 |
+| ORCA + crowd routes | 1 | 2,000 | 2,535 |
+| ORCA + crowd routes | 6 | 10,000 | 11,967 |
+| mixed + crowd routes | 1 | 2,000 | 2,492 |
+| mixed + crowd routes | 6 | 10,000 | 11,859 |
 
 ## Criteria
 

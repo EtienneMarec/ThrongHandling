@@ -961,3 +961,25 @@ agents shrinks too: most of it was the average of the counts. On one thread noth
 
 Not tried: counting a fifteenth of the agents at each tick. It would also help on one thread, but it changes the simulation, so
 every count of steps 6d and 7 would have to be redone.
+
+### The official sweep with this version
+
+Load 3.9 % and 5.1 % before the runs, no point disturbed out of 86. The counts of both steps are the same as before, to the last
+digit. Agents in the budget (p99 ≤ 4 ms, interpolated):
+
+| Setting | 1 thread | 6 threads, before | 6 threads, now | against full (criterion: 2) |
+|---|---:|---:|---:|---:|
+| full | 2,846 | 11,794 | 12,337 | 1 |
+| 1/4 | 5,885 | 28,663 | 39,552 | 3.21 |
+| 1/4, 1/16 | 6,806 | 38,643 | 84,616 | 6.86 |
+| 1/4, 1/16, abstract | 6,812 | 48,916 | 115,497 | 9.36 |
+| 1/4, abstract | 8,743 | 50,654 | **128,926** | 10.45 |
+
+In step 6d, ORCA with crowd routes goes from 11,775 to 11,967 agents on 6 threads. ORCA alone, which this change does not touch,
+went from 16,076 to 15,794: differences of 2 % between two sweeps mean nothing.
+
+- 128,926 lies between two distant points: 80,000 agents (p99 3.01 ms) and 160,000 (4.55 ms).
+- Checked at 80,000 and 160,000 agents: nobody waits for a route, and the cost is the same after 10, 30 or 60 s of warm-up.
+- **What the number does not say.** The errors were measured with 20,000 agents. The path budget is fixed, so in a larger city a
+  field takes longer to rebuild: ten fields take about 1.3 s with 20,000 agents and 5 s with 80,000. Routes react to the crowd
+  later, and what this does to arrivals is not measured.
