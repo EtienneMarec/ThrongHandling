@@ -15,15 +15,14 @@ constexpr std::uint8_t kAgainst[8] = {bits(1, 5, 7), bits(0, 4, 6), bits(3, 6, 7
 
 CrowdMap::CrowdMap(const NavGrid& grid) : count_(grid.blocked.size() * 8, 0), level_(grid.blocked.size() * 8, 0) {}
 
-void CrowdMap::update() {
+void CrowdMap::updateCells(std::size_t begin, std::size_t end) {
     if (samples_ == 0) return;
     const std::uint32_t scale = kOne * 256 / std::min(samples_, kOne * 256); // of one agent seen in every sample, * 256
-    for (std::size_t i = 0; i < count_.size(); ++i) {
+    for (std::size_t i = begin * 8; i < end * 8; ++i) {
         const std::uint32_t now = std::min(count_[i] * scale >> 8, 0xFFFFu);
         level_[i] = static_cast<std::uint16_t>((level_[i] + now) / 2);
         count_[i] = 0;
     }
-    samples_ = 0;
 }
 
 std::uint32_t CrowdMap::cost(std::uint32_t cell, std::uint8_t code) const {

@@ -14,6 +14,7 @@ namespace {
 // Agents per update task. Smaller than in the simd version: following a route costs more than the rest.
 constexpr std::size_t kUpdateChunk = 256;
 constexpr std::size_t kOrcaChunk = 64; // an agent costs several times more
+constexpr std::size_t kCountChunk = 1024; // counting one costs far less
 
 } // namespace
 
@@ -31,6 +32,7 @@ CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const Run
                                              options.crowdRoutes);
     neighbors_.configure(side_, avoidance != CityAvoidance::Separation ? orca::kNeighborRadius : steer::kNeighborRadius);
     if (options.threads > 1) jobs_ = std::make_unique<JobSystem>(options.threads);
+    routes_->useJobs(jobs_.get());
     workers_.resize(options.threads);
 
     route_.resize(count_);
@@ -46,10 +48,7 @@ CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const Run
 }
 
 void CitySimdSimulation::step() {
-    if (routes_->watchesCrowd(tick_)) {
-        for (std::uint32_t k = 0; k < count_; ++k) routes_->countAgent(route_[cur_.id[k]], {cur_.px[k], cur_.py[k]});
-        routes_->endCount();
-    }
+    if (routes_->watchesCrowd(tick_)) countCrowd();
     routes_->serve(route_, tick_);
 
     const std::size_t n = count_;
@@ -69,6 +68,19 @@ void CitySimdSimulation::step() {
         });
     }
     applyEvents();
+}
+
+void CitySimdSimulation::countCrowd() {
+    const std::size_t n = count_;
+    if (!jobs_) {
+        for (std::size_t k = 0; k < n; ++k) routes_->countAgent(route_[cur_.id[k]], {cur_.px[k], cur_.py[k]});
+    } else {
+        jobs_->run(static_cast<std::uint32_t>((n + kCountChunk - 1) / kCountChunk), [&](std::uint32_t task, std::uint32_t) {
+            const std::size_t begin = task * kCountChunk, end = std::min(n, begin + kCountChunk);
+            for (std::size_t k = begin; k < end; ++k) routes_->countAgentShared(route_[cur_.id[k]], {cur_.px[k], cur_.py[k]});
+        });
+    }
+    routes_->endCount();
 }
 
 void CitySimdSimulation::gatherRange(std::size_t begin, std::size_t end) {

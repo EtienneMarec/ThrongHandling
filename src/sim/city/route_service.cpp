@@ -1,6 +1,7 @@
 #include "sim/city/route_service.h"
 
 #include "core/rng.h"
+#include "sim/common/job_system.h"
 #include "sim/common/steering.h"
 #include "sim/nav/city.h"
 
@@ -186,10 +187,24 @@ void RouteService::serveFlow(std::span<Route> routes, std::uint32_t tick) {
     }
 }
 
+void RouteService::updateCrowd() {
+    if (!jobs_) {
+        crowd_->update();
+        return;
+    }
+    constexpr std::size_t kChunk = 4096; // cells
+    const std::size_t n = crowd_->cellCount();
+    jobs_->run(static_cast<std::uint32_t>((n + kChunk - 1) / kChunk), [&](std::uint32_t task, std::uint32_t) {
+        const std::size_t begin = task * kChunk;
+        crowd_->updateCells(begin, std::min(n, begin + kChunk));
+    });
+    crowd_->endUpdate();
+}
+
 void RouteService::rebuildFields() {
     if (!rebuildStarted_) {
         rebuildStarted_ = true;
-        crowd_->update();
+        updateCrowd();
         builder_->begin(next_, destinations_[rebuilding_], crowd_.get());
     }
     std::uint64_t used = 0;

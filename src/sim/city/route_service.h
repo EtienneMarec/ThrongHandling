@@ -60,7 +60,15 @@ public:
         const std::uint32_t cell = grid_.cellAt(position);
         crowd_->add(cell, fields_[a.destination].direction[cell]);
     }
+    // Same as countAgent(), for several threads at once.
+    void countAgentShared(const Route& a, Vec2 position) {
+        if (a.waiting()) return;
+        const std::uint32_t cell = grid_.cellAt(position);
+        crowd_->addShared(cell, fields_[a.destination].direction[cell]);
+    }
     void endCount() { crowd_->endSample(); }
+    // Threads for the work of serve() that can be split without changing its result; null for none.
+    void useJobs(JobSystem* jobs) { jobs_ = jobs; }
 
     // One tick of path work, within the budget. routes[id] is the route of agent id.
     void serve(std::span<Route> routes, std::uint32_t tick);
@@ -94,6 +102,7 @@ private:
     void servePathsWith(Search& search, std::span<Route> routes, std::uint32_t tick);
     void serveFlow(std::span<Route> routes, std::uint32_t tick);
     void rebuildFields();
+    void updateCrowd();
     // True if the segment crosses walkable cells only (a corner between two walls blocks it). Up to 64 cells.
     bool clearLine(Vec2 from, Vec2 to) const;
     // Random point in a random walkable cell, drawn from (seed, id, tick).
@@ -126,6 +135,7 @@ private:
     std::unique_ptr<nav::FlowFieldBuilder> builder_;
     std::uint32_t building_ = 0;         // flow: destination whose field is being built
     std::unique_ptr<nav::CrowdMap> crowd_; // flow with crowd routes, or null
+    JobSystem* jobs_ = nullptr;
     nav::FlowField next_;                // the field being rebuilt
     std::uint32_t rebuilding_ = 0;       // and its destination
     bool rebuildStarted_ = false;

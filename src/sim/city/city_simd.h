@@ -67,6 +67,7 @@ private:
         std::vector<Event> events;
     };
 
+    void countCrowd();
     void gatherRange(std::size_t begin, std::size_t end);
     // Next state of slots [begin, end); begin is a multiple of 8.
     void updateRange(std::size_t begin, std::size_t end, Worker& worker);

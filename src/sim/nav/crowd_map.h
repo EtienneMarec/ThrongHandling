@@ -2,6 +2,7 @@
 
 #include "sim/nav/nav_grid.h"
 
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -25,10 +26,22 @@ public:
     void add(std::uint32_t cell, std::uint8_t code) {
         if (code < 8) ++count_[static_cast<std::size_t>(cell) * 8 + code];
     }
+    // Same as add(), for several threads at once.
+    void addShared(std::uint32_t cell, std::uint8_t code) {
+        if (code >= 8) return;
+        std::atomic_ref<std::uint16_t>(count_[static_cast<std::size_t>(cell) * 8 + code]).fetch_add(1, std::memory_order_relaxed);
+    }
     // Every agent has been added once more.
     void endSample() { ++samples_; }
     // Moves the averages halfway to the mean of the samples taken since the last call; costs change here only.
-    void update();
+    void update() {
+        updateCells(0, cellCount());
+        endUpdate();
+    }
+    // The same in parts, on any threads: every cell once, then endUpdate().
+    std::size_t cellCount() const { return count_.size() / 8; }
+    void updateCells(std::size_t begin, std::size_t end);
+    void endUpdate() { samples_ = 0; }
 
     // Extra cost of a step in direction `code` that enters `cell`.
     std::uint32_t cost(std::uint32_t cell, std::uint8_t code) const;
