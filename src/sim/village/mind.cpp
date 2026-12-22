@@ -10,6 +10,7 @@ constexpr float kHungry = 0.5f;    // time for a meal
 constexpr float kStarving = 0.1f;  // leaves work for it
 constexpr float kFull = 0.95f;     // enough
 constexpr float kDirty = 0.4f;     // time to wash
+constexpr float kWashWithin = 30.0f; // minutes to walk, at most
 constexpr float kExhausted = 0.05f;
 constexpr std::uint32_t kBedBefore = 600; // goes to bed 10 h before work
 constexpr std::uint32_t kReadyBefore = 15; // minutes kept in hand on the way to work
@@ -48,8 +49,12 @@ bool timeToWork(const Situation& s) {
     return static_cast<float>(left) <= (work ? work->minutes : 0.0f) + static_cast<float>(pause ? 0 : kReadyBefore);
 }
 
-// Not in the break: the washstands are at home, and it is short.
-bool timeToWash(const Situation& s) { return s.needs.clean < kDirty && minutesUntil(s.workStart, s.minute) >= kShift; }
+// Not in the break: the washstands are at home, and it is short. Nor at the other end of the village, when the near ones are taken.
+bool timeToWash(const Situation& s) {
+    if (s.needs.clean >= kDirty || minutesUntil(s.workStart, s.minute) < kShift) return false;
+    const Candidate* stand = nearest(s, Action::Wash);
+    return stand && stand->minutes <= kWashWithin;
+}
 
 bool timeToSleep(const Situation& s) {
     const std::uint32_t left = minutesUntil(s.minute, s.workStart);

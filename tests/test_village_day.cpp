@@ -84,8 +84,15 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
     }
 }
 
-TEST_CASE("village day: the state machine and the tree do not go home to wash in the break") {
+TEST_CASE("village day: the state machine and the tree do not wash in the break, nor far away") {
     for (const MindKind mind : {MindKind::StateMachine, MindKind::BehaviorTree}) {
+        Situation far = at(18, 0, {0.9f, 0.8f, 0.9f, 0.1f});
+        std::vector<Candidate> places = kPlaces;
+        places[5].minutes = 31.0f;
+        far.candidates = places;
+        CHECK(decide(mind, far).action == Action::Meet);
+        places[5].minutes = 29.0f;
+        CHECK(decide(mind, far).action == Action::Wash);
         CHECK(decide(mind, at(12, 10, {0.9f, 0.8f, 0.9f, 0.1f})).action == Action::Meet);
         CHECK(decide(mind, at(17, 10, {0.9f, 0.8f, 0.9f, 0.1f})).action == Action::Wash);
     }
