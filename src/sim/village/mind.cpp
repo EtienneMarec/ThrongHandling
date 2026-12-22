@@ -163,6 +163,7 @@ constexpr float kHungerScore = 2.2f;   // above work only when starving
 constexpr float kNightScore = 0.35f;    // sleep, at night, for someone rested
 constexpr float kDaySleepScore = 0.6f;
 constexpr float kCompanyScore = 0.2f;   // better than nothing, even without the need
+constexpr float kWashScore = 1.2f;
 constexpr float kFarMinutes = 60.0f;    // a place this far is worth half
 constexpr float kUnfinished = 0.8f;     // bonus of what is under way, until the need is served
 constexpr float kInertia = 0.1f;        // and after
@@ -173,7 +174,7 @@ struct Wishes {
 };
 
 Wishes wishes(const Situation& s) {
-    const float hunger = 1.0f - s.needs.hunger, sleep = 1.0f - s.needs.sleep, social = 1.0f - s.needs.social;
+    const float hunger = 1.0f - s.needs.hunger, sleep = 1.0f - s.needs.sleep, social = 1.0f - s.needs.social, dirt = 1.0f - s.needs.clean;
     const bool night = minutesUntil(s.minute, s.workStart) <= kBedBefore;
     Wishes w{};
     const auto set = [&](Action a, float score, bool served) {
@@ -186,6 +187,7 @@ Wishes wishes(const Situation& s) {
     // By day, only the exhausted sleep.
     const float sleep4 = sleep * sleep * sleep * sleep;
     set(Action::Sleep, sleep > 0.0f ? (night ? kNightScore + sleep : kDaySleepScore * sleep4 * sleep4) : 0.0f, sleep <= 0.0f);
+    set(Action::Wash, kWashScore * dirt * dirt, s.needs.clean >= kFull);
     set(Action::Meet, kCompanyScore + 0.3f * social * social, s.needs.social >= kFull);
     return w;
 }
