@@ -1001,3 +1001,18 @@ went from 16,076 to 15,794: differences of 2 % between two sweeps mean nothing.
   written for threads; they also carry to another machine.
 - Two instructions had no equivalent (`popcnt`, `tzcnt`) and are replaced for this target only.
 - Seen, not measured (busy machine, headless Chrome): 20,000 agents with levels of detail take about 6 ms per tick.
+
+## 2026-12-22 — Track B1a: a village with smart objects
+
+The question of track B1: can 10,000 inhabitants decide their whole day within the 4 ms, moves included, and which architecture
+(state machine, behavior tree, utility) costs the least and is the easiest to change? The criteria are fixed before the code.
+
+- The city of step 5 gets a use for every building: homes and workshops in turn, one tavern for ten buildings, benches on the
+  squares. 200 m for 10,000 people make 18 to 20 homes and workshops and about 10,000 objects.
+- **Room is tight.** 20,000 beds and workplaces do not fit in 15,000 indoor cells at one place each: an object serves 2 or 3 people.
+- **One tavern cannot feed everyone.** Two meals a day are 40,000 passages through its few doors in a day of 48 minutes, more than
+  the 1 to 2 people per second and meter that a door lets through. One object in eight of homes and workshops is thus a counter.
+- Homes and workplaces at most 100 m apart: matched in the order of the buildings, then mixed by random swaps. The first version
+  left 11 to 45 people too far away on 4 seeds of 10, found by the test; it now goes on swapping until nobody is.
+- Places are asked for in parallel and given on one thread in ascending id. Test: 3,000 people ask 29,536 times for 400 objects
+  chosen at random, 2,530 refusals, 0 conflict in 1,200 ticks, same state on 1, 2 and 6 threads, and as a plain model on sets.

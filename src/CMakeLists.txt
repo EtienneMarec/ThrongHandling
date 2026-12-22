@@ -26,7 +26,9 @@ add_library(throng_sim STATIC
     sim/grid/grid_sim.cpp
     sim/naive/naive_sim.cpp
     sim/soa/soa_sim.cpp
-    sim/simd/simd_sim.cpp)
+    sim/simd/simd_sim.cpp
+    sim/village/reservations.cpp
+    sim/village/village.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
 

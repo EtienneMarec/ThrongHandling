@@ -50,6 +50,7 @@ enum Stream : std::uint32_t {
     kCityBase = 5000,     // city generation (sim/nav/city.cpp): kCityBase + 0..99, drawn per block at tick 0
     kNavBase = 6000,      // step 5 agents (sim/city/route_service.cpp): kNavBase + 0..999
     kSceneBase = 7000,    // step 6 scenes (sim/avoid/scene.cpp): kSceneBase + 0..99, drawn at tick 0
+    kVillageBase = 8000,  // track B1 (sim/village/village.cpp): kVillageBase + 0..99, drawn at generation
     kRvoBase = 100000,    // step 6 candidate velocities (sim/avoid/rvo.cpp): 64 streams per candidate
 };
 
