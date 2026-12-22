@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <random>
 #include <vector>
 
 using namespace throng;
@@ -74,6 +75,33 @@ TEST_CASE("village day: the three architectures agree on what is plain") {
         none.candidates = {};
         CHECK(next(none).object == kNone);
     }
+}
+
+TEST_CASE("village day: the tree and the state machine only differ for the starving") {
+    std::mt19937_64 rng(1);
+    const auto unit = [&] { return static_cast<float>(rng() >> 40) / static_cast<float>(1 << 24); };
+    constexpr std::uint32_t kObjectOf[] = {kNone, 0, 1, 2, 4}; // of kPlaces, by action
+    std::uint32_t fed = 0, starving = 0, atWork = 0;           // situations where they differ
+    for (int i = 0; i < 500'000; ++i) {
+        std::vector<Candidate> places;
+        for (Candidate c : kPlaces) {
+            c.minutes = 60.0f * unit();
+            if (rng() % 20 != 0) places.push_back(c); // sometimes there is no room
+        }
+        const auto action = static_cast<std::uint32_t>(rng() % kActions);
+        Situation s = at(static_cast<std::uint32_t>(rng() % 24), static_cast<std::uint32_t>(rng() % 60), {unit(), unit(), unit()},
+                         static_cast<Action>(action), kObjectOf[action]);
+        s.arrived = rng() % 2 != 0;
+        s.candidates = places;
+        const Choice machine = decideStateMachine(s), tree = decideBehaviorTree(s);
+        if (machine.action == tree.action && machine.object == tree.object) continue;
+        ++(s.needs.hunger < 0.1f ? starving : fed);
+        atWork += s.action == Action::Work;
+        CHECK(tree.action == Action::Eat); // whatever it was doing; the machine lets it sleep, or sends it to work
+    }
+    CHECK(fed == 0);
+    CHECK(starving > 0);
+    CHECK(atWork == 0);
 }
 
 TEST_CASE("village day: the random control only chooses between two actions, among all the places") {
