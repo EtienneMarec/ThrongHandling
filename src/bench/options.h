@@ -38,6 +38,8 @@ struct Options {
     std::uint32_t hpaCluster = 16;   // cluster side for --nav-bench hpa
 
     bool sceneReport = false;        // step 6: metrics of --scene
+    std::string positionsCsv;        // --scene-report: positions of the agents still in the scene (empty = not written)
+    std::uint32_t positionsEvery = 8; // every K ticks
 
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens

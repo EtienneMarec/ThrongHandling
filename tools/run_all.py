@@ -7,7 +7,7 @@
 Outputs:
     results/raw/                       per-tick CSVs (not versioned)
     results/<experiment>/              summary CSV, determinism report, machine info (versioned)
-    results/figures/                   PNG figures (versioned)
+    results/figures/                   PNG figures and the video of step 6 (versioned)
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import door_video
 import plot
 import stats
 import sysinfo
@@ -1223,8 +1224,36 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+DOOR_VIDEO = [  # title, version, scene
+    ("Separation", "avoid-separation", "door-both-ways"),
+    ("RVO", "avoid-rvo", "door-both-ways"),
+    ("ORCA", "avoid-orca", "door-both-ways"),
+    ("ORCA, one group at a time", "avoid-orca", "door-turns"),
+]
+
+
+def step6e(info: dict, quick: bool, valid: bool) -> bool:
+    """The video of the door. Nothing is timed: a busy machine draws the same one."""
+    raw = RAW / "step6e"
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    agents, seconds, every = 300, 10 if quick else 120, 8
+    panels = [(title, raw / f"{impl}_{scene}.csv") for title, impl, scene in DOOR_VIDEO]
+
+    def run_door(job: tuple[tuple[str, str, str], tuple[str, Path]]) -> None:
+        (_, impl, scene), (_, path) = job
+        bench("--impl", impl, "--scene", scene, "--scene-report", "--agents", agents, "--seed", 1, "--ticks", seconds * 60,
+              "--positions-csv", path, "--positions-every", every)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(run_door, zip(DOOR_VIDEO, panels)))
+    figures = raw if quick else FIGURES
+    door_video.write_video(panels, agents, seconds, every, figures / "step6_door.mp4", figures / "step6_door.png", 0.4)
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d}
+         "6d": step6d, "6e": step6e}
 
 
 def main() -> int:

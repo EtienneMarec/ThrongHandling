@@ -35,6 +35,8 @@ std::string usage() {
            "  --scene S             step 6: crossing, door, door-both-ways, door-lanes,\n"
            "                        door-turns or circle (avoid-* versions)\n"
            "  --scene-report        step 6: run --scene to its end (at most --ticks) and report its metrics\n"
+           "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
+           "  --positions-every K   every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
            "  --hpa-cluster C       cluster side for --nav-bench hpa (default 16)\n"
@@ -111,6 +113,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
             }
         }
         else if (a == "--scene-report") o.sceneReport = true;
+        else if (a == "--positions-csv") ok = text(o.positionsCsv);
+        else if (a == "--positions-every") ok = number(o.positionsEvery);
         else if (a == "--crowd-routes") o.run.crowdRoutes = true;
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
         else if (a == "--nav-bench") ok = text(o.navBench);
@@ -145,6 +149,9 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.run.threads == 0 || o.runB.threads == 0) r.error = "--threads and --threads-b must be at least 1";
     else if (o.headless && o.ticks == 0) r.error = "--ticks must be at least 1";
     else if (!o.screenshot.empty() && o.frames == 0) r.error = "--screenshot requires --frames";
+    else if (!o.positionsCsv.empty() && !(o.headless && o.sceneReport))
+        r.error = "--positions-csv requires --headless --scene-report";
+    else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();
     return r;

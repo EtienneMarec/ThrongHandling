@@ -23,9 +23,30 @@ int runSceneReport(const Options& o, std::ostream& out, std::ostream& err) {
 
     // The same run twice: once with the metrics, once timed with nothing between the ticks.
     SceneMetrics metrics(sim->scene());
+    std::ofstream places;
+    if (!o.positionsCsv.empty()) {
+        const auto parent = std::filesystem::path(o.positionsCsv).parent_path();
+        if (!parent.empty()) std::filesystem::create_directories(parent);
+        places.open(o.positionsCsv);
+        if (!places) {
+            err << "cannot write " << o.positionsCsv << '\n';
+            return 2;
+        }
+        places << "tick,id,x_m,y_m,direction\n";
+    }
+    auto writePlaces = [&] {
+        if (!places.is_open() || sim->tick() % o.positionsEvery != 0) return;
+        for (std::uint32_t id = 0; id < sim->agentCount(); ++id) {
+            if (!sim->present(id)) continue;
+            const Vec2 p = sim->positions()[id];
+            places << sim->tick() << ',' << id << ',' << p.x << ',' << p.y << ',' << sim->scene().agents[id].direction << '\n';
+        }
+    };
+    writePlaces();
     while (sim->tick() < o.ticks && sim->presentCount() > 0) {
         sim->step();
         metrics.add(sim->tick(), sim->positions(), sim->velocities(), sim->finishTicks());
+        writePlaces();
     }
     std::uint64_t agentTicks = 0;
     std::int64_t ns = 0;
