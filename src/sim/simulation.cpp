@@ -54,6 +54,7 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         if (scenario.agentCount > (1u << 29)) return nullptr; // ids must fit in 29 bits
         return std::make_unique<SimdSimulation>(scenario, options.threads);
     }
+    if (options.crowdRoutes && impl.substr(0, 9) != "city-flow") return nullptr;
     if (impl == "city-astar" || impl == "city-hpa" || impl == "city-flow") {
         if (options.threads != 1) return nullptr;
         const NavMethod m = impl == "city-astar" ? NavMethod::AStar : impl == "city-hpa" ? NavMethod::Hpa : NavMethod::Flow;

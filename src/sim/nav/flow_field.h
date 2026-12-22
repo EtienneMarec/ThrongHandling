@@ -2,6 +2,7 @@
 
 #include "core/vec2.h"
 #include "sim/nav/astar.h"
+#include "sim/nav/crowd_map.h"
 #include "sim/nav/nav_grid.h"
 
 #include <cstdint>
@@ -39,8 +40,9 @@ public:
 
     explicit FlowFieldBuilder(const NavGrid& grid);
 
-    // Starts filling `field` for `destination`. The field must outlive the build.
-    void begin(FlowField& field, std::uint32_t destination);
+    // Starts filling `field` for `destination`, with the costs of `crowd` on top if given. The field must outlive the
+    // build; the costs must not change before its end.
+    void begin(FlowField& field, std::uint32_t destination, const CrowdMap* crowd = nullptr);
     // Settles at most `budget` cells; adds them to `used`. Done marks the field complete.
     Status run(std::uint32_t budget, std::uint64_t& used);
 
@@ -52,6 +54,7 @@ private:
 
     const NavGrid* grid_;
     FlowField* field_ = nullptr;
+    const CrowdMap* crowd_ = nullptr;
     std::vector<std::uint32_t> cost_;  // valid when seen_[c] == search_
     std::vector<std::uint32_t> seen_;
     std::vector<std::uint32_t> closed_;

@@ -40,7 +40,7 @@ std::uint32_t randomWalkableCell(const NavGrid& g, std::uint64_t seed, std::uint
 } // namespace
 
 RouteService::RouteService(const NavGrid& grid, NavMethod method, std::uint32_t destinations, std::uint64_t seed,
-                           std::uint32_t budget)
+                           std::uint32_t budget, bool crowdRoutes)
     : method_(method), seed_(seed), budget_(budget), grid_(grid) {
     const std::uint32_t destinationCount = destinations == 0 ? 1 : destinations;
     destinations_.resize(destinationCount);
@@ -61,6 +61,7 @@ RouteService::RouteService(const NavGrid& grid, NavMethod method, std::uint32_t 
         builder_ = std::make_unique<nav::FlowFieldBuilder>(grid_);
         builder_->begin(fields_[0], destinations_[0]);
         stats_.queued = destinationCount;
+        if (crowdRoutes) crowd_ = std::make_unique<nav::CrowdMap>(grid_);
     }
 
 }
@@ -158,6 +159,10 @@ void RouteService::servePathsWith(Search& search, std::span<Route> routes, std::
 }
 
 void RouteService::serveFlow(std::span<Route> routes, std::uint32_t tick) {
+    if (crowd_ && building_ == fields_.size()) {
+        rebuildFields();
+        return;
+    }
     const std::uint32_t before = building_;
     std::uint32_t left = budget_;
     const auto n = static_cast<std::uint32_t>(fields_.size());
@@ -175,6 +180,21 @@ void RouteService::serveFlow(std::span<Route> routes, std::uint32_t tick) {
     for (Route& a : routes) {
         if (a.waiting() && fields_[a.destination].complete) routeServed(a, tick);
     }
+}
+
+void RouteService::rebuildFields() {
+    if (!rebuildStarted_) {
+        rebuildStarted_ = true;
+        crowd_->update();
+        builder_->begin(next_, destinations_[rebuilding_], crowd_.get());
+    }
+    std::uint64_t used = 0;
+    const nav::FlowFieldBuilder::Status status = builder_->run(std::max(1u, budget_ / kRebuildShare), used);
+    stats_.work += used;
+    if (status == nav::FlowFieldBuilder::Status::Running) return;
+    rebuildStarted_ = false;
+    std::swap(fields_[rebuilding_], next_);
+    rebuilding_ = (rebuilding_ + 1) % static_cast<std::uint32_t>(fields_.size());
 }
 
 void RouteService::routeServed(Route& a, std::uint32_t tick) {

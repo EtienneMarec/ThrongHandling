@@ -62,7 +62,7 @@ void findBodies(const Body& self, const Agents& agents, ForEachCandidate&& forEa
 }
 
 // CityAvoidance::Mixed: an agent with this many bodies this close is in a crowd, where ORCA jams (docs/journal.md).
-inline constexpr std::uint32_t kCrowdCount = 4;
+inline constexpr std::uint32_t kCrowdCount = 6;
 inline constexpr float kCrowdRadius = 1.0f; // m
 static_assert(kCrowdCount <= kMaxNeighbors && kCrowdRadius <= kNeighborRadius);
 

@@ -1095,8 +1095,10 @@ def step6(info: dict, quick: bool, valid: bool) -> bool:
 # cost is measured only on an idle machine.
 # --------------------------------------------------------------------------------------------
 
-CITY_AVOID_METHODS = [("city-flow-simd", "separation"), ("city-flow-orca-simd", "ORCA"),
-                      ("city-flow-mixed-simd", "mixed")]
+CITY_AVOID_IMPLS = [("city-flow-simd", "separation"), ("city-flow-orca-simd", "ORCA"), ("city-flow-mixed-simd", "mixed")]
+# (name, arguments), each with the shortest routes, then with routes that avoid the crowd.
+CITY_AVOID_METHODS = [(name + suffix, ["--impl", impl, *flags])
+                      for suffix, flags in (("", []), (" + crowd routes", ["--crowd-routes"])) for impl, name in CITY_AVOID_IMPLS]
 CITY_AVOID_CASES = [(20000, 0.25), (5000, 0.25), (5000, 0.1), (5000, 0.05)]  # agents, agents per square meter
 CITY_AVOID_WARMUP = CITY_AVOID_TICKS = 3600  # 60 s
 CITY_AVOID_COST = [(1, 2_000), (1, 5_000), (1, 10_000), (6, 5_000), (6, 10_000), (6, 20_000)]  # threads, agents
@@ -1108,12 +1110,12 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
     seeds = range(1, (2 if quick else SCENE_SEEDS) + 1)
     cases = CITY_AVOID_CASES[1:] if quick else CITY_AVOID_CASES
 
-    def path(impl: str, n: int, density: float, seed: int) -> Path:
-        return raw / f"{impl}_{n}_{density}_{seed}.csv"
+    def path(name: str, n: int, density: float, seed: int) -> Path:
+        return raw / f"{name.replace(' ', '')}_{n}_{density}_{seed}.csv"
 
     def run_city(job: tuple[str, int, float, int]) -> None:
-        impl, n, density, seed = job
-        bench("--impl", impl, "--agents", n, "--density", density, "--seed", seed, "--threads", 4, "--warmup",
+        name, n, density, seed = job
+        bench(*dict(CITY_AVOID_METHODS)[name], "--agents", n, "--density", density, "--seed", seed, "--threads", 4, "--warmup",
               CITY_AVOID_WARMUP, "--ticks", CITY_AVOID_TICKS, "--overlap-every", 60, "--summary-csv", path(*job))
 
     # The cost first, while the machine is cool; one run at a time.
@@ -1122,28 +1124,28 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
         masks = {t: (sysinfo.thread_mask(t) or ("", None))[1] for t in (1, 6)}
         for r in range(cost_runs):
             for t, n in CITY_AVOID_COST:
-                for impl, _ in CITY_AVOID_METHODS:
-                    bench("--impl", impl, "--agents", n, "--seed", 1, "--threads", t, "--warmup", CITY_AVOID_COST_WARMUP,
-                          "--ticks", cost_ticks, "--ticks-csv", raw / f"cost_{impl}_t{t}_n{n}_r{r}.csv", affinity=masks[t])
+                for name, flags in CITY_AVOID_METHODS:
+                    bench(*flags, "--agents", n, "--seed", 1, "--threads", t, "--warmup", CITY_AVOID_COST_WARMUP,
+                          "--ticks", cost_ticks, "--ticks-csv", raw / f"cost_{name.replace(' ', '')}_t{t}_n{n}_r{r}.csv", affinity=masks[t])
     costs = []
-    for impl, name in CITY_AVOID_METHODS if valid else []:
+    for name, _ in CITY_AVOID_METHODS if valid else []:
         for t, n in CITY_AVOID_COST:
             pooled: list[int] = []
             for r in range(cost_runs):
-                pooled += stats.read_tick_csv(raw / f"cost_{impl}_t{t}_n{n}_r{r}.csv")[0]
+                pooled += stats.read_tick_csv(raw / f"cost_{name.replace(' ', '')}_t{t}_n{n}_r{r}.csv")[0]
             c = stats.tick_stats(pooled)
             costs.append({"method": name, "threads": t, "agents": n, "median_us": round(c.median_us, 1),
                           "p99_us": round(c.p99_us, 1), "ns_per_agent_median": round(c.median_us * 1000.0 / n, 1)})
 
     # Longest first, so that no long run is left alone at the end.
-    jobs = [(impl, n, d, seed) for impl, _ in reversed(CITY_AVOID_METHODS) for n, d in cases for seed in seeds]
+    jobs = [(name, n, d, seed) for name, _ in reversed(CITY_AVOID_METHODS) for n, d in cases for seed in seeds]
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(run_city, jobs))
 
     rows = []
     for n, density in cases:
-        for impl, name in CITY_AVOID_METHODS:
-            runs = [next(csv.DictReader(path(impl, n, density, seed).open(newline=""))) for seed in seeds]
+        for name, _ in CITY_AVOID_METHODS:
+            runs = [next(csv.DictReader(path(name, n, density, seed).open(newline=""))) for seed in seeds]
 
             def rate(key: str) -> list[float]:  # per agent and per minute, by seed
                 return [float(r[key]) / n / (CITY_AVOID_TICKS / 3600) for r in runs]
@@ -1178,7 +1180,8 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
               f"{100 * r['overlap_depth_p99_m']:.0f} cm |" for r in rows]
     lines += ["", "Given up: less than 1 m of progress in 5 s, the agent draws another destination. Near a door: within 5 m "
               "of its middle. Overlaps: neighbors closer than 0.5 m, sampled every second; 50 cm deep means the same point. "
-              "Mixed: ORCA, but separation for an agent with 4 neighbors or more within 1 m.", ""]
+              "Mixed: ORCA, but separation for an agent with 6 neighbors or more within 1 m. Crowd routes: the flow fields are "
+              "rebuilt in turn with an extra cost for crowded cells, higher against the crowd's direction.", ""]
     lines += ["## Cost", ""]
     if costs:
         lines += [f"CPU load before measuring: {info['cpu_load_before_percent']} %, AC power: {info['on_ac_power']}. "
@@ -1189,7 +1192,7 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
                   f"{c['p99_us'] / 1000:.2f} ms | {c['ns_per_agent_median']:.0f} |" for c in costs]
         lines += ["", "Agents in the budget (p99 at most 4 ms):", "",
                   "| Method | Threads | Largest measured under budget | Interpolated crossing |", "|---|---:|---:|---:|"]
-        for _, name in CITY_AVOID_METHODS:
+        for name, _ in CITY_AVOID_METHODS:
             for t in (1, 6):
                 largest, crossing = stats.budget_crossing(
                     [(c["agents"], c["p99_us"]) for c in costs if c["method"] == name and c["threads"] == t], BUDGET_US)
@@ -1204,7 +1207,7 @@ def step6d(info: dict, quick: bool, valid: bool) -> bool:
     by = {(r["agents"], r["density"], r["method"]): r for r in rows}
     main_case = cases[0]
     sep = by[(*main_case, "separation")]
-    for name in ("ORCA", "mixed"):
+    for name, _ in CITY_AVOID_METHODS[1:]:
         mine = by[(*main_case, name)]
         for text, passed, key in (
             ("at most half the routes given up with separation",

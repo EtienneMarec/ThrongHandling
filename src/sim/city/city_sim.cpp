@@ -10,7 +10,8 @@ CitySimulation::CitySimulation(const ScenarioConfig& scenario, const RunOptions&
     : method_(method), avoidance_(avoidance), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     // The grid covers whole cells, so the world is the grid.
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
-    routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget);
+    routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget,
+                                             options.crowdRoutes);
 
     agents_.resize(scenario.agentCount);
     velocity_.resize(scenario.agentCount);
@@ -27,6 +28,10 @@ void CitySimulation::step() {
     using namespace steer;
     const auto n = static_cast<std::uint32_t>(agents_.size());
 
+    if (routes_->watchesCrowd(tick_)) {
+        for (const Route& a : agents_) routes_->countAgent(a, a.position);
+        routes_->endCount();
+    }
     // Routes first, so a route found this tick is walked this tick.
     routes_->serve(agents_, tick_);
 

@@ -24,6 +24,8 @@ struct RunOptions {
     // Step 5: path work allowed per tick, in node expansions (A*) or settled cells (flow fields). A count of work,
     // not a time, so a run does the same work on any machine.
     std::uint32_t pathBudget = 20000;
+    // Step 6d: flow fields only. Rebuilds the fields in turn with the cost of the crowd (sim/nav/crowd_map.h).
+    bool crowdRoutes = false;
 };
 
 // Step 5: what the path service did since construction.

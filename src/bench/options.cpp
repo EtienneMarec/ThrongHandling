@@ -31,6 +31,7 @@ std::string usage() {
            "  --threads K           worker threads (default 1)\n"
            "  --destinations D      step 5: shared destinations (default 10)\n"
            "  --path-budget N       step 5: path work per tick, node expansions or settled cells (default 20000)\n"
+           "  --crowd-routes        step 6d: city-flow-* versions, routes that avoid the crowd\n"
            "  --scene S             step 6: crossing, door, door-both-ways, door-lanes,\n"
            "                        door-turns or circle (avoid-* versions)\n"
            "  --scene-report        step 6: run --scene to its end (at most --ticks) and report its metrics\n"
@@ -110,6 +111,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
             }
         }
         else if (a == "--scene-report") o.sceneReport = true;
+        else if (a == "--crowd-routes") o.run.crowdRoutes = true;
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
         else if (a == "--nav-bench") ok = text(o.navBench);
         else if (a == "--requests") ok = number(o.requests);
@@ -135,6 +137,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         if (!ok) return r;
     }
 
+    o.runB.crowdRoutes = o.run.crowdRoutes;
     o.runB.pathBudget = o.run.pathBudget; // the compared version gets the same path budget
     if (o.scenario.agentCount == 0) r.error = "--agents must be at least 1";
     else if (!(o.scenario.density > 0.0f)) r.error = "--density must be positive";

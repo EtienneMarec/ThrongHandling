@@ -26,7 +26,8 @@ CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const Run
                                        CityAvoidance avoidance)
     : method_(method), avoidance_(avoidance), count_(scenario.agentCount), grid_(city::generate(scenario.worldSide(), scenario.seed)) {
     side_ = static_cast<float>(grid_.width) * grid_.cellSize;
-    routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget);
+    routes_ = std::make_unique<RouteService>(grid_, method, scenario.destinations, scenario.seed, options.pathBudget,
+                                             options.crowdRoutes);
     neighbors_.configure(side_, avoidance != CityAvoidance::Separation ? orca::kNeighborRadius : steer::kNeighborRadius);
     if (options.threads > 1) jobs_ = std::make_unique<JobSystem>(options.threads);
     workers_.resize(options.threads);
@@ -44,6 +45,10 @@ CitySimdSimulation::CitySimdSimulation(const ScenarioConfig& scenario, const Run
 }
 
 void CitySimdSimulation::step() {
+    if (routes_->watchesCrowd(tick_)) {
+        for (std::uint32_t k = 0; k < count_; ++k) routes_->countAgent(route_[cur_.id[k]], {cur_.px[k], cur_.py[k]});
+        routes_->endCount();
+    }
     routes_->serve(route_, tick_);
 
     const std::size_t n = count_;

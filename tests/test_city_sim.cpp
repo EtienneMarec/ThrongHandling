@@ -164,9 +164,15 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
         float density;
         std::uint32_t destinations;
     };
+    struct Version {
+        std::string base;
+        bool crowdRoutes = false;
+    };
     // Sparse, crowded (more than 8 neighbors: scalar separation), and an agent count that is not a multiple of 8.
     for (const Case c : {Case{1500, 0.25f, 10}, Case{1203, 1.5f, 3}, Case{5, 0.01f, 1}}) {
-        for (const std::string base : {"city-astar", "city-hpa", "city-flow", "city-flow-orca", "city-flow-mixed"}) {
+        for (const Version v : {Version{"city-astar"}, Version{"city-hpa"}, Version{"city-flow"}, Version{"city-flow-orca"},
+                                Version{"city-flow-mixed"}, Version{"city-flow", true}, Version{"city-flow-mixed", true}}) {
+            const std::string base = v.base;
             const ScenarioConfig s = cityScenario(c.agents, c.density, c.destinations);
             constexpr std::uint32_t kTicks = 700; // past two progress checks
             std::vector<AgentSnapshot> snap;
@@ -179,12 +185,12 @@ TEST_CASE("city simd: same state every tick and same path statistics as the scal
                 }
                 return out;
             };
-            auto reference = makeSimulation(base, s, RunOptions{1, 3000});
+            auto reference = makeSimulation(base, s, RunOptions{1, 3000, v.crowdRoutes});
             REQUIRE(reference);
             const std::vector<std::uint64_t> expected = hashes(*reference);
             const NavStats& x = *reference->navStats();
             for (const std::uint32_t threads : {1u, 2u, 6u}) {
-                auto sim = makeSimulation(base + "-simd", s, RunOptions{threads, 3000});
+                auto sim = makeSimulation(base + "-simd", s, RunOptions{threads, 3000, v.crowdRoutes});
                 REQUIRE(sim);
                 INFO(base << ", " << c.agents << " agents, " << threads << " threads");
                 CHECK(hashes(*sim) == expected);

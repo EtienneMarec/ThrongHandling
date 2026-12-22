@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sim/nav/astar.h"
+#include "sim/nav/crowd_map.h"
 #include "sim/nav/flow_field.h"
 #include "sim/nav/hpa.h"
 #include "sim/nav/nav_grid.h"
@@ -47,7 +48,19 @@ struct alignas(64) Route {
 class RouteService {
 public:
     RouteService(const NavGrid& grid, NavMethod method, std::uint32_t destinations, std::uint64_t seed,
-                 std::uint32_t budget);
+                 std::uint32_t budget, bool crowdRoutes = false);
+
+    // Routes that avoid the crowd (flow fields only). Once every field is built, they are rebuilt in turn, for ever, with
+    // the cost of the crowd (nav::CrowdMap); agents follow the old field until the new one is complete. The crowd is
+    // counted every kCrowdSampleTicks: when watchesCrowd() says so, before serve(), the simulation calls countAgent() once
+    // per agent, in any order, then endCount().
+    bool watchesCrowd(std::uint32_t tick) const { return crowd_ && tick % kCrowdSampleTicks == 0; }
+    void countAgent(const Route& a, Vec2 position) {
+        if (a.waiting()) return;
+        const std::uint32_t cell = grid_.cellAt(position);
+        crowd_->add(cell, fields_[a.destination].direction[cell]);
+    }
+    void endCount() { crowd_->endSample(); }
 
     // One tick of path work, within the budget. routes[id] is the route of agent id.
     void serve(std::span<Route> routes, std::uint32_t tick);
@@ -74,10 +87,13 @@ public:
 private:
     static constexpr std::uint32_t kNobody = 0xFFFFFFFFu;
     static constexpr std::uint32_t kHpaCluster = 16;
+    static constexpr std::uint32_t kCrowdSampleTicks = 15;
+    static constexpr std::uint32_t kRebuildShare = 2; // rebuilding the fields gets 1 / kRebuildShare of the path budget
 
     template <typename Search>
     void servePathsWith(Search& search, std::span<Route> routes, std::uint32_t tick);
     void serveFlow(std::span<Route> routes, std::uint32_t tick);
+    void rebuildFields();
     // True if the segment crosses walkable cells only (a corner between two walls blocks it). Up to 64 cells.
     bool clearLine(Vec2 from, Vec2 to) const;
     // Random point in a random walkable cell, drawn from (seed, id, tick).
@@ -104,6 +120,10 @@ private:
     std::vector<nav::FlowField> fields_; // flow: one per destination
     std::unique_ptr<nav::FlowFieldBuilder> builder_;
     std::uint32_t building_ = 0;         // flow: destination whose field is being built
+    std::unique_ptr<nav::CrowdMap> crowd_; // flow with crowd routes, or null
+    nav::FlowField next_;                // the field being rebuilt
+    std::uint32_t rebuilding_ = 0;       // and its destination
+    bool rebuildStarted_ = false;
 };
 
 } // namespace throng

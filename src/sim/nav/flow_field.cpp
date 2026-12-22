@@ -34,13 +34,14 @@ std::uint32_t stepCell(const NavGrid& grid, std::uint32_t cell, std::uint8_t cod
 FlowFieldBuilder::FlowFieldBuilder(const NavGrid& grid)
     : grid_(&grid), cost_(grid.blocked.size(), 0), seen_(grid.blocked.size(), 0), closed_(grid.blocked.size(), 0) {}
 
-void FlowFieldBuilder::begin(FlowField& field, std::uint32_t destination) {
+void FlowFieldBuilder::begin(FlowField& field, std::uint32_t destination, const CrowdMap* crowd) {
     if (++search_ == 0) {
         std::fill(seen_.begin(), seen_.end(), 0u);
         std::fill(closed_.begin(), closed_.end(), 0u);
         search_ = 1;
     }
     field_ = &field;
+    crowd_ = crowd;
     field.destination = destination;
     field.direction.assign(grid_->blocked.size(), kUnreached);
     field.complete = false;
@@ -72,11 +73,13 @@ FlowFieldBuilder::Status FlowFieldBuilder::run(std::uint32_t budget, std::uint64
         forEachStep(*grid_, top.cell, [&](std::uint32_t next, std::uint32_t step) {
             if (closed_[next] == search_) return;
             // The path goes next -> top: it enters top, so top's extra cost counts.
-            const std::uint32_t c = top.cost + step + grid_->extra[top.cell];
+            const std::uint8_t code = directionCode(*grid_, next, top.cell);
+            const std::uint32_t c =
+                top.cost + step + grid_->extra[top.cell] + (crowd_ ? crowd_->cost(top.cell, code) : 0);
             if (seen_[next] == search_ && c >= cost_[next]) return;
             seen_[next] = search_;
             cost_[next] = c;
-            field_->direction[next] = directionCode(*grid_, next, top.cell);
+            field_->direction[next] = code;
             open_.push_back({c, next});
             std::push_heap(open_.begin(), open_.end(), later);
         });
