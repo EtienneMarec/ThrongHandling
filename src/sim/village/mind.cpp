@@ -112,16 +112,20 @@ constexpr Node act(Action action) { return {Node::Kind::Act, 1, nullptr, action}
 bool starving(const Situation& s) { return s.needs.hunger < kStarving; }
 bool hungry(const Situation& s) { return s.needs.hunger < kHungry; }
 bool atTable(const Situation& s) { return s.action == Action::Eat && s.needs.hunger < kFull; }
+bool washing(const Situation& s) { return s.action == Action::Wash && s.needs.clean < kFull; }
+bool dirty(const Situation& s) { return s.needs.clean < kDirty; }
 bool stillTired(const Situation& s) { return s.action == Action::Sleep && s.needs.sleep < 1.0f; }
 
 // Depth first: a node, then its children.
 constexpr Node kTree[] = {
-    selector(20),
+    selector(26),
         sequence(3), when(starving), act(Action::Eat),
         sequence(3), when(atTable), act(Action::Eat), // above work: a meal cut short is taken again and again
+        sequence(3), when(washing), act(Action::Wash),
         sequence(3), when(timeToWork), act(Action::Work),
         sequence(3), when(stillTired), act(Action::Sleep),
         sequence(3), when(hungry), act(Action::Eat),
+        sequence(3), when(dirty), act(Action::Wash),
         sequence(3), when(timeToSleep), act(Action::Sleep),
         act(Action::Meet),
 };
