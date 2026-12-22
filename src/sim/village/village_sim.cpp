@@ -54,7 +54,8 @@ VillageSimulation::VillageSimulation(const ScenarioConfig& scenario, const RunOp
         const Vec2 offset{draw(id, kOffsetX, -0.4f, 0.4f), draw(id, kOffsetY, -0.4f, 0.4f)};
         walkers_.rest(id, village_.grid.center(village_.objects[bed].cell) + offset * village_.grid.cellSize);
         Person& p = people_[id];
-        p.workStart = kEarliestStart + static_cast<std::uint32_t>(draw(id, kWorkStart, 0.0f, static_cast<float>(kStartSpread)));
+        p.workStart = kEarliestStart + (scenario.sameHours ? kStartSpread / 2
+                                                           : static_cast<std::uint32_t>(draw(id, kWorkStart, 0.0f, static_cast<float>(kStartSpread))));
         // In bed since 10 h before work, about.
         p.needs = {draw(id, kFirstHunger, 0.4f, 0.8f), draw(id, kFirstSleep, 0.6f, 0.8f), draw(id, kFirstSocial, 0.3f, 0.9f),
                    draw(id, kFirstClean, 0.3f, 0.9f)};

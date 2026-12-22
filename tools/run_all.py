@@ -1631,6 +1631,42 @@ def step_b1d(info: dict, quick: bool, valid: bool) -> bool:
     return minds_pass and control_fails and same
 
 
+
+def step_b1f(info: dict, quick: bool, valid: bool) -> bool:
+    """The same day when everyone works at the same hours, against the staggered hours of step b1d. Counts only."""
+    raw, out_dir = resumable_dirs("b1f", info)
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    impl, agents = MINDS[0][0], 10_000
+
+    def go(seed: int) -> dict:
+        path = raw / f"{impl}_{seed}.csv"
+        if not path.exists():
+            bench("--impl", impl, "--same-hours", "--village-report", "--agents", agents, "--seed", seed, "--threads", 4,
+                  "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        same = list(pool.map(go, seeds))
+    staggered = [r for r in csv.DictReader((RESULTS / "b1d" / "summary.csv").open(newline="")) if r["impl"] == impl]
+    staggered = [r for r in staggered if int(r["seed"]) in seeds]
+    write_csv(out_dir / "summary.csv", same)
+    table = ["| Criterion, on the worst seed | From 7:00 to 9:00 | All at 8:00 |", "|---|---:|---:|"]
+    for what, key, worst, ok, text in DAY_CRITERIA:
+        a, b = (worst(float(r[key]) for r in rows) for rows in (staggered, same))
+        table.append(f"| {what} | {'PASS' if ok(a) else 'FAIL'}, {text.format(a)} | {'PASS' if ok(b) else 'FAIL'}, {text.format(b)} |")
+    more = ["| Median seed | From 7:00 to 9:00 | All at 8:00 |", "|---|---:|---:|"]
+    for key, name, text in [("most_on_ground", "most people walking at once", "{:,.0f}"), ("walk_h", "hours walking", "{:.2f}"),
+                            ("blocked_share", "share of the waking time blocked", "{:.2%}"),
+                            ("presence_p10", "share of the hours at work, 10th percentile", "{:.1%}")]:
+        more.append(f"| {name} | " + " | ".join(text.format(median_of([float(r[key]) for r in rows])) for rows in (staggered, same)) + " |")
+    lines = ["# Track B1f: does it matter that people start work at different hours?", "",
+             f"State machine, {agents:,} people, {len(seeds)} seeds, full simulation. Counts, not times: valid on a busy machine. "
+             f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}. Staggered hours: results/b1d.", "",
+             *table, "", *more, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return True  # a comparison: nothing has to pass
+
+
 VILLAGE_COST_TICKS = 24 * 60 * 120  # a day, from 6:00
 MIND_BUDGET_US = 400.0  # a tenth of the budget
 
@@ -1707,7 +1743,7 @@ def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
 
 
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
-         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1e": step_b1e}
+         "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1e": step_b1e}
 
 
 def main() -> int:

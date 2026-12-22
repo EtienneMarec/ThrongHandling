@@ -34,6 +34,7 @@ struct ScenarioConfig {
     std::uint32_t agentCount = 1000;
     float density = 0.25f; // agents per square meter
     std::uint32_t destinations = 10; // step 5: shared destinations the agents walk between
+    bool sameHours = false;          // track B1: everyone works from 8:00, instead of from 7:00 to 9:00 at random
     SceneKind scene = SceneKind::None; // step 6: replaces density, the scene has its own size
 
     float worldSide() const { return std::sqrt(static_cast<float>(agentCount) / density); }
