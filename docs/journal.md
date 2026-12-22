@@ -1178,3 +1178,29 @@ the one where people live well. `results/b1g/report.md`: same five seeds, same e
 - People are blocked about half as long (0.36 % of the waking time instead of 0.65 %, state machine). Expected, and not a gain: beyond 80 m
   from the middle they walk without looking at the others, so they cannot be stopped by them.
 - The camera is in the middle of the village and does not move. A camera in a corner would leave more people far away.
+
+## 2026-12-22 — Track B3a: which line to say (built; not measured on an idle machine)
+
+Track B3: can the 10,000 people of the village tell each other what they saw or heard, within the same 4 ms, without ever saying what they
+could not know? First part: choosing a line. What is true is a list of 31 small integers; a rule is a list of criteria on them; the rule with
+the most criteria met wins, ties are drawn. The idea is from Elan Ruskin's talk (GDC 2012), read about, not copied.
+
+- Three ways: try every rule; one list per topic sorted by number of criteria, stopped early; one bit per rule for every value of every
+  fact, combined 256 rules at a time. **They give the same rule on 48,000 contexts**, for 12 sizes of book from 1 to 10,000 rules.
+- A tie goes to the highest hash of (draw, rule number), not to "the n-th found": the order in which rules are found then does not matter,
+  and no list of ties has to be kept.
+- Books of these sizes are made up, and so are the contexts: half fit a rule drawn at random, since precise rules hardly ever match a
+  random context.
+- Orders of magnitude, one run on a machine whose load was not checked, one thread, warm caches, **not a result**:
+
+| Rules | Every rule | Sorted lists | Bits |
+|---:|---:|---:|---:|
+| 200 | 1.4 µs | 0.4 µs | 0.05 µs |
+| 1,000 | 8.4 µs | 1.5 µs | 0.09 µs |
+| 10,000 | 83 µs | 6.1 µs | 0.23 µs |
+
+- **The guess was too low**: 30 µs were expected to try 10,000 rules, it takes nearly three times that. For the 31 lines per tick of the evening
+  that is 2.6 ms on one thread, out of 4.
+- **But with 200 rules, about what will be written by hand, trying them all takes 0.05 ms per tick.** The simple version is enough
+  there; the bits only matter for a much larger book. They stay because the question was the cost up to 10,000.
+- `python tools/run_all.py --steps b3a` measures it on an idle machine, with cold caches too, in about a minute. To be run.

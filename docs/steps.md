@@ -91,6 +91,18 @@ the easiest to change? The criteria were fixed before the code.
 The criteria of B1d are judged in full simulation, the costs of B1e with levels of detail. `results/b1g` joins the two: with those levels of
 detail the three architectures still pass the eight criteria on the five seeds.
 
+## Track B3: people who talk
+
+Can the 10,000 people of the village tell each other what they saw or heard, within the same 4 ms, without ever saying what they could not
+know? What does it cost to find a line when the book of rules grows from 100 to 10,000?
+
+| Part | Content | Proof | Status |
+|---|---|---|---|
+| B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | same rule: done (tests); cost: to be measured on an idle machine |
+| B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | to do |
+| B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | to do |
+| B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | to do |
+
 ## Determinism
 
 Floats are allowed, but the order of operations is fixed, so that versions can be compared bit for bit:
