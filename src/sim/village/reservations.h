@@ -28,7 +28,7 @@ struct Request {
 template <typename Decide>
 void gatherRequests(JobSystem& jobs, std::uint32_t inhabitants, std::vector<std::vector<Request>>& perTask,
                     std::vector<Request>& requests, Decide&& decide) {
-    constexpr std::uint32_t kPerTask = 512;
+    constexpr std::uint32_t kPerTask = 32; // 10,000 people make 333 decisions per tick
     const std::uint32_t tasks = (inhabitants + kPerTask - 1) / kPerTask;
     if (perTask.size() < tasks) perTask.resize(tasks);
     jobs.run(tasks, [&](std::uint32_t task, std::uint32_t) {
@@ -55,6 +55,8 @@ public:
 
     bool hasRoom(std::uint32_t object) const { return taken_[object] < places_[object]; }
     std::uint32_t taken(std::uint32_t object) const { return taken_[object]; }
+    // Objects of the room that serve this need and have room.
+    std::uint32_t openInRoom(std::uint32_t room, Need need) const { return open_[groupOf(room, need)]; }
     const Holding& holding(std::uint32_t inhabitant) const { return holdings_[inhabitant]; }
 
     // Gives the places asked for until the tick `expires`, first come first served in ascending id (throws
@@ -73,7 +75,11 @@ public:
     std::string check() const;
 
 private:
+    static std::uint32_t groupOf(std::uint32_t room, Need need) { return room * 4 + static_cast<std::uint32_t>(need); }
+
     std::vector<std::uint8_t> places_, taken_; // by object
+    std::vector<std::uint32_t> group_;         // by object: its room and need
+    std::vector<std::uint32_t> open_;          // by group: objects with room
     std::vector<Holding> holdings_;            // by inhabitant
 };
 

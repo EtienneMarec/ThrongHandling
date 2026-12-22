@@ -138,6 +138,28 @@ TEST_CASE("reservations: first come first served in ascending id, one place each
     CHECK_THROWS_AS(r.grant(std::vector<Request>{{2, 0}, {1, 0}}, 30, refused), std::invalid_argument);
 }
 
+TEST_CASE("reservations: each room knows how many of its objects have room, by need") {
+    const std::vector<SmartObject> objects = {{0, 0, 0, ObjectKind::Bench, 1}, {1, 0, 0, ObjectKind::Table, 2},
+                                              {2, 0, 0, ObjectKind::Counter, 1}, {3, 0, 2, ObjectKind::Table, 1}};
+    Reservations r(objects, 4);
+    std::vector<std::uint32_t> refused, lost;
+    CHECK(r.openInRoom(0, Need::Social) == 2);
+    CHECK(r.openInRoom(0, Need::Hunger) == 1);
+    CHECK(r.openInRoom(1, Need::Social) == 0); // a room without objects
+    CHECK(r.openInRoom(2, Need::Social) == 1);
+    r.grant(std::vector<Request>{{0, 0}, {1, 1}, {2, 3}}, 10, refused);
+    CHECK(r.openInRoom(0, Need::Social) == 1); // the table still has a place
+    CHECK(r.openInRoom(2, Need::Social) == 0);
+    r.grant(std::vector<Request>{{0, 1}}, 20, refused); // frees the bench, fills the table
+    CHECK(r.openInRoom(0, Need::Social) == 1);
+    r.expire(10, lost);
+    CHECK(lost == std::vector<std::uint32_t>{1, 2});
+    CHECK(r.openInRoom(0, Need::Social) == 2);
+    CHECK(r.openInRoom(0, Need::Hunger) == 1);
+    CHECK(r.openInRoom(2, Need::Social) == 1);
+    CHECK(r.check() == "");
+}
+
 TEST_CASE("reservations: the audit sees every kind of conflict") {
     const std::vector<std::uint8_t> places = {1, 2};
     const std::vector<Holding> two = {{0, 5}, {0, kNone}, {}};

@@ -7,7 +7,12 @@ namespace throng::village {
 Reservations::Reservations(std::span<const SmartObject> objects, std::uint32_t inhabitants)
     : taken_(objects.size(), 0), holdings_(inhabitants) {
     places_.reserve(objects.size());
-    for (const SmartObject& o : objects) places_.push_back(o.places);
+    for (const SmartObject& o : objects) {
+        places_.push_back(o.places);
+        group_.push_back(groupOf(o.room, offer(o.kind).need));
+        if (group_.back() >= open_.size()) open_.resize(groupOf(o.room + 1, Need{}), 0);
+        open_[group_.back()] += o.places > 0;
+    }
 }
 
 void Reservations::grant(std::span<const Request> requests, std::uint32_t expires, std::vector<std::uint32_t>& refused) {
@@ -29,7 +34,7 @@ void Reservations::grant(std::span<const Request> requests, std::uint32_t expire
             continue;
         }
         release(r.inhabitant);
-        ++taken_[r.object];
+        if (++taken_[r.object] == places_[r.object]) --open_[group_[r.object]];
         h = {r.object, expires};
     }
 }
@@ -43,7 +48,7 @@ bool Reservations::arrive(std::uint32_t inhabitant) {
 
 void Reservations::release(std::uint32_t inhabitant) {
     Holding& h = holdings_[inhabitant];
-    if (h.any()) --taken_[h.object];
+    if (h.any() && taken_[h.object]-- == places_[h.object]) ++open_[group_[h.object]];
     h = {};
 }
 
@@ -63,7 +68,12 @@ void Reservations::hash(Fnv1a64& h) const {
     }
 }
 
-std::string Reservations::check() const { return audit(places_, taken_, holdings_); }
+std::string Reservations::check() const {
+    std::vector<std::uint32_t> open(open_.size(), 0);
+    for (std::size_t o = 0; o < places_.size(); ++o) open[group_[o]] += taken_[o] < places_[o];
+    if (open != open_) return "a room miscounts its objects with room";
+    return audit(places_, taken_, holdings_);
+}
 
 std::string audit(std::span<const std::uint8_t> places, std::span<const std::uint8_t> taken,
                   std::span<const Holding> holdings) {

@@ -158,7 +158,8 @@ std::uint32_t VillageSimulation::findCandidates(std::uint32_t id, std::uint64_t 
         std::uint32_t found = 0;
         for (std::uint32_t rank = 0; rank < rooms && found < kPerNeed; ++rank) {
             const std::uint32_t begin = directory_.start[k][order[rank]], size = directory_.start[k][order[rank] + 1] - begin;
-            if (size == 0) continue;
+            // In the evening every seat is taken: full rooms must cost nothing.
+            if (reservations_.openInRoom(order[rank], k == 0 ? Need::Hunger : Need::Social) == 0) continue;
             // From a random object, so that people do not all ask for the same one.
             const auto first = static_cast<std::uint32_t>((random & 0xFFFFFFFFu) * size >> 32);
             std::uint32_t inRoom = 0;
