@@ -10,7 +10,9 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 
 *Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [How it works](#how-it-works) ·
+The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself.
+
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -55,6 +57,46 @@ threads. Tests check it.
 - One machine, one kind of city, a camera that does not move.
 - Costs are measured on an idle machine. A real game shares its caches and memory with everything else.
 
+## A village that lives
+
+Moving is half of the question. Can 10,000 people also decide their whole day in the same 4 ms, and which way of deciding is the
+easiest to change?
+
+[![A day in the village](results/figures/village_day.png)](results/figures/village_day.mp4)
+
+*Click for the video: 24 hours in 40 seconds. Blue works, orange eats, green is with others, white washes, light gray walks.*
+
+Everyone has needs (hunger, sleep, company, washing) and working hours. Beds, workplaces, tables and washstands say what they offer
+and have a limited number of places, reserved before walking there. A day lasts 48 minutes. Three classic architectures get exactly
+the same information and were judged on the same criteria, each fixed before its first run, on five villages:
+
+| | State machine | Behavior tree | Utility AI |
+|---|---:|---:|---:|
+| Sleep 6 h or more (95 % of people required) | 97.3 % | 97.3 % | 99.0 % |
+| At work for 80 % of their hours (90 % required) | 97.3 % | 97.3 % | 97.4 % |
+| Actions given up without cause, per person (1 allowed) | 0.93 | 0.93 | 0.72 |
+| Time of one decision | 13 ns | 34 ns | 34 ns |
+| Tick with everything, p99, 6 threads (4 ms allowed) | 0.72 ms | 0.79 ms | 0.77 ms |
+| Lines changed to add the need to wash | 11 | 11 | 3 |
+| Corrections needed after that | 2 | 2 | 0 |
+
+The first three rows are the worst of the five villages, with the levels of detail whose cost is given below them; the
+[full report](results/b1g/report.md) has the eight criteria. **The two rows of times were measured before the need to wash was
+added** and are to be measured again.
+
+- **The choice of the architecture is not where the time goes.** Finding the places one could go to costs 125 ns, about four times the
+  most expensive decision. So it can be chosen for how easy it is to change.
+- **The utility AI took a new need without a correction**, because its score already weighs distance and urgency. The two others sent
+  people home to wash during the lunch break, then across the village, and each case had to be seen, then forbidden by a rule.
+- **Sticking to a choice is harder than choosing.** The first versions gave up 2 to 6 actions per person and per day: people left for work,
+  found they were early, and turned back.
+- **Working hours have to be spread.** If everyone starts at 8:00, nearly the whole village walks at once and only 63 % of people are at
+  work for 80 % of their hours (tried with the state machine).
+- The same village with people who choose at random fails, as it must: 0.2 % of them work their hours.
+
+Limits: one new need, added by the author of the three architectures; the utility AI needed its weights tuned beforehand, which the
+count of lines leaves out. Costs come from one village.
+
 ## How it works
 
 The simulation advances by fixed steps of 1/60 s. It knows nothing of the window: drawing is never timed with the AI. One tick of
@@ -77,6 +119,7 @@ the full city goes through these stages:
 | Paths | A*, HPA*, flow fields, crowd map | `src/sim/nav/` |
 | Avoidance | separation, RVO, ORCA | `src/sim/avoid/` |
 | City | all of the above together, scalar and AVX2 | `src/sim/city/` |
+| Village | needs, objects, reservations, three ways to decide | `src/sim/village/` |
 | Levels of detail | every tick, every 4 ticks, or without the others, by distance | `src/sim/city/lod.h` |
 
 No AI library is used: grid, paths, avoidance and job system are written here, from the papers cited in the code.
@@ -119,6 +162,7 @@ With `--headless` it measures:
 throng --headless --impl simd --agents 100000 --threads 6 --ticks 600             # median, p95, p99 and maximum of the tick
 throng --headless --impl grid --compare-with naive --agents 2000                  # same state? first difference, if any
 throng --headless --nav-bench hpa --agents 160000 --requests 200                  # cost of one path request
+throng --headless --impl village-utility --village-report --agents 10000 --threads 6  # a day in the village, a few minutes
 ```
 
 `throng --help` lists every option.
@@ -182,7 +226,7 @@ rules.
 | `src/sim` | every version of the simulation; no window, no system code |
 | `src/bench` | the headless program that measures |
 | `src/app`, `src/web` | the window and the web page |
-| `tests` | doctest tests: same bits, paths, walls, avoidance |
+| `tests` | doctest tests: same bits, paths, walls, avoidance, village |
 | `tools` | measurements, figures, videos |
 | `results` | reports, CSV and figures of every step |
 
