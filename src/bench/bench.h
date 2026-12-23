@@ -50,6 +50,11 @@ int runTalkBench(const Options& options, std::ostream& out, std::ostream& err);
 // are counted, not refused. Returns 0 on success, 2 on a setup error.
 int runTalkReport(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track B5: villages that trade (sim/village/economy.h). runTradeReport lives --trade-days and adds everything up every hour
+// (--trade-report); runTradeCost times --ticks steps (--trade-cost). Return 0 on success, 1 if something comes from nowhere, 2 on a setup error.
+int runTradeReport(const Options& options, std::ostream& out, std::ostream& err);
+int runTradeCost(const Options& options, std::ostream& out, std::ostream& err);
+
 int runInterleave(const Options& options, std::ostream& out, std::ostream& err);
 
 } // namespace throng

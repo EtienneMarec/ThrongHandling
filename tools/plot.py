@@ -363,3 +363,32 @@ def rumor_curves(series: dict[str, tuple[np.ndarray, np.ndarray]], title: str, s
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def village_prices(prices: dict[str, np.ndarray], title: str, subtitle: str, out: Path) -> None:
+    """Track B5: one panel per good, [village, day]; every village in gray, their mean on top."""
+    fig, axes = plt.subplots(2, 3, figsize=(9, 5.2), dpi=150, sharex=True)
+    for ax, (good, table) in zip(axes.flat, prices.items()):
+        days = np.arange(1, table.shape[1] + 1)
+        for village in table:
+            ax.plot(days, village, color="#c4c4c4", linewidth=0.8)
+        ax.plot(days, table.mean(axis=0), color="#257de0", linewidth=2)
+        ax.set_title(good, loc="left", color=TEXT_PRIMARY, fontsize=10)
+        ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color(REFERENCE)
+        ax.tick_params(colors=TEXT_SECONDARY, labelsize=8)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
+        ax.set_xlim(1, table.shape[1])
+        ax.set_ylim(0, None)
+    for ax in axes[1]:
+        ax.set_xlabel("Day", color=TEXT_SECONDARY, fontsize=9)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    fig.text(0.02, 0.92, subtitle, ha="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)

@@ -74,6 +74,14 @@ std::string usage() {
            "  --world-saves FILE    track C2, with --world: the day is saved in FILE at six moments, and each time a new\n"
            "                        world goes on from there to the end; same bits, sizes and times\n"
            "  --player-speed V      with --world: m/s (default 20)\n"
+           "  --trade-report        track B5: villages of --agents people that trade; everything counted every hour;\n"
+           "                        --ticks-csv gets the prices of each day\n"
+           "  --trade-cost          track B5: times of --ticks minutes of it, after ten days\n"
+           "  --trade-villages V, --trade-days D, --trade-caravans C (per village), --trade-changers P (people out of\n"
+           "                        1,000 who think of another trade each day): defaults 10, 100, 60, 150\n"
+           "  --trade-shock D       the grain of village 0 gives half as much for ten days after day D\n"
+           "  --trade-lived         with --trade-report: hours of work and meals of simulated villages\n"
+           "  --trade-fixed, --trade-forge   controls: prices that do not move; a coin from nowhere on day 5\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
@@ -176,6 +184,16 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--tiles-csv") ok = text(o.tilesCsv);
         else if (a == "--positions-csv") ok = text(o.positionsCsv);
         else if (a == "--frames-bin") ok = text(o.framesBin);
+        else if (a == "--trade-report") o.tradeReport = true;
+        else if (a == "--trade-cost") o.tradeCost = true;
+        else if (a == "--trade-villages") ok = number(o.tradeVillages);
+        else if (a == "--trade-days") ok = number(o.tradeDays);
+        else if (a == "--trade-caravans") ok = number(o.tradeCaravans);
+        else if (a == "--trade-changers") ok = number(o.tradeChangers);
+        else if (a == "--trade-shock") ok = number(o.tradeShock);
+        else if (a == "--trade-fixed") o.tradeFixed = true;
+        else if (a == "--trade-forge") o.tradeForge = true;
+        else if (a == "--trade-lived") o.tradeLived = true;
         else if (a == "--world") ok = number(o.world);
         else if (a == "--world-bodies") o.worldBodies = true;
         else if (a == "--world-saves") ok = text(o.worldSaves);
@@ -240,6 +258,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.world > 0 && (!o.headless || o.impl.substr(0, 8) != "village-" || !(o.playerSpeed >= 0.0f)))
         r.error = "--world requires --headless, a village version and a speed";
     else if (o.awayEvery > 0 && !(o.headless && o.villageReport)) r.error = "--away-every requires --headless --village-report";
+    else if ((o.tradeReport || o.tradeCost) && (!o.headless || o.tradeVillages == 0 || o.tradeDays == 0 || o.tradeChangers > 1000))
+        r.error = "--trade-report and --trade-cost require --headless, a village, a day, and at most 1000 --trade-changers";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();

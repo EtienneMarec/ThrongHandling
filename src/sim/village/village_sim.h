@@ -73,6 +73,7 @@ public:
     const Reservations& reservations() const { return reservations_; }
     std::uint32_t minuteOfDay() const { return minuteAt(tick()); }
     Action action(std::uint32_t id) const { return people_[id].action; }
+    bool arrived(std::uint32_t id) const { return people_[id].arrived; } // where the action takes place
     // Track C1: nobody watches the village any more, or somebody does again. Between two ticks. Same needs, decisions and places;
     // only the bodies change (sim/village/walkers.h), and how often people decide. Away, a tick uses one thread, the caller's.
     void setAway(bool away) { walkers_.setAway(away); }

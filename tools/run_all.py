@@ -2387,9 +2387,164 @@ def step_c2(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in checks)
 
 
+TRADE_DAYS = 100
+TRADE_COUNTED = 10  # first days left out
+TRADE_SHOCK = 40    # the harvest of village 0 is halved for ten days after this day
+
+
+def read_prices(path: Path) -> dict[str, np.ndarray]:
+    """--ticks-csv of --trade-report: by good, [village, day]."""
+    rows = list(csv.DictReader(path.open(newline="")))
+    days, villages = max(int(r["day"]) for r in rows), max(int(r["village"]) for r in rows) + 1
+    out: dict[str, np.ndarray] = {}
+    for r in rows:
+        out.setdefault(r["good"], np.zeros((villages, days)))[int(r["village"]), int(r["day"]) - 1] = float(r["price"])
+    return out
+
+
+def step_b5(info: dict, quick: bool, valid: bool) -> bool:
+    """Ten villages that trade for 100 days: does anything come from nowhere, do prices stay bounded, do people eat, what are caravans for.
+    Counts only: a busy machine gives the same ones."""
+    raw, out_dir = fresh_dirs("b5")
+    seeds, days, each, villages = [1] if quick else [1, 2, 3, 4, 5], 70 if quick else TRADE_DAYS, 1_000 if quick else 10_000, 10
+    lived_days = 3 if quick else 30
+    # Name: days, options.
+    settings = {"caravans": (days, []), "no caravans": (days, ["--trade-caravans", 0]), "fixed prices": (days, ["--trade-fixed"]),
+                "bad harvest": (days, ["--trade-shock", TRADE_SHOCK])}
+    jobs = [(name, seed, 2) for name in settings for seed in seeds] + [("caravans", 1, 1), ("caravans", 1, 6)]
+
+    def go(name: str, seed: int, threads: int, length: int, options: list) -> dict:
+        path = raw / f"{name.replace(' ', '_')}_{seed}_{threads}.csv"
+        expected = 1 if "--trade-forge" in options else 0
+        code, out = headless("--trade-report", "--agents", each if "--trade-lived" not in options else 10_000, "--trade-villages", villages, "--seed", seed, "--threads", threads,
+              "--trade-days", length, *options, "--label", name, "--ticks-csv", path.with_suffix(".prices.csv"), "--summary-csv", path)
+        if code != expected:
+            raise RuntimeError(f"{name}, seed {seed}: exit code {code}: {out}")
+        return next(csv.DictReader(path.open(newline="")))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        done = dict(zip(jobs, pool.map(lambda j: go(*j, *settings[j[0]]), jobs)))
+    forged = go("forged coin", 1, 2, 10, ["--trade-forge"])
+    lived = go("real days", 1, 6, lived_days, ["--trade-lived", "--away-decisions", AWAY_TICKS])
+    write_csv(out_dir / "summary.csv", [*done.values(), forged, lived])
+
+    def prices(name: str, seed: int) -> dict[str, np.ndarray]:
+        return read_prices(raw / f"{name.replace(' ', '_')}_{seed}_2.prices.csv")
+
+    price_rows, gaps, shocks = [], [], []
+    for seed in seeds:
+        with_caravans, without = prices("caravans", seed), prices("no caravans", seed)
+        for name, table in (("caravans", with_caravans), ("no caravans", without)):
+            for good, p in table.items():
+                counted = p[:, TRADE_COUNTED:]
+                median = np.median(counted, axis=1)
+                first, last = np.median(p[:, TRADE_COUNTED:TRADE_COUNTED + 20], axis=1), np.median(p[:, -20:], axis=1)
+                means = counted.mean(axis=1)
+                drift = np.abs(last / first - 1)
+                price_rows.append({"setting": name, "seed": seed, "good": good, "median": round(float(np.median(median))), "lowest_share": round(float((counted.min(axis=1) / median).min()), 3),
+                                   "highest_share": round(float((counted.max(axis=1) / median).max()), 3), "drift_median": round(float(np.median(drift)), 3),
+                                   "drift_max": round(float(drift.max()), 3), "drift_above_25": int((drift > 0.25).sum()), "villages": villages,
+                                   "gap": round(float((means.max() - means.min()) / means.mean()), 3),
+                                   "gap_same_day": round(float(np.mean((counted.max(axis=0) - counted.min(axis=0)) / counted.mean(axis=0))), 3)})
+        for key in ("gap", "gap_same_day"):
+            gaps.append((key, seed, *(float(np.mean([r[key] for r in price_rows if r["seed"] == seed and r["setting"] == name])) for name in ("caravans", "no caravans"))))
+        bread, same = prices("bad harvest", seed)["bread"][0], with_caravans["bread"][0]
+        before, after = bread[TRADE_SHOCK - 10:TRADE_SHOCK].mean(), bread[TRADE_SHOCK + 20:TRADE_SHOCK + 30].mean()
+        during = bread[TRADE_SHOCK:TRADE_SHOCK + 20] / same[TRADE_SHOCK:TRADE_SHOCK + 20]
+        shocks.append({"seed": seed, "before": round(float(before)), "worst_against_no_shock": round(float(during.max()), 3), "after": round(float(after)), "change": round(float(after / before - 1), 3),
+                       "after_against_no_shock": round(float(after / same[TRADE_SHOCK + 20:TRADE_SHOCK + 30].mean()), 3)})
+    write_csv(out_dir / "prices.csv", price_rows)
+    write_csv(out_dir / "bad_harvest.csv", shocks)
+    plot.village_prices(prices("caravans", 1), "Nobody sets the prices",
+                        f"Coins for a unit in ten villages (gray) and their mean (blue), {each:,} people each, seed 1", FIGURES / "b5_prices.png" if not quick else raw / "prices.png")
+
+    def eaten(r: dict) -> float:
+        return int(r["meals_taken"]) / max(1, int(r["meals_taken"]) + int(r["meals_missed"]))
+
+    main_runs = [done[("caravans", seed, 2)] for seed in seeds]
+    ours = [r for r in price_rows if r["setting"] == "caravans"]
+    low, high = min(r["lowest_share"] for r in ours), max(r["highest_share"] for r in ours)
+    moved, total = sum(r["drift_above_25"] for r in ours), villages * len(ours)
+    fixed = [done[("fixed prices", seed, 2)] for seed in seeds]
+    ratio = [a / b for key, _, a, b in gaps if key == "gap"]
+    same_day = [a / b for key, _, a, b in gaps if key == "gap_same_day"]
+    counts = [r for r in done.values()] + [lived]
+    checks = [("1. coins and goods add up exactly, every hour of every run", all(r["wrong"] == "none" for r in counts), f"{sum(int(r['checks']) for r in counts):,} checks"),
+              ("2a. every price between a quarter and four times its median", low >= 0.25 and high <= 4, f"{low:.2f} to {high:.2f} times"),
+              ("2b. the median of the last 20 days within 25% of days 11 to 30, for every price", moved == 0, f"{moved} of {total} prices moved more"),
+              ("3. at least 99% of the meals eaten, nobody more than 2 days without", all(eaten(r) >= 0.99 and int(r["longest_fast"]) <= 6 for r in main_runs),
+               f"{min(map(eaten, main_runs)):.3%} at worst, at most {max(int(r['longest_fast']) for r in main_runs)} meals missed in a row"),
+              ("4. with caravans, half the price gap between villages, or less", all(r <= 0.5 for r in ratio), f"{min(ratio):.2f} to {max(ratio):.2f} times the gap without"),
+              ("5. after a bad harvest, bread within 25% of its price before, 20 days later", all(abs(s["change"]) <= 0.25 for s in shocks), ", ".join(f"{s['change']:+.0%}" for s in shocks)),
+              ("6. same bits on 1, 2 and 6 threads", len({done[("caravans", 1, t)]["final_state"] for t in (1, 2, 6)}) == 1, ""),
+              ("control: with fixed prices, criterion 3 fails", all(eaten(r) < 0.99 or int(r["longest_fast"]) > 6 for r in fixed),
+               ", ".join(f"{eaten(r):.1%} eaten, {r['longest_fast']} missed in a row" for r in fixed)),
+              ("control: a coin from nowhere is found", forged["wrong"] == "1 coins from nowhere", forged["wrong"]),
+              ("with the hours of simulated villages: 99% of the meals eaten", eaten(lived) >= 0.99, f"{eaten(lived):.3%}, at most {lived['longest_fast']} missed in a row, {lived_days} days")]
+    goods = list(dict.fromkeys(r["good"] for r in ours))
+    table = ["| Good | Median price | Lowest | Highest | Moves in the long run, median village | Gap between villages | Without caravans |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for good in goods:
+        mine, alone = [r for r in ours if r["good"] == good], [r for r in price_rows if r["good"] == good and r["setting"] == "no caravans"]
+        table.append(f"| {good} | {np.median([r['median'] for r in mine]):,.0f} | x {min(r['lowest_share'] for r in mine):.2f} | x {max(r['highest_share'] for r in mine):.2f} | "
+                     f"{np.median([r['drift_median'] for r in mine]):.0%} | {np.mean([r['gap'] for r in mine]):.0%} | {np.mean([r['gap'] for r in alone]):.0%} |")
+    if lived_days >= 20:
+        real, usual = read_prices(raw / "real_days_1_6.prices.csv"), prices("caravans", 1)
+        compare = ["| | " + " | ".join(goods) + " |", "|---|" + "---:|" * len(goods)]
+        for name, t in (("Standard day", usual), ("Hours of the simulated villages", real)):
+            compare.append(f"| {name} | " + " | ".join(f"{t[g][:, TRADE_COUNTED:lived_days].mean():,.0f}" for g in goods) + " |")
+    else:
+        compare = []
+    lines = ["# Track B5: villages that trade", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"{villages} villages of {each:,} people, {days} days, {len(seeds)} seed(s), the first {TRADE_COUNTED} days not counted. Everybody works eight hours and has three meals. "
+              f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+              "![Prices](../figures/b5_prices.png)", "", *table, "",
+              "Lowest and highest: the most extreme day of any village and seed, against the median of that price there. Moves: between the median of days 11 to 30 and of the last 20. "
+              f"Gap: (highest - lowest) / mean of the villages, on the mean price of each over the days counted. Day by day it is {min(same_day):.2f} to {max(same_day):.2f} times the one without caravans: "
+              "prices also move for a while in each village.", "",
+              f"Gini index of the purses at the end: {min(float(r['gini']) for r in main_runs):.2f} to {max(float(r['gini']) for r in main_runs):.2f} (0: everybody has the same).", "",
+              "Bad harvest: during it or in the ten days after, bread in that village reached "
+              + ", ".join(f"{s['worst_against_no_shock']:.2f}" for s in shocks) + " times its price of the same day without it.", ""]
+    if compare:
+        lines += [f"## With the hours of simulated villages (seed 1, days {TRADE_COUNTED + 1} to {lived_days})", "",
+                  "They work and eat when the people of ten villages of track C1 do. The other way does not exist: a meal missed here does not make them hungry there.", "", *compare, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
+def step_b5c(info: dict, quick: bool, valid: bool) -> bool:
+    """What the trade of 100,000 people costs."""
+    raw, out_dir = fresh_dirs("b5c")
+    steps, runs, path = 1440 if quick else 14_400, 1 if quick else 3, raw / "cost.csv"
+    for r in range(runs):
+        for threads in (1, 6):
+            bench("--trade-cost", "--agents", 10_000, "--seed", 1, "--threads", threads, "--ticks", steps, "--label", f"{threads}-{r}", "--summary-csv", path,
+                  affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    ran = list(csv.DictReader(path.open(newline="")))
+    rows = [{"people": 100_000, "threads": t, "runs": runs, "steps": steps,
+             **{k: round(median_of([float(r[k]) for r in ran if int(r["threads"]) == t]), 1) for k in ("step_median_us", "step_p99_us", "step_max_us")}} for t in (1, 6)]
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    worst = max(r["step_p99_us"] for r in rows)
+    checks = [("same final state in every run, on 1 and 6 threads", len({r["final_state"] for r in ran}) == 1, ""),
+              ("7. at most 0.4 ms at p99, on 1 and 6 threads", worst <= 400, f"{worst / 1000:.3f} ms")]
+    lines = ["# Track B5: what the trade of 100,000 people costs", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"Ten villages of 10,000 people, {steps:,} minutes after ten days, median of {runs} run(s). A step is a minute of the village: it runs in one tick out of 120, the others cost nothing.", "",
+              "| Threads | Step, median | p99 | Longest |", "|---:|---:|---:|---:|",
+              *[f"| {r['threads']} | {r['step_median_us'] / 1000:.3f} ms | {r['step_p99_us'] / 1000:.3f} ms | {r['step_max_us'] / 1000:.3f} ms |" for r in rows], "",
+              "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4,
+         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
          "c1": step_c1, "c1c": step_c1c, "c2": step_c2}
 
 

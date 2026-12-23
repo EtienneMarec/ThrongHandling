@@ -53,6 +53,13 @@ struct Options {
     std::uint32_t talkEvents = 0;     // --talk-report: events per day; 0: one for 20 people
     std::uint32_t talkSlips = 0;      // track B4: tellings out of 1,000 with a wrong detail
     std::uint32_t talkDays = 1;       // --talk-report: days, from 6:00
+    // Track B5: villages that trade, --trade-villages of --agents people each.
+    bool tradeReport = false;                    // --trade-days of it, everything counted every hour; --ticks-csv gets the prices of each day
+    bool tradeCost = false;                      // time of --ticks minutes, after ten days
+    std::uint32_t tradeVillages = 10, tradeDays = 100, tradeCaravans = 60, tradeChangers = 150;
+    std::uint32_t tradeShock = 0;                // the grain of village 0 gives half as much for ten days, after this day; 0: never
+    bool tradeFixed = false, tradeForge = false; // controls: prices that do not move; a coin from nowhere on day 5
+    bool tradeLived = false;                     // hours of work and meals of simulated villages that nobody watches
     std::uint32_t world = 0;          // track C1: this many villages of --agents people each, and a player who goes from one to the next
     bool worldBodies = false;         // --world: bodies in every village, for comparison
     std::string worldSaves;           // track C2, --world: file to save in and to load from, at six moments of the day (empty = no saves)
