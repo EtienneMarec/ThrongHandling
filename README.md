@@ -10,9 +10,10 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 
 *Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
-The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself.
+The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
+[tell each other what they saw](#they-talk).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -96,6 +97,41 @@ The first three rows are the worst of the five villages, with the levels of deta
 Limits: one new need, added by the author of the three architectures; the utility AI needed its weights tuned beforehand, which the
 count of lines leaves out. Costs come from one village.
 
+### They talk
+
+Things happen in the village: fights, thefts, accidents, births, songs. Can its people tell each other about them, without ever saying
+what they could not know, and what does it cost?
+
+[![One piece of news, from mouth to mouth](results/figures/news.png)](results/figures/news.mp4)
+
+*Click for the video: one accident, seen by 432 people at once, known by 998 at night. It is the best known event of that day.*
+
+```
+Nora Harrow (mason) and Esther Brandt (potter), who had never talked, 18:13, in a house
+  Nora: Is this place free? I am Nora, and I talk a lot.
+  Esther: Good to meet you. Everybody calls me Esther.
+  Nora: They say Oscar Dahl hurt an elbow a few hours ago.
+  Esther: I count my fingers every evening.
+  Nora: Nadia West called Cora Fischer all sorts of names a few hours ago. I was there. I learned some words.
+  Esther: Which one started it, I wonder.
+  Nora: Nice to meet you, Esther.
+```
+
+Nora only heard of the accident, and saw the quarrel: the words follow what she remembers. Each person keeps up to 16 events, and who told
+them. A line is chosen by the most precise of 158 hand-written rules that fits the facts of the moment.
+
+- **No false line out of 528,917 about an event**, over five villages and one day each. A separate checker, which never reads the memories, works
+  out who could know what; it does catch people who know everything, and a single false memory slipped into one head
+  ([full report](results/b3c/report.md)).
+- **It costs almost nothing**: 0.016 ms per tick at p99 on 6 threads for 10,000 people, out of the 4 ms ([full report](results/b3d/report.md)).
+- **Trying every rule is fast enough.** Finding a line with bit sets takes 0.5 µs among 10,000 rules, 130 times less than trying them all
+  ([full report](results/b3a/report.md)), but nobody can see the difference with 158.
+- **News does not go far.** At the end of the day, half of the events are known by less than 1 % of the village.
+
+With `--talk`, a click on someone in the window shows what they know, and who told them, back to the one who saw it.
+
+Limits: the 615 texts were written by hand and checked for truth, not for style; nobody lies.
+
 ## How it works
 
 The simulation advances by fixed steps of 1/60 s. It knows nothing of the window: drawing is never timed with the AI. One tick of
@@ -118,7 +154,7 @@ the full city goes through these stages:
 | Paths | A*, HPA*, flow fields, crowd map | `src/sim/nav/` |
 | Avoidance | separation, RVO, ORCA | `src/sim/avoid/` |
 | City | all of the above together, scalar and AVX2 | `src/sim/city/` |
-| Village | needs, objects, reservations, three ways to decide | `src/sim/village/` |
+| Village | needs, objects, reservations, three ways to decide, conversations | `src/sim/village/` |
 | Levels of detail | every tick, every 4 ticks, or without the others, by distance | `src/sim/city/lod.h` |
 
 No AI library is used: grid, paths, avoidance and job system are written here, from the papers cited in the code.
@@ -152,6 +188,7 @@ The program is `build/vs2022/bin/Release/throng.exe`. Without `--headless` it op
 throng --impl city-flow-orca-simd --crowd-routes --agents 5000 --threads 4       # the city: ORCA, routes that avoid the crowd
 throng --impl city-flow-orca-simd --crowd-routes --agents 40000 --threads 6 --lod-near 40 --lod-middle 80 --lod-far 80
 throng --impl avoid-orca --scene door-both-ways --agents 300                     # two groups, one door
+throng --impl village-utility --agents 10000 --threads 6 --lod-near 40 --lod-middle 80 --lod-far 80 --talk --start-tick 100000   # click on someone
 throng --impl naive --agents 1000                                                # where it started
 ```
 

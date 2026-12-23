@@ -1305,3 +1305,15 @@ Tuning seeds only, 10,000 people, from 4:00 to 6:00 of the next day:
 - Conversations are no longer cut: a goodbye never follows a question or a piece of news. They have 5 to 8 lines, and end with a complete exchange.
 - Dropped: drawing the news to tell among 300 minutes of importance instead of 60, to hear less about accidents. 41 % of the tellings before and after,
   on the seeds 101 and 103: people know few things at a time, and an accident in a workshop has many witnesses.
+
+## 2026-12-23 — Track B3c: the official run
+
+`results/b3c/report.md`, commit 501bb1b, 10,000 people, seeds 1 to 5, one day each. All the checks pass.
+
+- **0 false line out of 528,917 about an event**, 1,357,438 lines in all. The checker finds 58,759 false lines when people know everything, and the
+  2 lines due to one false memory, blaming nobody else.
+- 38 to 41 % of the lines are about a precise fact (30 % asked), 0.2 to 0.3 % were heard in the hour before (10 % allowed), and the line most said
+  makes 1.3 % of them at most. Everyone ends the day in the same state as without the talk.
+- An event is known by 0.7 to 0.8 % of the village at the end of the day, at the median: about 75 people, 50 of whom saw it. The best known one
+  reaches 10 to 12 %. How far news goes is the question of track B4.
+- The video (`results/figures/news.mp4`) follows the best known event of seed 1: 432 people saw it, 998 know in the end. It is not a typical one.

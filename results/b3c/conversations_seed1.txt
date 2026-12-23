@@ -1,0 +1,237 @@
+Conversation 14, 5:45, in a house: Tessa Walker (weaver) and Hanna Walker (weaver), who had never talked
+  Tessa Walker: I don't think we have met. I am Tessa.
+  Hanna Walker: Pleased to meet you. Hanna.
+  Tessa Walker: What do people say?
+  Hanna Walker: Not yet. Ask me again later.
+  Tessa Walker: Well, Hanna, now I know one more person here.
+
+Conversation 1499, 6:35, in a house: Peter Hunter (potter) and Leo Graves (potter), who had never talked
+  Peter Hunter: I don't think we have met. I am Peter.
+  Leo Graves: Pleased to meet you. Leo.
+  Peter Hunter: Mornings are the best part.
+  Leo Graves: That is how it goes.
+  Peter Hunter: Well, Leo, now I know one more person here.
+
+Conversation 2723, 6:56, in a house: Julia Birch (brewer) and Bruno Beck (baker), who had never talked
+  Julia Birch: Sorry to bother you. I am Julia.
+  (one of them leaves)
+
+Conversation 3992, 7:20, in a house: Karl Bauer (potter) and Anselm Sander (baker), who had never talked
+  Karl Bauer: I see you around, but I never asked your name. I am Karl.
+  (one of them leaves)
+
+Conversation 5200, 13:19, in the square: Rosa Harrow (carpenter) and Daria Tiller (carpenter), who had never talked
+  Rosa Harrow: We have never talked, have we? My name is Rosa.
+  Daria Tiller: Daria. I think I have seen you before.
+  Rosa Harrow: Somebody stole a coil of rope from Nadia Bauer a moment ago. I was there, and I saw no thief.
+  (one of them leaves)
+
+Conversation 8204, 17:35, in a house: Sonja Stark (brewer) and Eva Hill (brewer), who had never talked
+  Sonja Stark: Hello there! Sonja, at your service.
+  Eva Hill: Eva. I think I have seen you before.
+  Sonja Stark: You can hear the whole street from here.
+  Eva Hill: You could do worse.
+  Sonja Stark: Is it time to eat yet?
+  Eva Hill: Then let us go and eat.
+  Sonja Stark: See you around, Eva.
+
+Conversation 9487, 17:47, in a house: Marta Thorne (baker) and Otto Hart (baker)
+  Marta Thorne: Shall we go on, Otto?
+  Otto Hart: Evening, Marta? Morning? I am too tired to know.
+  Marta Thorne: Eat bread. I say that as a friend, and as a baker.
+  Otto Hart: I like it simple: soup and bread.
+  Marta Thorne: See you, Otto.
+
+Conversation 12513, 18:13, in a house: Nora Harrow (mason) and Esther Brandt (potter), who had never talked
+  Nora Harrow: Is this place free? I am Nora, and I talk a lot.
+  Esther Brandt: Good to meet you. Everybody calls me Esther.
+  Nora Harrow: They say Oscar Dahl hurt an elbow a few hours ago.
+  Esther Brandt: I count my fingers every evening.
+  Nora Harrow: Nadia West called Cora Fischer all sorts of names a few hours ago. I was there. I learned some words.
+  Esther Brandt: Which one started it, I wonder.
+  Nora Harrow: Nice to meet you, Esther.
+
+Conversation 12948, 18:17, in a house: Greta Acker (baker) and Lorenz Farrow (baker), who had never talked
+  Greta Acker: I like meeting people. Greta is the name.
+  Lorenz Farrow: Lorenz. I was hoping for some company.
+  Greta Acker: Hedda Potts sang a sad tune in the square earlier today. I was there, people clapped.
+  Lorenz Farrow: I am sorry I missed that.
+  Greta Acker: I need a good story. What do you have?
+  Lorenz Farrow: I saw Viktor Blackwood get hurt earlier today. Only a wrist, luckily.
+  Greta Acker: I count my fingers every evening.
+  Lorenz Farrow: Nice to meet you, Greta.
+
+Conversation 15564, 18:38, in a house: Paula Nash (weaver) and Ivo Pike (weaver), who had never talked
+  Paula Nash: A new friend! I am Paula.
+  Ivo Pike: Ivo. That is all you need to know.
+  Paula Nash: I saw it happen earlier today: Olga Wade looked away, and hurt a finger.
+  Ivo Pike: It is always when you are in a hurry.
+  Paula Nash: I was not far from Jana Cole earlier today. One wrong move, and a foot was hurt.
+  Ivo Pike: Tools don't forgive.
+  Paula Nash: I am glad we talked, Ivo.
+
+Conversation 17130, 18:51, in a house: Clement Gale (potter) and Barbara Hunter (smith)
+  Clement Gale: We keep running into each other, Barbara.
+  Barbara Hunter: I was just thinking of getting some company.
+  Clement Gale: Are you getting enough sleep?
+  Barbara Hunter: One day after the other.
+  Clement Gale: Goodbye, Barbara.
+
+Conversation 18362, 19:01, in a house: Eva Ashby (carpenter) and Jonas Parson (carpenter)
+  Eva Ashby: Still here, Jonas?
+  Jonas Parson: And to you, Eva.
+  Eva Ashby: I hear your steps at night, you know.
+  Jonas Parson: That was not me!
+  Eva Ashby: I never say no to a second plate.
+  Jonas Parson: You and your stomach!
+  Eva Ashby: I am off, Jonas.
+
+Conversation 18539, 19:03, in a house: Clara Sander (potter) and Hugo Horn (baker)
+  Clara Sander: We keep running into each other, Hugo.
+  Hugo Horn: I was just thinking of getting some company.
+  Clara Sander: I saw Elsa Graves looking everywhere for a key in the square a few hours ago.
+  Hugo Horn: It is always in the last place you look.
+  Clara Sander: I saw Ivo Fletcher get hurt earlier today. Only a shoulder, luckily.
+  Hugo Horn: I hope it heals well.
+  Clara Sander: It was good to talk to you, Hugo.
+
+Conversation 20312, 19:18, at the tavern: Basil Ambler (carpenter) and Nadia Mercer (weaver), who had never talked
+  Basil Ambler: Is this place free? I am Basil, and I talk a lot.
+  Nadia Mercer: And I am Nadia. There is room for two.
+  Basil Ambler: Did you hear? A fight at the tavern: Moritz Ford and Tessa Palmer.
+  Nadia Mercer: I would have hidden under the table.
+  Basil Ambler: Hugo Fletcher and Fiona Fischer came to blows a few hours ago. Over nothing at all, I hear.
+  Nadia Mercer: I hope nobody was hurt.
+  Basil Ambler: I am glad we talked, Nadia.
+
+Conversation 20675, 19:21, in a house: Joel Wells (tanner) and Isaac Barrow (carpenter)
+  Joel Wells: Isaac. I was about to say I missed you.
+  Isaac Barrow: Joel. Good to see you.
+  Joel Wells: I know, I smell of leather. You get used to it.
+  Isaac Barrow: Don't talk to me about work.
+  Joel Wells: It is good to be indoors.
+  Isaac Barrow: Home is home.
+  Joel Wells: Take care, Isaac.
+
+Conversation 21124, 19:25, in a house: Leo Barrow (weaver) and Stefan Miller (tanner), who had never talked
+  Leo Barrow: If we have to share, I am Leo.
+  Stefan Miller: Pleased to meet you. Stefan.
+  Leo Barrow: I was there when Klaus Birch was robbed at a workshop a few hours ago.
+  Stefan Miller: I will hide my things tonight.
+  Leo Barrow: Nice to meet you, Stefan.
+
+Conversation 21889, 19:31, in a house: Iris Hooper (baker) and Klaus Bishop (smith)
+  Iris Hooper: Klaus! We meet again.
+  Klaus Bishop: Ah, some company.
+  Iris Hooper: What did I miss today?
+  Klaus Bishop: I was not far from Egon Mercer a few hours ago. One wrong move, and a thumb was hurt.
+  Iris Hooper: It is always when you are in a hurry.
+  Klaus Bishop: Quentin Drake got hurt at work. A thumb, I am told.
+  Iris Hooper: I hope it heals well.
+  Klaus Bishop: Time to go, Iris.
+
+Conversation 21956, 19:32, at the tavern: Lars Dale (weaver) and Silas Kemp (weaver), who had never talked
+  Lars Dale: If we have to share, I am Lars.
+  Silas Kemp: Silas. I was enjoying the quiet.
+  Lars Dale: Don't invite Karl Ford and Magnus Carver together. They quarreled a few hours ago.
+  Silas Kemp: What a waste of a good day.
+  Lars Dale: I was there earlier today: Esther Garrick turned around, and a pair of gloves was gone.
+  Silas Kemp: And we all know each other here. That is the worst part.
+  Lars Dale: Well, Silas, now I know one more person here.
+
+Conversation 22250, 19:34, in a house: Ines Hart (potter) and Henry Haas (potter)
+  Ines Hart: Henry! We meet again.
+  Henry Haas: It is a free bench, I suppose.
+  Ines Hart: I was there when Lorenz Hale and Magda Potts fell out just now. All that for a rumor.
+  Henry Haas: I was there. I nearly got up and left.
+  Ines Hart: Tell me everything. Who did what?
+  Henry Haas: There is a thief about. Ask Lars Weber: a week of pay, gone.
+  Ines Hart: And we all know each other here. That is the worst part.
+  Henry Haas: We are done here.
+
+Conversation 25721, 20:01, at the tavern: Bruno Dahl (potter) and Silas Shaw (baker), who had never talked
+  Bruno Dahl: A new friend! I am Bruno.
+  Silas Shaw: Welcome. They call me Silas.
+  Bruno Dahl: Lydia Sawyer called Peter Walker all sorts of names a few hours ago. I was there. I learned some words.
+  Silas Shaw: Pride, nothing but pride.
+  Bruno Dahl: I am told Judith Beck can sing. An old ballad, earlier today.
+  Silas Shaw: I would have joined in.
+  Bruno Dahl: Now we know each other, Silas. See you around.
+
+Conversation 25878, 20:02, in a house: Lorenz Birch (mason) and Flora Wolf (smith)
+  Lorenz Birch: Where were we, Flora?
+  Flora Wolf: Hm. Lorenz.
+  Lorenz Birch: I was there when Egon Fischer was robbed at a workshop earlier today.
+  Flora Wolf: I will hide my things tonight.
+  Lorenz Birch: That is enough, Flora.
+
+Conversation 26087, 20:03, at the tavern: Gerda Sorel (carpenter) and Flora Sorel (tanner)
+  Gerda Sorel: Where were we, Flora?
+  Flora Sorel: It is a free bench, I suppose.
+  Gerda Sorel: I heard Hilda Harrow sing a few hours ago. It was a love song, and not bad at all.
+  Flora Sorel: I would have joined in.
+  Gerda Sorel: I was there when Nadia Bauer was robbed at a workshop earlier today.
+  Flora Sorel: They will never get it back.
+  Gerda Sorel: That is enough, Flora.
+
+Conversation 28536, 20:20, in a house: Judith Bishop (baker) and Clement Wade (baker)
+  Judith Bishop: Clement! We meet again.
+  Clement Wade: Ah, Judith. I was about to doze off.
+  Judith Bishop: What is the talk of the village tonight?
+  Clement Wade: I was not far from Rufus Nash earlier today. One wrong move, and a finger was hurt.
+  Judith Bishop: It is always when you are in a hurry.
+  Clement Wade: It was good to talk to you, Judith.
+
+Conversation 30186, 20:31, in a house: Magnus Lang (baker) and Emil Oakley (baker)
+  Magnus Lang: Shall we go on, Emil?
+  Emil Oakley: Magnus. Speak softly, I am worn out.
+  Magnus Lang: I heard Nora Stark and Edith Hart shouting at each other in a house just now.
+  Emil Oakley: They were loud enough. I was there too.
+  Magnus Lang: Enough for tonight. Bye, Emil.
+
+Conversation 34093, 20:55, in the square: Karla Fenn (carpenter) and Anselm Bauer (weaver), who had never talked
+  Karla Fenn: Karla. And you are?
+  Anselm Bauer: Anselm. That is all you need to know.
+  Karla Fenn: Jana Hart was on all fours in the square just now, looking for a hat. I saw it.
+  Anselm Bauer: I know, I was there. I hope it was found.
+  Karla Fenn: Well, Anselm, now I know one more person here.
+
+Conversation 35208, 21:02, in a house: Petra Barrow (carpenter) and Sabina Thorne (carpenter)
+  Petra Barrow: So, Sabina, as I was saying.
+  Sabina Thorne: Ah, Petra. I was about to doze off.
+  Petra Barrow: This table is older than both of us.
+  Sabina Thorne: There are worse places.
+  Petra Barrow: What is the talk of the village tonight?
+  Sabina Thorne: Nothing that I know of.
+  Petra Barrow: It is late, Sabina. See you tomorrow.
+
+Conversation 35406, 21:04, in a house: Ivo Weber (weaver) and Ida Alder (brewer), who had never talked
+  Ivo Weber: Is this place free? I am Ivo, and I talk a lot.
+  Ida Alder: Pleased to meet you. Ida.
+  Ivo Weber: Julia Graves and Theo Palmer had a quarrel in a house a few hours ago.
+  Ida Alder: And why should I believe you? Who said it?
+  Ivo Weber: Berta Stone said so.
+  Ida Alder: That explains it.
+  Ivo Weber: I am glad we talked, Ida.
+
+Conversation 36730, 21:12, in a house: Ida West (smith) and Marta Walker (mason)
+  Ida West: You again, Marta!
+  Marta Walker: Hello, Ida. I am half asleep already.
+  Ida West: Go to bed, you are half asleep.
+  Marta Walker: I was not far from Hugo Mercer earlier today. One wrong move, and a foot was hurt.
+  Ida West: I keep saying it: slow down at work.
+  Marta Walker: Enough for tonight. Bye, Ida.
+
+Conversation 37202, 21:16, in a house: Hanna West (weaver) and Rufus Brandt (weaver), who had never talked
+  Hanna West: New faces every day. I am Hanna.
+  Rufus Brandt: Rufus. That is all you need to know.
+  Hanna West: Basil Farrow called Petra Ward all sorts of names a few hours ago. I was there. I learned some words.
+  Rufus Brandt: I know, I was there. I looked at my feet the whole time.
+  Hanna West: Well, Rufus, now I know one more person here.
+
+Conversation 41289, 21:56, at the tavern: Beata Quill (tanner) and Albin Storm (weaver), who had never talked
+  Beata Quill: I don't think we have met. I am Beata.
+  Albin Storm: Albin. I was enjoying the quiet.
+  Beata Quill: I was there when Ursula Carver and Nora Reed fell out a few hours ago. All that for the rent.
+  (one of them leaves)
+
