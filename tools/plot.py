@@ -392,3 +392,38 @@ def village_prices(prices: dict[str, np.ndarray], title: str, subtitle: str, out
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def sense_curves(rows: list[dict], title: str, subtitle: str, out: Path) -> None:
+    """Track B2: reaction time (top) and share never noticed (bottom) against the budget of rays, near the player and elsewhere."""
+    orders = {"deadline": ("most urgent first", "#257de0"), "nearest": ("nearest to the player first", "#f47230"), "by id": ("order of the numbers", "#00b894")}
+    fig, axes = plt.subplots(2, 2, figsize=(9, 5.6), dpi=150, sharex=True, sharey="row")
+    for col, (where, name) in enumerate((("near", "Within 40 m of the player"), ("far", "Elsewhere"))):
+        for row, (key, scale) in enumerate(((f"{where}_s", 1.0), (f"{where}_missed", 100.0))):
+            ax = axes[row][col]
+            for order, (label, color) in orders.items():
+                mine = sorted((r for r in rows if r["order"] == order), key=lambda r: r["budget"])
+                ax.plot([r["budget"] for r in mine], [r[key] * scale for r in mine], color=color, linewidth=2, marker="o", markersize=5, label=label, clip_on=False, zorder=3)
+            ax.set_xscale("log")
+            ax.set_xticks(sorted({r["budget"] for r in rows}))
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
+            ax.minorticks_off()
+            ax.set_ylim(0, None)
+            ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+            ax.set_axisbelow(True)
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            for side in ("left", "bottom"):
+                ax.spines[side].set_color(REFERENCE)
+            ax.tick_params(colors=TEXT_SECONDARY, labelsize=8)
+        axes[0][col].set_title(name, loc="left", color=TEXT_PRIMARY, fontsize=10)
+        axes[1][col].set_xlabel("Rays allowed per tick", color=TEXT_SECONDARY, fontsize=9)
+    axes[0][0].set_ylabel("Reaction, p95 (s)", color=TEXT_SECONDARY, fontsize=9)
+    axes[1][0].set_ylabel("Never noticed (%)", color=TEXT_SECONDARY, fontsize=9)
+    axes[0][1].legend(frameon=False, fontsize=8, labelcolor=TEXT_PRIMARY)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    fig.text(0.02, 0.92, subtitle, ha="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)

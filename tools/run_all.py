@@ -2542,10 +2542,131 @@ def step_b5c(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
 
 
+SENSE_RAYS, SENSE_THIEVES = 1000, 100
+SENSE_TICKS = 7200  # from noon to one: a minute of the village is 120 ticks
+
+
+def step_b2(info: dict, quick: bool, valid: bool) -> bool:
+    """Who notices thieves and hears shouts, with a budget of rays per tick, against every pair tried at every tick. Counts only."""
+    raw, out_dir = fresh_dirs("b2")
+    seeds, ticks = [1] if quick else [1, 2, 3, 4, 5], 1200 if quick else SENSE_TICKS
+
+    def go(seed: int, threads: int, length: int) -> list[dict]:
+        path = raw / f"{seed}_{threads}_{length}.csv"
+        bench("--impl", "village-utility", "--sense-report", "--agents", 10_000, "--seed", seed, "--threads", threads, "--ticks", length, "--summary-csv", path)
+        return list(csv.DictReader(path.open(newline="")))
+
+    short = 300
+    jobs = [(seed, 2, ticks) for seed in seeds] + [(1, threads, short) for threads in (1, 2, 6)]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        done = dict(zip(jobs, pool.map(lambda j: go(*j), jobs)))
+    rows = [r for seed in seeds for r in done[(seed, 2, ticks)]]
+    write_csv(out_dir / "summary.csv", rows)
+
+    def pick(thieves: int, order: str, budget: int, stay: str = "1") -> list[dict]:
+        return [r for r in rows if int(r["thieves"]) == thieves and r["order"] == order and int(r["budget"]) == budget and r["walls_stay"] == stay]
+
+    def missed(mine: list[dict], where: str) -> float:
+        lost = sum(int(r[f"{where}_missed"]) for r in mine)
+        return lost / max(1, lost + sum(int(r[f"{where}_noticed"]) for r in mine))
+
+    def worst(mine: list[dict], key: str) -> int:
+        return max(int(r[key]) for r in mine)
+
+    def reacts(mine: list[dict]) -> bool:
+        return worst(mine, "near_ticks_p95") <= 15 and worst(mine, "far_ticks_p95") <= 60
+
+    def misses_little(mine: list[dict]) -> bool:
+        return sum(int(r["near_missed"]) for r in mine) == 0 and all(missed([r], "far") <= 0.01 for r in mine)
+
+    def seconds(value: int) -> str:
+        return f"{value / 60:.2f} s"
+
+    ours, naive, tenth = pick(SENSE_THIEVES, "deadline", SENSE_RAYS), pick(SENSE_THIEVES, "by id", SENSE_RAYS), pick(SENSE_THIEVES, "deadline", SENSE_RAYS // 10)
+    capped = [r for r in rows if r["order"] != "everything"]
+    states = {threads: [r["final_state"] for r in done[(1, threads, short)]] for threads in (1, 2, 6)}
+    checks = [("1. never more rays than the budget, at any tick", all(int(r["rays_max"]) <= int(r["budget"]) for r in capped), f"{len(capped)} runs of {ticks:,} ticks"),
+              ("2. nobody notices what they cannot see or hear", all(r["wrong"] == "0" and r["shouts_wrong"] == "0" for r in rows),
+               f"{sum(int(r['near_noticed']) + int(r['far_noticed']) for r in rows):,} times that somebody noticed"),
+              ("3. reaction, 95th percentile: 0.25 s near the player, 1 s elsewhere", reacts(ours),
+               f"{seconds(worst(ours, 'near_ticks_p95'))} and {seconds(worst(ours, 'far_ticks_p95'))} on the worst seed"),
+              ("4. in view for half a second and never noticed: none near the player, 1% elsewhere", misses_little(ours),
+               f"{sum(int(r['near_missed']) for r in ours)} near, {max(missed([r], 'far') for r in ours):.2%} elsewhere on the worst seed"),
+              ("5. same bits on 1, 2 and 6 threads", states[1] == states[2] == states[6], f"after {short} ticks, {len(states[1])} settings"),
+              ("control: with a tenth of the budget, 3 or 4 fails", not (reacts(tenth) and misses_little(tenth)),
+               f"{seconds(worst(tenth, 'near_ticks_p95'))} and {seconds(worst(tenth, 'far_ticks_p95'))}, {missed(tenth, 'far'):.1%} never noticed elsewhere"),
+              ("control: in the order of the numbers, it is worse near the player",
+               (missed(naive, "near"), worst(naive, "near_ticks_p95")) > (missed(ours, "near"), worst(ours, "near_ticks_p95")),
+               f"{seconds(worst(naive, 'near_ticks_p95'))}, {missed(naive, 'near'):.1%} never noticed")]
+    table = ["| Thieves | Order | Again after a wall | Rays allowed | Used, median | Used, p99 | Reaction near the player, p95 | Elsewhere, p95 | Never noticed near | Elsewhere |",
+             "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    points = list(dict.fromkeys((int(r["thieves"]), r["order"], int(r["budget"]), r["walls_stay"]) for r in rows))
+    curves = []
+    for thieves, order, budget, stay in sorted(points, key=lambda p: (p[0], ["everything", "by id", "nearest", "deadline"].index(p[1]), p[3], p[2])):
+        mine = pick(thieves, order, budget, stay)
+        curves.append({"thieves": thieves, "order": order, "walls_stay": stay, "budget": budget, "near_s": worst(mine, "near_ticks_p95") / 60, "far_s": worst(mine, "far_ticks_p95") / 60,
+                       "near_missed": missed(mine, "near"), "far_missed": missed(mine, "far")})
+        c = curves[-1]
+        table.append(f"| {thieves} | {order} | {'when one has moved' if stay == '1' else 'at every tick'} | {budget if order != 'everything' else 'all'} | {median_of([float(r['rays_p50']) for r in mine]):,.0f} | "
+                     f"{median_of([float(r['rays_p99']) for r in mine]):,.0f} | {c['near_s']:.2f} s | {c['far_s']:.2f} s | {c['near_missed']:.2%} | {c['far_missed']:.2%} |")
+    plot.sense_curves([c for c in curves if c["thieves"] == SENSE_THIEVES and c["order"] != "everything" and c["walls_stay"] == "1"], "The same rays, spent in another order",
+                      f"10,000 people, {SENSE_THIEVES} thieves, noon to one; worst of {len(seeds)} village(s)", FIGURES / "b2_rays.png" if not quick else raw / "rays.png")
+    heard, unheard = sum(int(r["heard"]) for r in ours), sum(int(r["shouts_missed"]) for r in ours)
+    lines = ["# Track B2: who sees, who hears", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"10,000 people with bodies, {ticks:,} ticks from noon, {len(seeds)} seed(s). A thief is in view within 20 m, 60 degrees on each side of where one walks, without a wall "
+              "in between; whoever noticed a thief remembers for 10 s. The truth is computed apart, by trying every pair at every tick. Counts, not times: valid on a busy machine. "
+              f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+              f"Checks 3 and 4: {SENSE_THIEVES} thieves, {SENSE_RAYS} rays per tick. Shouts with that budget: heard {heard:,} times, missed {unheard} times.", "",
+              "![Rays](../figures/b2_rays.png)", "", *table, "",
+              "Orders. By id: in the order of the numbers. Nearest: first around the player, then the longest wait. Deadline: a pair should wait at most 10 ticks around "
+              "the player and 30 elsewhere, the most urgent first. After a wall, the ray can wait until one of the two has moved: nothing changes before.", "",
+              "Reaction: from the first tick in view to the one where they notice, worst seed. Never noticed: among those in view for half a second or more, all seeds.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
+def step_b2c(info: dict, quick: bool, valid: bool) -> bool:
+    """What it costs that 10,000 people look around."""
+    raw, out_dir = fresh_dirs("b2c")
+    ticks, runs, path = 1200 if quick else SENSE_TICKS, 1 if quick else 3, raw / "cost.csv"
+    # Thieves, order, budget, threads.
+    points = [(SENSE_THIEVES, "deadline", SENSE_RAYS, 6), (SENSE_THIEVES, "deadline", SENSE_RAYS, 1), (SENSE_THIEVES, "everything", 0, 6), (SENSE_THIEVES, "everything", 0, 1),
+              (20, "deadline", SENSE_RAYS, 6), (500, "deadline", SENSE_RAYS, 6), (500, "everything", 0, 6)]
+    for r in range(runs):
+        for k, (thieves, order, budget, threads) in enumerate(points):
+            bench("--impl", "village-utility", "--sense-cost", "--agents", 10_000, "--seed", 1, "--threads", threads, "--ticks", ticks, "--sense-thieves", thieves,
+                  "--sense-order", order, "--sense-rays", budget, "--label", f"{k}-{r}", "--summary-csv", path, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    ran = list(csv.DictReader(path.open(newline="")))
+    keys = ("sense_median_us", "sense_p99_us", "sense_max_us", "tick_median_us", "tick_p99_us")
+    rows = [{"thieves": thieves, "order": order, "budget": budget, "threads": threads, "runs": runs, "ticks": ticks,
+             **{key: round(median_of([float(r[key]) for r in ran if r["label"].split("-")[0] == str(k)]), 1) for key in keys}}
+            for k, (thieves, order, budget, threads) in enumerate(points)]
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    ours = rows[0]
+    checks = [("same final state in every run, on 1 and 6 threads", len({r["final_state"] for r in ran if r["label"].split("-")[0] in ("0", "1")}) == 1, ""),
+              ("6a. at most 0.4 ms at p99 on 6 threads", ours["sense_p99_us"] <= 400, f"{ours['sense_p99_us'] / 1000:.3f} ms"),
+              (f"6b. the whole tick under {BUDGET_US / 1000:.0f} ms at p99", ours["tick_p99_us"] <= BUDGET_US, f"{ours['tick_p99_us'] / 1000:.2f} ms")]
+    lines = ["# Track B2: what it costs that 10,000 people look around", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"10,000 people with bodies, no levels of detail, seed 1, {ticks:,} ticks from noon, median of {runs} run(s).", "",
+              "| Thieves | Order | Rays allowed | Threads | Looking, median | p99 | Longest | Whole tick, p99 |", "|---:|---|---:|---:|---:|---:|---:|---:|",
+              *[f"| {r['thieves']} | {r['order']} | {r['budget'] or 'all'} | {r['threads']} | {r['sense_median_us'] / 1000:.3f} ms | {r['sense_p99_us'] / 1000:.3f} ms | "
+                f"{r['sense_max_us'] / 1000:.3f} ms | {r['tick_p99_us'] / 1000:.2f} ms |" for r in rows], "",
+              "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c}
 
 
 def main() -> int:
