@@ -73,7 +73,7 @@ ORCA with a door that lets one group through at a time is done in 81 s. Five see
 | 5b | The city on the simd arrays and the job system | same fingerprint as the scalar city, agents in budget | done (identical every tick on 1, 2 and 6 threads); 6 threads: 173,345 agents with flow fields |
 | 6 | Local avoidance: separation, ORCA, RVO on three scenarios | overlaps, door throughput, stuck agents, cost | done: the three methods on four scenes (`results/step6`): ORCA is the best of the three, but like RVO it jams at a door used both ways; keeping right does not clear the jam, letting one group through at a time does. In the city (`results/step6d`), ORCA beats separation in thin crowds and jams at the density of the other steps; with flow fields that avoid the crowd it no longer jams: half the routes given up with separation, 86 % more arrivals; 11,967 agents in the budget on 6 threads |
 | 7 | AI level of detail by distance | cost saved and error measured | done (`results/step7`): deciding every 4 ticks beyond 40 m, and without looking at the others beyond 80 m, keeps arrivals and useful speed within 7 % of the full simulation with 79 % fewer neighbor tests, and fits 10 times as many agents in the budget: 128,926 on 6 threads |
-| 8 | One-page summary, 30-second video | README, `results/figures/throng_30s.mp4`, chart of agents in the budget | done |
+| 8 | Summary, 30-second video | README, `results/figures/throng_30s.mp4`, chart of agents in the budget | done |
 
 ## Track B1: a village that lives
 

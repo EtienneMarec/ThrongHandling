@@ -12,8 +12,9 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
 [tell each other what they saw](#they-talk), [trade](#they-trade) and [notice thieves](#they-look-around), then [ten such villages, 100,000 people](#100000-people).
+The first crowd also runs on [the graphics card](#on-the-graphics-card) and in [Unreal's Mass Entity](#in-unreals-mass-entity), with the same bits.
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [On the graphics card](#on-the-graphics-card) · [In Unreal's Mass Entity](#in-unreals-mass-entity) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [Finding the way](#finding-the-way) · [Avoiding each other](#avoiding-each-other) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [On the graphics card](#on-the-graphics-card) · [In Unreal's Mass Entity](#in-unreals-mass-entity) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -36,27 +37,94 @@ Agents whose p99 tick time is 4 ms, interpolated between the counts measured, at
 laptop. The first five rows compute the same state **bit for bit** at every tick; so does each version of the city on 1, 2 and 6
 threads. Tests check it.
 
+Limits:
+- The target set after the naive version was 400,000 agents on 6 threads, without walls. The result is 4 % short ([report](results/step4/report.md)).
+- With levels of detail, only about 1,250 agents avoid each other at every tick. Against the full simulation, arrivals and useful
+  speed drop by 7 % and 6 % ([report](results/step7/report.md)). This was measured with 20,000 agents, not at the size of the last row, where routes also
+  react more slowly to the crowd.
+- 80,000 is the largest count measured under the budget in the last row; the next one, 160,000, is over it (4.55 ms).
+- One kind of city, and a camera that does not move.
+
 ## What came out of it
 
 - **Memory order first, then width.** The grid gives 13 times more agents, contiguous arrays 1.6 times more, AVX2 3.3 times more.
-- **Good avoidance is the expensive layer.** ORCA costs about 10 times the simple separation. Alone, it also jams the city at this
-  density; with flow fields rebuilt around the crowd it no longer does: half the routes given up, 86 % more arrivals than with
-  separation.
+- **Good avoidance is the expensive layer.** ORCA costs about 10 times the simple separation, and [jams the city](#avoiding-each-other) unless the routes
+  avoid the crowd too.
 - **An agent that nobody sees can ignore the others.** Deciding every 4 ticks beyond 40 m, and following the route without
   avoidance beyond 80 m, fits 10 times more agents. Still avoiding, but only every 16 ticks,
-  was worse: 14 % fewer arrivals.
+  was worse: 14 % fewer arrivals. [A village far away](#100000-people) needs no bodies at all.
 - **The p99 finds what the median hides.** One tick in 15 counted the crowd on a single thread. The median never showed it; sharing
   that work between threads took the last row from 50,654 to 128,926 agents, without changing one bit.
+- **Deciding is cheap, finding what to decide between is not.** In [the village](#a-village-that-lives), listing the places one could go to costs four times the
+  most expensive decision.
+- **With a limit on the work, the order decides.** The same 1,000 [rays per tick](#they-look-around) miss 0.02 % of the thieves far from the player, or 79 % of them.
+- **The search for neighbors makes the difference in an engine too.** [Mass Entity](#in-unreals-mass-entity) stores the crowd for 16 % fewer agents; its hash
+  grid then divides them by 4.8.
+- **The graphics card fits 3.2 times more agents than 6 threads**, as long as [nobody waits for its answer](#on-the-graphics-card) at the pace of a game.
 
 ## Limits
 
-- The target set after the naive version was 400,000 agents on 6 threads, without walls. The result is 4 % short.
-- With levels of detail, only about 1,250 agents avoid each other at every tick. Against the full simulation, arrivals and useful
-  speed drop by 7 % and 6 %. This was measured with 20,000 agents, not at the size of the last row, where routes also react more
-  slowly to the crowd.
-- 80,000 is the largest count measured under the budget in the last row; the next one, 160,000, is over it (4.55 ms).
-- One machine, one kind of city, a camera that does not move.
-- Costs are measured on an idle machine. A real game shares its caches and memory with everything else.
+These hold for the whole project; each section adds its own.
+
+- One machine. Costs are measured while it is idle; a real game shares its caches and memory with everything else.
+- Each layer was measured in its own world: open ground, city or village. The times of two sections cannot be added.
+- Costs come from one seed, behavior from five in most sections.
+- The world is flat and seen from above; people are disks.
+- Some criteria failed, and are reported as failed: the door used both ways, steady prices, 4 times the agents on the graphics card.
+
+## Finding the way
+
+Everyone in the city walks to a place through streets and doors. What does a route cost, and does everybody get one in time?
+
+![Cost of one path request](results/figures/step5_request_cost.png)
+
+| 20,000 agents, ten places, at most 20,000 cells searched per tick | A* | HPA* | Flow field |
+|---|---:|---:|---:|
+| Everybody asks at once: wait, p99 | half still waiting after 30 s | 9.8 s | 0.6 s |
+| After that: wait, median | 40 s | under one tick | none |
+| Agents in the budget, 6 threads | not measured | at least 40,000 | 173,345 |
+
+- **For a few places, one field each.** A field costs as much as 12 A* routes in the largest city, but everyone who goes there shares it: an agent only reads the
+  direction written in its cell.
+- **The price of fields grows with the places.** With 100 of them, the first wait goes from 0.6 to 6.1 s. HPA* does not care: 10 s at first with 1, 10 or
+  100 places, then an answer within a tick.
+- **HPA* is 18 times faster than A*** in the largest city, and its paths are 2.7 % longer on average. It prepares a map of the crossings between squares of 16 cells, once, in 0.7 s.
+- **The limit counts cells, not milliseconds**, so a route arrives at the same tick on every machine. The tests compare the paths with a plain Dijkstra, and check that
+  nobody walks through a wall.
+
+Full reports: [one request](results/step5/report.md), [agents in the budget](results/step5b/report.md).
+
+Limits: walls never move, so nothing prepared is ever redone. Here agents only push each other away, and give up a route in a crowd about as often as they finish one: the
+subject of the next section.
+
+Read before writing this part: A. Botea, M. Müller and J. Schaeffer, *Near Optimal Hierarchical Path-Finding* (2004).
+
+## Avoiding each other
+
+Pushing the neighbors away is cheap, but in a crowd people end up walking through each other. What do the methods that respect bodies cost, and do they still get through a door?
+
+[![Four methods at the same door](results/figures/step6_door.png)](results/figures/step6_door.mp4)
+
+*Click for the video: two groups of 150 swap rooms through a door 2 m wide. Red overlaps somebody by more than 5 cm.*
+
+| Door used both ways | Separation | RVO | ORCA | ORCA, one group at a time |
+|---|---:|---:|---:|---:|
+| Arrived after 120 s | 95.7 % | 1.3 % | 53.0 % | **100 %** |
+| Depth of the overlaps, p99 (50 cm: same point) | 47.8 cm | 14.6 cm | 0.3 cm | **0.6 cm** |
+| Time per agent and tick | 220 ns | 3,830 ns | 1,924 ns | 1,364 ns |
+
+- **ORCA keeps bodies apart and is the best of the three.** Through a door used one way it is even faster than separation: 5.4 agents per second against 3.0.
+- **But it has no idea of giving way.** Two crowds that meet in a door block each other. Keeping to the right changes nothing (54 % arrived); letting one group through at a
+  time clears the jam ([full report](results/step6/report.md)).
+- **A dense city jams in the same way.** With 20,000 agents at 0.25 per m², ORCA alone gives up 3.3 times more routes than separation. With flow fields rebuilt around the
+  crowd, it gives up half as many as separation, for 86 % more arrivals ([full report](results/step6d/report.md)).
+- **In a thin crowd it needs no help**: at 0.05 agents per m², 6 times fewer routes given up than with separation.
+
+Limits: one door, and a rule that knows every agent around it; the city does without this rule. A few deep overlaps remain with ORCA, 37 cm at worst, when 200 agents cross in the
+middle of a circle.
+
+Written from the papers: J. van den Berg, S. J. Guy, M. Lin and D. Manocha, *Reciprocal n-Body Collision Avoidance* (ISRR 2009); J. van den Berg, M. Lin and D. Manocha,
+*Reciprocal Velocity Obstacles for Real-Time Multi-Agent Navigation* (ICRA 2008).
 
 ## A village that lives
 
@@ -190,17 +258,17 @@ J. Amanatides and A. Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing* (19
 A player sees one village at a time. Far from them, a village keeps its decisions, needs and reservations, but its people have no body: a trip is an
 hour of arrival.
 
-| Idle machine, one day, the player goes around the ten villages | Median | p99 | Longest |
-|---|---:|---:|---:|
-| 10 × 10,000 people, bodies around the player, 6 threads | 0.18 ms | 0.54 ms | 1.77 ms |
-| the same, 1 thread | 0.61 ms | 1.98 ms | 4.91 ms |
-| bodies everywhere, 6 threads | 1.24 ms | 2.43 ms | 4.65 ms |
+![Ticks of ten villages](results/figures/c1_world.png)
 
+- **Ten times the people, 1.6 times the time**: 0.54 ms at p99 on 6 threads, against 0.33 ms for one village alone. With bodies everywhere, 2.43 ms.
 - **It is the same day.** A village that nobody ever watches passes the same eight criteria, and the median person spends their hours within 2.6 % of the
   full simulation ([full report](results/c1/report.md)).
 - **No hitch when the player arrives**: at most 1.77 ms for a tick where 10,000 people get their bodies back ([full report](results/c1c/report.md)).
 - **The whole world fits in 17 MB**, 50 bytes per person plus the maps. Loaded again, on another number of threads, it goes on with the same bits until
   the end of the day ([full report](results/c2/report.md)).
+
+Limits: on one thread the p99 fits (1.98 ms), but the longest tick does not (4.91 ms). The player always takes the same loop, at 20 m/s. Without bodies nobody can be in the way of
+others, so a village far away knows no jams.
 
 ### Passers-by
 
