@@ -1495,3 +1495,15 @@ The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per c
 - The first way to keep the pace, sleeping until the next tick, was dropped: the sleep of Windows is too coarse. The program spins instead.
 - The rows at 60 ticks/s in `results/c4c` come from an earlier run; their interpolated counts mean nothing, since the time does not grow with the crowd when the
   clock changes. `results/c4p` is the one to read.
+
+## 2026-12-23 — Track C3: the same crowd in Unreal's Mass Entity
+
+Unreal Engine 5.8.4, Shipping build. Storage, queries and threads come from Mass; the arithmetic is the header of this repository. No official time yet.
+
+- **The bits are the ones of the AVX2 version** at every tick, on 1 and 6 threads (16,000 agents, 300 ticks, 3 seeds). Two conditions: `/fp:precise` for the module, since
+  a game is compiled with `/fp:fast` by default, and the neighbors added by number. Without the second one, the bits differ from the first tick.
+- **Without cooked content the program does not start.** The engine reads assets of its own before any code of the project can run, even with every plugin off.
+  Running earlier fails too: its types are not registered yet. Cooking an empty map takes 5 minutes.
+- First times, busy machine, seed 101: the engine's hash grid is fastest with cells of 2 m, among 1 to 8 m. Reading each neighbor's position through the entity
+  manager takes about half of the tick (16,000 agents, 1 thread: 15 to 18 ms, against 8 to 10 ms with the positions copied in an array). With the sorted grid of this
+  project in Mass: 2.5 ms.
