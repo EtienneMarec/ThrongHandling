@@ -3026,10 +3026,120 @@ def step_c4p(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+UNREAL_EXE = ROOT / "engine" / "unreal" / "Binaries" / "Win64" / "ThrongMass-Win64-Shipping.exe"
+MASS_VERSIONS = {"Mass, hash grid": "mass", "Mass, sorted grid": "mass-grid"}
+
+
+def unreal(version: str, threads: int, agents: int, seed: int, warmup: int, ticks: int, summary: Path, *flags: str) -> None:
+    """The crowd in Unreal's Mass Entity (engine/unreal), pinned like the bench. It prints nothing: everything is in its files."""
+    code, _ = headless("-throng", "-nullrhi", "-unattended", f"-impl={MASS_VERSIONS[version]}", f"-threads={threads}", f"-corelimit={max(2, threads)}", f"-agents={agents}",
+                       f"-seed={seed}", f"-warmup={warmup}", f"-ticks={ticks}", f"-summary-csv={summary.as_posix()}", *flags, program=[UNREAL_EXE], affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    if code != 0:
+        raise RuntimeError(f"the Unreal program failed with exit code {code}")
+
+
+def no_unreal() -> bool:
+    if UNREAL_EXE.exists():
+        return False
+    print("Skipped: the Unreal program is not built (see engine/unreal/README.md).")
+    return True
+
+
+def step_c3(info: dict, quick: bool, valid: bool) -> bool:
+    """The same crowd in Unreal's Mass Entity: same bits as the AVX2 version at every tick, on 1 and 6 threads."""
+    if no_unreal():
+        return True
+    raw, out_dir = fresh_dirs("c3")
+    agents, ticks, seeds = 16_000, 60 if quick else 300, (1,) if quick else (1, 2, 3)
+
+    def prints(path: Path) -> list[str]:
+        return [row["fingerprint"] for row in csv.DictReader(path.open(newline=""))]
+
+    rows = []
+    for seed in seeds:
+        bench("--impl", "simd", "--threads", 1, "--agents", agents, "--seed", seed, "--warmup", 0, "--ticks", ticks, "--hash-every", 1, "--ticks-csv", raw / f"ours_{seed}.csv")
+        ours = prints(raw / f"ours_{seed}.csv")
+        cases = [(name, threads, ()) for name in MASS_VERSIONS for threads in (1, 6)]
+        cases += [(name, 1, ("-unsorted",)) for name in MASS_VERSIONS] if seed == seeds[0] else []
+        for k, (name, threads, flags) in enumerate(cases):
+            path = raw / f"{k}_{seed}.csv"
+            unreal(name, threads, agents, seed, 0, ticks, raw / "summary.csv", "-hashevery=1", f"-ticks-csv={path.as_posix()}", *flags)
+            theirs = prints(path)
+            first = next((t + 1 for t, (a, b) in enumerate(zip(ours, theirs)) if a != b), None)
+            rows.append({"version": name, "neighbors": "as found" if flags else "by id", "threads": threads, "agents": agents, "seed": seed, "ticks": ticks,
+                         "first_different_tick": first or "", "same_bits": int(first is None and len(ours) == len(theirs))})
+    write_csv(out_dir / "bits.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    checks = [("Mass gives the bits of the AVX2 version at every tick, on 1 and 6 threads", all(r["same_bits"] for r in rows if r["neighbors"] == "by id")),
+              ("Control: without the sort of the neighbors by number, the bits differ", all(not r["same_bits"] for r in rows if r["neighbors"] == "as found"))]
+    lines = ["# Track C3: the same crowd in Unreal's Mass Entity", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}. World of steps 1 to 4, {agents:,} agents, {ticks} ticks, "
+              "fingerprint of the whole state at every tick.", "",
+              "| Version | Neighbors added | Threads | Seed | First different tick |", "|---|---|---:|---:|---:|",
+              *[f"| {r['version']} | {r['neighbors']} | {r['threads']} | {r['seed']} | {r['first_different_tick'] or 'none'} |" for r in rows], "",
+              *[f"- {what}: {'PASS' if ok else 'FAIL'}." for what, ok in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok in checks)
+
+
+def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
+    """What the same crowd costs in Unreal's Mass Entity. No criterion on the speed: same final state, and the times as they are."""
+    if no_unreal():
+        return True
+    raw, out_dir = fresh_dirs("c3c")
+    agents, runs = ([16_000, 100_000], 1) if quick else ([1_000, 4_000, 16_000, 32_000, 64_000, 100_000, 200_000, 400_000], 5)
+    versions = [("soa", 1), ("simd", 1), ("simd", 6), *[(name, threads) for name in MASS_VERSIONS for threads in (1, 6)]]
+    points = [(name, threads, n) for name, threads in versions for n in agents if threads == 6 or n <= 200_000]
+    for r in range(runs):
+        for k in range(len(points)):
+            at = (k + r * len(points) // runs) % len(points)
+            name, threads, n = points[at]
+            warmup, ticks = step4_ticks(n, quick)
+            if name in MASS_VERSIONS:
+                unreal(name, threads, n, 1, warmup, ticks, raw / f"s{at}.csv", f"-ticks-csv={(raw / f'{at}_r{r}.csv').as_posix()}")
+            else:
+                bench("--impl", name, "--threads", threads, "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, "--ticks-csv", raw / f"{at}_r{r}.csv",
+                      "--summary-csv", raw / f"s{at}.csv", affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    rows = []
+    for at, (name, threads, n) in enumerate(points):
+        s = stats.tick_stats([int(row["ns"]) for r in range(runs) for row in csv.DictReader((raw / f"{at}_r{r}.csv").open(newline=""))])
+        mine = list(csv.DictReader((raw / f"s{at}.csv").open(newline="")))
+        states = {row["final_fingerprint"] for row in mine}
+        rows.append({"version": f"{name}, {threads} thread{'s' if threads > 1 else ''}", "agents": n, "runs": runs, "ticks_per_run": step4_ticks(n, quick)[1],
+                     "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1), "max_us": round(s.max_us, 1),
+                     **{f"{part}_us": round(median_of([float(row[f"{part}_median_us"]) for row in mine]), 1) if name in MASS_VERSIONS else "" for part in ("index", "steer", "move")},
+                     "final_state": states.pop() if len(states) == 1 else "MISMATCH"})
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    names = list(dict.fromkeys(r["version"] for r in rows))
+    fits = {name: stats.budget_crossing(sorted((r["agents"], r["p99_us"]) for r in rows if r["version"] == name), BUDGET_US) for name in names}
+    same = all(len({r["final_state"] for r in rows if r["agents"] == n}) == 1 for n in agents) and all(r["final_state"] != "MISMATCH" for r in rows)
+    count = lambda v: f"{v:,.0f}" if v else "-"
+    ms = lambda v: "" if v == "" else f"{v / 1000:.3f} ms"
+    lines = ["# Track C3: what the same crowd costs in Unreal's Mass Entity", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, {runs} run(s), all ticks pooled.", "",
+              "Mass, hash grid: neighbors found by the grid of the engine's own avoidance (`THierarchicalHashGrid2D`), kept from tick to tick. Mass, sorted grid: storage, queries and threads "
+              "of Mass, neighbors found by the grid of this project. Index: fill the grid, on one thread. Steer: find the neighbors and add them. Move: the rest.", "",
+              "| Version | Agents within 4 ms at p99 (interpolated) | Largest measured that fits |", "|---|---:|---:|",
+              *[f"| {name} | {count(fits[name][1])} | {count(fits[name][0])} |" for name in names], "",
+              "| Version | Agents | Median | p99 | Longest | Index | Steer | Move |", "|---|---:|---:|---:|---:|---:|---:|---:|",
+              *[f"| {r['version']} | {r['agents']:,} | {ms(r['median_us'])} | {ms(r['p99_us'])} | {ms(r['max_us'])} | {ms(r['index_us'])} | {ms(r['steer_us'])} | {ms(r['move_us'])} |" for r in rows], "",
+              f"- Same final state in every run and every version: {'PASS' if same else 'FAIL'}.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return same
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5p": step_c5p, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c, "c4p": step_c4p}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5p": step_c5p, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c, "c4p": step_c4p,
+         "c3": step_c3, "c3c": step_c3c}
 
 
 def main() -> int:

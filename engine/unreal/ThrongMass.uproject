@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "The crowd of steps 1 to 4 of ThrongHandling, written with Mass Entity",
+	"Modules": [ { "Name": "ThrongMass", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}
