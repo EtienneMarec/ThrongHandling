@@ -55,6 +55,9 @@ int runTalkReport(const Options& options, std::ostream& out, std::ostream& err);
 int runTradeReport(const Options& options, std::ostream& out, std::ostream& err);
 int runTradeCost(const Options& options, std::ostream& out, std::ostream& err);
 
+// Track C5: how passers-by know where to go (sim/city/stroll_sim.h). Returns 0 on success, 2 on a setup error.
+int runStrollReport(const Options& options, std::ostream& out, std::ostream& err);
+
 // Track B2: who sees thieves and hears shouts (sim/village/perception.h). runSenseReport compares every budget of rays with the truth
 // (--sense-report); runSenseCost times one (--sense-cost). Return 0 on success, 2 on a setup error.
 int runSenseReport(const Options& options, std::ostream& out, std::ostream& err);

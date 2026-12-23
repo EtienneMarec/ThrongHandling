@@ -74,6 +74,9 @@ std::string usage() {
            "  --world-saves FILE    track C2, with --world: the day is saved in FILE at six moments, and each time a new\n"
            "                        world goes on from there to the end; same bits, sizes and times\n"
            "  --player-speed V      with --world: m/s (default 20)\n"
+           "  --stroll-report       track C5: a stroll- version (astar, groups, followers, streets, fields, cache, hops,\n"
+           "                        mixed, one-place): searches, trips, groups, times; --ticks-csv: where people were\n"
+           "  --stroll-draw D       other trips in the same city (default 0)\n"
            "  --sense-report        track B2: who sees thieves and hears shouts from noon, for --ticks ticks, with several\n"
            "                        budgets of rays, against the truth\n"
            "  --sense-cost          track B2: its times, with --sense-thieves (100), --sense-rays per tick (1000) and\n"
@@ -199,6 +202,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--trade-fixed") o.tradeFixed = true;
         else if (a == "--trade-forge") o.tradeForge = true;
         else if (a == "--trade-lived") o.tradeLived = true;
+        else if (a == "--stroll-report") o.strollReport = true;
+        else if (a == "--stroll-draw") ok = number(o.strollDraw);
         else if (a == "--sense-report") o.senseReport = true;
         else if (a == "--sense-cost") o.senseCost = true;
         else if (a == "--sense-thieves") ok = number(o.senseThieves);
@@ -271,6 +276,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.awayEvery > 0 && !(o.headless && o.villageReport)) r.error = "--away-every requires --headless --village-report";
     else if ((o.tradeReport || o.tradeCost) && (!o.headless || o.tradeVillages == 0 || o.tradeDays == 0 || o.tradeChangers > 1000))
         r.error = "--trade-report and --trade-cost require --headless, a village, a day, and at most 1000 --trade-changers";
+    else if (o.strollReport && !o.headless) r.error = "--stroll-report requires --headless";
     else if ((o.senseReport || o.senseCost) && (!o.headless || o.impl.substr(0, 8) != "village-" || o.senseThieves == 0 || o.senseThieves > 4000))
         r.error = "--sense-report and --sense-cost require --headless, a village version, and 1 to 4000 --sense-thieves";
     else if (o.senseOrder != "deadline" && o.senseOrder != "nearest" && o.senseOrder != "by id" && o.senseOrder != "everything")

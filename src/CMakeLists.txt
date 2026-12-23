@@ -16,6 +16,7 @@ add_library(throng_sim STATIC
     sim/city/city_sim.cpp
     sim/city/city_simd.cpp
     sim/city/route_service.cpp
+    sim/city/stroll_sim.cpp
     sim/common/job_system.cpp
     sim/common/uniform_grid.cpp
     sim/nav/astar.cpp
@@ -60,6 +61,7 @@ add_library(throng_bench STATIC
     bench/talk_bench.cpp
     bench/trade_bench.cpp
     bench/sense_bench.cpp
+    bench/stroll_bench.cpp
     bench/talk_report.cpp
     bench/village_bench.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)

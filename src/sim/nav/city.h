@@ -37,6 +37,9 @@ inline bool isStreet(std::uint32_t width, std::uint32_t x, std::uint32_t y) {
     return x % period < kStreet || y % period < kStreet || x >= end || y >= end;
 }
 
+// Shuts the buildings of a city, for people who only pass by: streets and squares are left.
+void shutBuildings(NavGrid& grid);
+
 // Middle of every door: a gap of kDoor cells in a wall, open on both sides of the wall.
 std::vector<Vec2> doorCenters(const NavGrid& grid);
 

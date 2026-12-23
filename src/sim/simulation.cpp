@@ -3,6 +3,7 @@
 #include "sim/avoid/avoid_sim.h"
 #include "sim/city/city_sim.h"
 #include "sim/city/city_simd.h"
+#include "sim/city/stroll_sim.h"
 #include "sim/drift/drift_sim.h"
 #include "sim/grid/grid_sim.h"
 #include "sim/naive/naive_sim.h"
@@ -17,12 +18,13 @@ namespace throng {
 
 namespace {
 
-constexpr std::array<std::string_view, 24> kNames = {
+constexpr std::array<std::string_view, 33> kNames = {
     "drift",    "naive",     "grid",            "soa",           "simd",          "city-astar",
     "city-hpa", "city-flow", "city-astar-simd", "city-hpa-simd", "city-flow-simd", "city-flow-orca",
     "city-flow-orca-simd", "city-flow-mixed", "city-flow-mixed-simd",
     "avoid-separation", "avoid-orca", "avoid-rvo", "village-commute", "village-commute-both", "village-random", "village-fsm",
-    "village-bt", "village-utility"};
+    "village-bt", "village-utility",
+    "stroll-astar", "stroll-groups", "stroll-followers", "stroll-streets", "stroll-fields", "stroll-cache", "stroll-hops", "stroll-mixed", "stroll-one-place"};
 
 } // namespace
 
@@ -67,6 +69,10 @@ std::unique_ptr<Simulation> makeSimulation(std::string_view impl, const Scenario
         } catch (const std::invalid_argument&) { // the city is too small for a village
             return nullptr;
         }
+    }
+    if (const auto how = strollNamed(impl)) {
+        if (options.crowdRoutes || options.lod.on()) return nullptr;
+        return std::make_unique<StrollSimulation>(scenario, options, *how);
     }
     if (options.crowdRoutes && impl.substr(0, 9) != "city-flow") return nullptr;
     if (options.lod.on() && impl != "city-flow-orca" && impl != "city-flow-orca-simd") return nullptr;

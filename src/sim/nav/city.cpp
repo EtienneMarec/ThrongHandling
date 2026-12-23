@@ -80,6 +80,18 @@ void markWallClearance(NavGrid& g) {
 
 } // namespace
 
+void shutBuildings(NavGrid& g) {
+    if (g.width < kStreet + kBlock + kStreet) return;
+    const std::uint32_t perAxis = (g.width - kStreet) / (kBlock + kStreet);
+    for (std::uint32_t by = 0; by < perAxis; ++by) {
+        for (std::uint32_t bx = 0; bx < perAxis; ++bx) {
+            const std::uint32_t x0 = kStreet + bx * (kBlock + kStreet), y0 = kStreet + by * (kBlock + kStreet);
+            if (!g.walkable(x0, y0)) fill(g, x0, y0, kBlock, kBlock, 1); // no wall at the corner of a square
+        }
+    }
+    markWallClearance(g);
+}
+
 std::vector<Vec2> doorCenters(const NavGrid& g) {
     static_assert(kDoor == 2);
     std::vector<Vec2> out;

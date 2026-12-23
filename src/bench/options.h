@@ -60,6 +60,9 @@ struct Options {
     std::uint32_t tradeShock = 0;                // the grain of village 0 gives half as much for ten days, after this day; 0: never
     bool tradeFixed = false, tradeForge = false; // controls: prices that do not move; a coin from nowhere on day 5
     bool tradeLived = false;                     // hours of work and meals of simulated villages that nobody watches
+    // Track C5: passers-by, a stroll- version, for --ticks ticks after --warmup; --ticks-csv: where people were, in squares of 6 m.
+    bool strollReport = false;
+    std::uint32_t strollDraw = 0; // other trips in the same city
     // Track B2: who sees a thief or hears a shout, for --ticks ticks from noon.
     bool senseReport = false, senseCost = false; // every budget and order against the truth; time of one of them
     std::uint32_t senseThieves = 100, senseRays = 1000;

@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
         if (o.talkBench) return throng::runTalkBench(o, std::cout, std::cerr);
         if (o.tradeReport) return throng::runTradeReport(o, std::cout, std::cerr);
         if (o.tradeCost) return throng::runTradeCost(o, std::cout, std::cerr);
+        if (o.strollReport) return throng::runStrollReport(o, std::cout, std::cerr);
         if (o.senseReport) return throng::runSenseReport(o, std::cout, std::cerr);
         if (o.senseCost) return throng::runSenseCost(o, std::cout, std::cerr);
         if (!o.navBench.empty()) return throng::runNavBench(o, std::cout, std::cerr);
