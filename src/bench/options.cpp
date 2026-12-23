@@ -74,6 +74,11 @@ std::string usage() {
            "  --world-saves FILE    track C2, with --world: the day is saved in FILE at six moments, and each time a new\n"
            "                        world goes on from there to the end; same bits, sizes and times\n"
            "  --player-speed V      with --world: m/s (default 20)\n"
+           "  --sense-report        track B2: who sees thieves and hears shouts from noon, for --ticks ticks, with several\n"
+           "                        budgets of rays, against the truth\n"
+           "  --sense-cost          track B2: its times, with --sense-thieves (100), --sense-rays per tick (1000) and\n"
+           "                        --sense-order (deadline, nearest, \"by id\" or everything); --sense-every-tick: a ray again even if\n"
+           "                        nobody has moved since the last one ended in a wall\n"
            "  --trade-report        track B5: villages of --agents people that trade; everything counted every hour;\n"
            "                        --ticks-csv gets the prices of each day\n"
            "  --trade-cost          track B5: times of --ticks minutes of it, after ten days\n"
@@ -194,6 +199,12 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--trade-fixed") o.tradeFixed = true;
         else if (a == "--trade-forge") o.tradeForge = true;
         else if (a == "--trade-lived") o.tradeLived = true;
+        else if (a == "--sense-report") o.senseReport = true;
+        else if (a == "--sense-cost") o.senseCost = true;
+        else if (a == "--sense-thieves") ok = number(o.senseThieves);
+        else if (a == "--sense-rays") ok = number(o.senseRays);
+        else if (a == "--sense-every-tick") o.senseEveryTick = true;
+        else if (a == "--sense-order") ok = text(o.senseOrder);
         else if (a == "--world") ok = number(o.world);
         else if (a == "--world-bodies") o.worldBodies = true;
         else if (a == "--world-saves") ok = text(o.worldSaves);
@@ -260,6 +271,10 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.awayEvery > 0 && !(o.headless && o.villageReport)) r.error = "--away-every requires --headless --village-report";
     else if ((o.tradeReport || o.tradeCost) && (!o.headless || o.tradeVillages == 0 || o.tradeDays == 0 || o.tradeChangers > 1000))
         r.error = "--trade-report and --trade-cost require --headless, a village, a day, and at most 1000 --trade-changers";
+    else if ((o.senseReport || o.senseCost) && (!o.headless || o.impl.substr(0, 8) != "village-" || o.senseThieves == 0 || o.senseThieves > 4000))
+        r.error = "--sense-report and --sense-cost require --headless, a village version, and 1 to 4000 --sense-thieves";
+    else if (o.senseOrder != "deadline" && o.senseOrder != "nearest" && o.senseOrder != "by id" && o.senseOrder != "everything")
+        r.error = "--sense-order must be deadline, nearest, by id or everything";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();

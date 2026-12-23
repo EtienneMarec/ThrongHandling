@@ -30,6 +30,7 @@ add_library(throng_sim STATIC
     sim/soa/soa_sim.cpp
     sim/simd/simd_sim.cpp
     sim/village/economy.cpp
+    sim/village/perception.cpp
     sim/village/mind.cpp
     sim/village/reservations.cpp
     sim/village/talk.cpp
@@ -58,6 +59,7 @@ add_library(throng_bench STATIC
     bench/scene_metrics.cpp
     bench/talk_bench.cpp
     bench/trade_bench.cpp
+    bench/sense_bench.cpp
     bench/talk_report.cpp
     bench/village_bench.cpp)
 target_link_libraries(throng_bench PUBLIC throng_sim)
