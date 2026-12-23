@@ -2804,6 +2804,43 @@ def step_c5c(info: dict, quick: bool, valid: bool) -> bool:
     return ok
 
 
+STROLL_SMALL_BUDGET = 2_500  # cells searched per tick; chosen on seed 101
+
+
+def step_c5p(info: dict, quick: bool, valid: bool) -> bool:
+    """Stored paths leave few searches: do they allow a smaller budget per tick, and with it a shorter worst tick? No criterion: found after the first runs."""
+    raw, out_dir = fresh_dirs("c5p")
+    warmup, ticks, runs, path = (600, 600, 1, raw / "cost.csv") if quick else (18000, 3600, 3, raw / "cost.csv")
+    points = [(name, people, threads) for people, threads in ((5_000, 1), (10_000, 6), (20_000, 6), (40_000, 6)) for name in ("astar", "cache", "mixed")]
+    for r in range(runs):
+        for name, people, threads in points:
+            bench("--impl", f"stroll-{name}", "--stroll-report", "--agents", people, *STROLL_WORLD, "--seed", 1, "--threads", threads, "--path-budget", STROLL_SMALL_BUDGET, "--warmup", warmup,
+                  "--ticks", ticks, "--label", r, "--summary-csv", path, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    ran = list(csv.DictReader(path.open(newline="")))
+    rows = []
+    for name, people, threads in points:
+        mine = [r for r in ran if (r["impl"], int(r["agents"]), int(r["threads"])) == (f"stroll-{name}", people, threads)]
+        rows.append({"version": name, "agents": people, "threads": threads, "runs": runs, "ticks": ticks, "path_budget": STROLL_SMALL_BUDGET, "same_state": len({r["final_state"] for r in mine}) == 1,
+                     **{key: float(mine[0][key]) for key in ("searches_per_min", "queued", "wait_p50", "wait_p99")},
+                     **{key: round(median_of([float(r[key]) for r in mine]), 1) for key in ("plan_median_us", "plan_p99_us", "tick_median_us", "tick_p99_us", "tick_max_us")}})
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    ok = all(r["same_state"] for r in rows)
+    lines = ["# Track C5: passers-by with a smaller budget of searches", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"Same world as in [the first cost report](../c5c/report.md), but {STROLL_SMALL_BUDGET:,} cells searched per tick at most instead of 20,000; {ticks:,} ticks after {warmup:,}, "
+              f"median of {runs} run(s).", "",
+              "| People | Threads | Version | Knowing where to go, p99 | Whole tick, median | p99 | Longest | Wait for a path, median | p99 | Still waiting at the end | Fits in 4 ms |",
+              "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---|",
+              *[f"| {r['agents']:,} | {r['threads']} | {r['version']} | {r['plan_p99_us'] / 1000:.2f} ms | {r['tick_median_us'] / 1000:.2f} ms | {r['tick_p99_us'] / 1000:.2f} ms | "
+                f"{r['tick_max_us'] / 1000:.2f} ms | {r['wait_p50'] / 60:.2f} s | {r['wait_p99'] / 60:.2f} s | {r['queued']:,.0f} | {'yes' if r['tick_p99_us'] <= BUDGET_US else 'no'} |" for r in rows], "",
+              f"Same final state in every run: {'PASS' if ok else 'FAIL'}. Fits: whole tick under {BUDGET_US / 1000:.0f} ms at p99.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return ok
+
+
 def step_c5v(info: dict, quick: bool, valid: bool) -> bool:
     """The video of C5: groups and followers of the mixed version, with the counts of results/c5."""
     counted = list(csv.DictReader((RESULTS / "c5" / "summary.csv").open(newline="", encoding="utf-8")))
@@ -2924,7 +2961,7 @@ def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5p": step_c5p, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c}
 
 
 def main() -> int:
