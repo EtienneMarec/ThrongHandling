@@ -1265,3 +1265,28 @@ Tuning seeds only, 10,000 people, from 4:00 to 6:00 of the next day:
 - Quarrels and accidents fill the conversations read, although 45 % of the events drawn are songs and lost things: people tell the most important
   first. Not counted.
 - The step `b3b` is replaced by `b3c`, which checks the same things and more; the results of B3b are those of their commit.
+
+## 2026-12-23 — Track B3a: the cost of finding a line, on an idle machine
+
+`results/b3a/report.md`, commit 6c4a4ac, load of 3.2 % before, one thread, median of three runs.
+
+- Among 10,000 rules: 68 µs trying them all, 4.7 µs with sorted lists, 0.52 µs with bits, cold caches. The criterion was 1 µs: met by the bits only.
+- Among 200 rules: 1.25, 0.34 and 0.10 µs. For 31 lines in a tick, trying every rule costs 0.039 ms on one thread, 1 % of the budget.
+- The orders of magnitude noted on 22/12 were 13 to 53 % too high (warm caches both times); the conclusions do not change.
+
+## 2026-12-23 — Track B1e again: the cost of a day with washing, on an idle machine
+
+`results/b1e/report.md`, commit 3bb1c6b, same protocol as on 22/12, load of 9.3 % before. The village now has the need to wash.
+
+| Whole day | Tick, p99, before washing | Now | Decisions, p99, before | Now |
+|---|---:|---:|---:|---:|
+| State machine, 6 threads | 0.72 ms | 0.81 ms | 0.028 ms | 0.050 ms |
+| Behavior tree, 6 threads | 0.79 ms | 0.84 ms | 0.032 ms | 0.054 ms |
+| Utility, 6 threads | 0.77 ms | 0.89 ms | 0.072 ms | 0.056 ms |
+| State machine, 1 thread | 3.00 ms | 3.17 ms | 0.116 ms | 0.210 ms |
+
+- All the criteria pass, with the same margin: 4 ms allowed for the tick, 0.4 ms for the decisions.
+- The tick is 6 to 15 % slower at p99. **Washing is not proven to be the cause**: two runs of the same architecture differ by up to 20 %, and
+  the random control, whose choice did not change, is 4 % slower too.
+- 14 ns per decision for the state machine, 37 for the tree, 35 for the utility AI, 140 ns to find the candidates: the conclusions of the first
+  measurement stand.

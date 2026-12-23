@@ -85,7 +85,7 @@ the easiest to change? The criteria were fixed before the code.
 | B1a | Homes, workshops, taverns; 10,000 to 13,000 objects that say what they offer; reservations | no conflict on random requests, same bits on 1, 2 and 6 threads | done (tests) |
 | B1b | A flow field per room, then a path inside | everyone arrives at rush hour, time blocked | done (`results/b1b`): 10,000 of 10,000 on five seeds, 3.2 % of the walking time blocked at worst |
 | B1c, B1d | Needs, working hours, reservations; state machine, behavior tree, utility AI, random control | eight criteria over a day of 24 h (seven before washing), five seeds | done (`results/b1d`): the three architectures pass, the control fails |
-| B1e | Cost of the decisions and of the whole tick | p99 of at most 4 ms, and 0.4 ms for the decisions | done (`results/b1e`): at most 0.79 ms on 6 threads and 3.00 ms on 1, decisions 0.072 ms at worst; 13 ns per decision for the state machine, 34 for the two others. Measured before washing was added, to be run again |
+| B1e | Cost of the decisions and of the whole tick | p99 of at most 4 ms, and 0.4 ms for the decisions | done (`results/b1e`): at most 0.89 ms on 6 threads and 3.17 ms on 1, decisions 0.056 ms at worst on 6 threads; 14 ns per decision for the state machine, 35 to 37 for the two others |
 | B1f | A need added to the three, same working hours for everyone, video of a day | lines and places changed, criteria still met | done (`results/b1f`, `results/figures/village_day.mp4`): 3 lines and no correction for the utility AI, 11 lines and two corrections for the two others; if everyone starts at 8:00, 62.8 % are at work enough instead of 96.8 % |
 
 The criteria of B1d are judged in full simulation, the costs of B1e with levels of detail. `results/b1g` joins the two: with those levels of
@@ -98,7 +98,7 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 
 | Part | Content | Proof | Status |
 |---|---|---|---|
-| B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | same rule: done (tests); cost: to be measured on an idle machine |
+| B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | done (`results/b3a`): same rule everywhere; 0.52 µs at worst among 10,000 rules, cold caches; trying all of the 200 rules takes 1.25 µs |
 | B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | done (`results/b3b`): 0 false line out of 44,495 about an event, five seeds; the checker catches both controls; same bits on 2, 4 and 6 threads |
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | built, met on the tuning seeds; official run once the lines have been read |
 | B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | to do |

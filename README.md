@@ -75,16 +75,15 @@ the same information and were judged on the same criteria, each fixed before its
 | Sleep 6 h or more (95 % of people required) | 97.3 % | 97.3 % | 99.0 % |
 | At work for 80 % of their hours (90 % required) | 97.3 % | 97.3 % | 97.4 % |
 | Actions given up without cause, per person (1 allowed) | 0.93 | 0.93 | 0.72 |
-| Time of one decision | 13 ns | 34 ns | 34 ns |
-| Tick with everything, p99, 6 threads (4 ms allowed) | 0.72 ms | 0.79 ms | 0.77 ms |
+| Time of one decision | 14 ns | 37 ns | 35 ns |
+| Tick with everything, p99, 6 threads (4 ms allowed) | 0.81 ms | 0.84 ms | 0.89 ms |
 | Lines changed to add the need to wash | 11 | 11 | 3 |
 | Corrections needed after that | 2 | 2 | 0 |
 
 The first three rows are the worst of the five villages, with the levels of detail whose cost is given below them; the
-[full report](results/b1g/report.md) has the eight criteria. **The two rows of times were measured before the need to wash was
-added** and are to be measured again.
+[full report](results/b1g/report.md) has the eight criteria, and [another one](results/b1e/report.md) the times.
 
-- **The choice of the architecture is not where the time goes.** Finding the places one could go to costs 125 ns, about four times the
+- **The choice of the architecture is not where the time goes.** Finding the places one could go to costs 140 ns, about four times the
   most expensive decision. So it can be chosen for how easy it is to change.
 - **The utility AI took a new need without a correction**, because its score already weighs distance and urgency. The two others sent
   people home to wash during the lunch break, then across the village, and each case had to be seen, then forbidden by a rule.
