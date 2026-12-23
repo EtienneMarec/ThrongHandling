@@ -13,7 +13,8 @@ namespace throng::village {
 struct Memory {
     std::uint16_t event = 0;       // index in EventSource::all()
     std::uint8_t mouths = 0;       // it went through before getting here; 0 for a witness
-    std::uint8_t told = 0;         // times this person told it
+    std::uint8_t told : 4 = 0;     // times this person told it
+    std::uint8_t detail : 4 = 0;   // what they believe was stolen, lost, sung...: Event::detail, unless somebody got it wrong (track B4)
     std::uint32_t source = kNone;  // who told it; oneself for a witness
     std::uint32_t learned = 0;     // tick
     std::uint32_t lastTold = kNone; // the last person it was told to

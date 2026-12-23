@@ -58,6 +58,9 @@ struct Line {
     std::uint32_t source = kNone;   // news and answers: who the speaker has it from, themselves for a witness
     bool knew = false;              // reactions: "I knew"
     bool saw = false;               // reactions: "I was there"
+    std::uint8_t detail = 0;        // news: the one they tell, as in Event
+    bool slip = false;              // news: it is not the one they remember
+    std::uint8_t mouths = 0;        // news: those it went through, the speaker included
 };
 
 enum class PickerKind : std::uint8_t { Scan, Sorted, Bits };
@@ -65,6 +68,7 @@ enum class PickerKind : std::uint8_t { Scan, Sorted, Bits };
 struct TalkOptions {
     PickerKind picker = PickerKind::Scan;
     std::uint32_t eventsPerDay = 0; // 0: one for kPeoplePerEvent inhabitants
+    std::uint32_t slips = 0; // track B4: tellings out of 1,000 where the speaker gets the detail wrong
     bool omniscient = false; // the control: everyone remembers every event as if they had seen it
 };
 
@@ -88,7 +92,9 @@ public:
     std::uint64_t started() const { return started_; }
 
     // The other control: a memory that nobody could have. Returns false if the person knew.
-    bool plant(std::uint32_t id, std::uint32_t event) { return memories_.learn(id, {static_cast<std::uint16_t>(event), 0, 0, id, village_.tick(), kNone}, events()); }
+    bool plant(std::uint32_t id, std::uint32_t event) { return memories_.learn(id, {static_cast<std::uint16_t>(event), 0, 0, events()[event].detail, id, village_.tick(), kNone}, events()); }
+    // And a third one: this person now believes something else about the event, that nobody told them. Returns false if they did not know of it.
+    bool twist(std::uint32_t id, std::uint32_t event);
 
     std::uint64_t stateHash() const;
 

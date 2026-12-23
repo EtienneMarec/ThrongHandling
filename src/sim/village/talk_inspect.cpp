@@ -31,7 +31,7 @@ std::string tell(const Talk& talk, std::uint32_t id, const Memory& memory, std::
     const std::uint32_t rule = ScanPicker(book.rules).pick(context, memory.event); // the same words every time they are asked
     if (rule == kNoRule) return {};
     const std::uint32_t first = book.firstText[rule], count = book.firstText[rule + 1] - first;
-    return fillSlots(book.texts[first + (id + memory.event) % count], {id, kNone, memory.source, &e, tick});
+    return fillSlots(book.texts[first + (id + memory.event) % count], {id, kNone, memory.source, &e, tick, memory.detail});
 }
 
 std::vector<ChainLink> whoToldYou(const Talk& talk, std::uint32_t id, std::uint32_t event) {

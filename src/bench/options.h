@@ -51,6 +51,8 @@ struct Options {
     std::string talkControl;          // "", omniscient or plant: what the checker must find
     std::string talkPicker = "scan";  // scan, sorted or bits: they must give the same day
     std::uint32_t talkEvents = 0;     // --talk-report: events per day; 0: one for 20 people
+    std::uint32_t talkSlips = 0;      // track B4: tellings out of 1,000 with a wrong detail
+    std::uint32_t talkDays = 1;       // --talk-report: days, from 6:00
     std::string talkLog;              // --talk-report: every event, who saw it, and every time it was told (empty = not written)
     std::string transcript;           // --talk-report: some conversations, to read (empty = not written)
     bool talkBench = false;           // track B3: ns to find the line to say, by size of the rule book

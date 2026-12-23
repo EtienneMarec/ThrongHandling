@@ -3,6 +3,7 @@
 #include "sim/village/talk.h"
 
 #include <cstdint>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -24,13 +25,15 @@ public:
     };
     struct Counts {
         std::uint64_t lines = 0, aboutEvents = 0, questions = 0; // questions: "who told you?" answered
+        std::uint64_t news = 0, slips = 0; // told; part of them with a slip
         // Lines that break a rule.
         std::uint64_t unknown = 0;     // about an event the speaker neither saw nor heard of
         std::uint64_t falseSource = 0; // from someone who never told it, or seen by someone who was not there
         std::uint64_t falseKnew = 0;   // "I knew", but they did not before
         std::uint64_t misplaced = 0;   // between people who are not using the same object
+        std::uint64_t falseDetail = 0; // a detail that they neither saw nor were told, and that is not declared as a slip
         std::uint64_t badConversations = 0; // ticks x conversations between people who are not both there, or with someone in two of them
-        std::uint64_t faults() const { return unknown + falseSource + falseKnew + misplaced + badConversations; }
+        std::uint64_t faults() const { return unknown + falseSource + falseKnew + falseDetail + misplaced + badConversations; }
     };
 
     // Counts from now on: nobody knows anything yet.
@@ -52,7 +55,8 @@ private:
     struct Known {
         std::vector<std::uint32_t> since;   // by inhabitant: tick when they saw it or first heard of it; kNone
         std::vector<std::uint8_t> witness;  // by inhabitant
-        std::vector<std::vector<std::uint32_t>> toldBy; // by inhabitant
+        std::vector<std::uint8_t> details;  // by inhabitant: those they saw or were told, one bit each
+        std::map<std::uint32_t, std::vector<std::uint32_t>> toldBy; // by inhabitant
     };
     void addEvent(const Event& event);
     bool together(std::uint32_t a, std::uint32_t b, std::uint32_t object) const;

@@ -12,6 +12,7 @@ inline village::TalkOptions talkOptions(const Options& o) {
                : o.talkPicker == "sorted" ? village::PickerKind::Sorted
                                           : village::PickerKind::Scan;
     t.eventsPerDay = o.talkEvents;
+    t.slips = o.talkSlips;
     t.omniscient = o.talkControl == "omniscient";
     return t;
 }

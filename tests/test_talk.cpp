@@ -166,16 +166,17 @@ TEST_CASE("talk memory: when it is full, the least important goes, then the olde
     std::vector<Event> events;
     for (std::uint32_t e = 0; e < 20; ++e) events.push_back({e == 0 ? EventKind::Birth : e == 5 ? EventKind::Lost : EventKind::Theft, Role::Home, 0, e});
     Memories memories(2);
-    for (std::uint16_t e = 0; e < kMemories; ++e) CHECK(memories.learn(1, {e, 0, 0, 1, e, kNone}, events));
-    CHECK_FALSE(memories.learn(1, {3, 2, 0, 0, 50, kNone}, events)); // known already: keeps the first source
+    for (std::uint16_t e = 0; e < kMemories; ++e) CHECK(memories.learn(1, {e, 0, 0, 0, 1, e, kNone}, events));
+    CHECK_FALSE(memories.learn(1, {3, 2, 0, 5, 0, 50, kNone}, events)); // known already: keeps the first source
     CHECK(memories.find(1, 3)->mouths == 0);
-    CHECK(memories.learn(1, {16, 0, 0, 1, 16, kNone}, events));
+    CHECK(memories.find(1, 3)->detail == 0); // and what they believed
+    CHECK(memories.learn(1, {16, 0, 0, 0, 1, 16, kNone}, events));
     CHECK(memories.find(1, 5) == nullptr); // the only lost ring
-    CHECK(memories.learn(1, {17, 0, 0, 1, 17, kNone}, events));
+    CHECK(memories.learn(1, {17, 0, 0, 0, 1, 17, kNone}, events));
     CHECK(memories.find(1, 1) == nullptr); // the oldest theft
     CHECK(memories.find(1, 0) != nullptr); // older, but a birth
     events[18].kind = EventKind::Lost;
-    CHECK_FALSE(memories.learn(1, {18, 0, 0, 1, 18, kNone}, events)); // worth less than all the others
+    CHECK_FALSE(memories.learn(1, {18, 0, 0, 0, 1, 18, kNone}, events)); // worth less than all the others
     CHECK(memories.of(1).size() == kMemories);
     CHECK(memories.of(0).empty());
     CHECK(memories.forgotten() == 3);
@@ -221,6 +222,22 @@ TEST_CASE("talk checker: finds each kind of false line") {
     CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, a[1])}).falseSource == 1);
     CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, b[0])}).falseSource == 1);
     CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News)}).falseSource == 1);
+    // A wrong detail has to be declared by the one who gets it wrong; those who repeat it are right to.
+    const std::vector<Event> seen = {{EventKind::Theft, Role::Workshop, 2, village.tick(), 0, kNone, village.walkers().position(a[0])}};
+    const auto detailFaults = [&](std::uint8_t first, bool slip, std::uint8_t second) {
+        TalkChecker checker(village);
+        Line lines[] = {line(a[0], a[1], tableA, Topic::News, a[0]), line(a[1], a[0], tableA, Topic::News, a[0])};
+        lines[0].detail = first;
+        lines[0].slip = slip;
+        lines[1].detail = second;
+        checker.check(seen, lines, {});
+        return checker.counts();
+    };
+    CHECK(detailFaults(2, false, 2).faults() == 0);
+    CHECK(detailFaults(3, false, 3).falseDetail == 1);
+    CHECK(detailFaults(3, true, 3).faults() == 0);
+    CHECK(detailFaults(3, true, 3).slips == 1);
+    CHECK(detailFaults(2, false, 5).falseDetail == 1);
     Line knew = line(a[1], a[0], tableA, Topic::Reaction);
     knew.knew = true;
     CHECK(faultsOf({line(a[0], a[1], tableA, Topic::News, a[0]), knew}).falseKnew == 1);
@@ -259,6 +276,19 @@ TEST_CASE("talk day: nobody says what they cannot know, same bits on 1, 2 and 6 
         CHECK(other.prints == one.prints);
         CHECK(other.villageState == one.villageState);
     }
+}
+
+TEST_CASE("talk day: with slips, every wrong detail comes from one of them, same bits on 1 and 6 threads") {
+    constexpr std::uint32_t kMinutes = 15 * 60;
+    const auto start = [&](std::uint32_t threads, PickerKind picker) { return std::async(std::launch::async, runDay, threads, TalkOptions{picker, 300, 100}, kMinutes); };
+    std::future<Day> running = start(6, PickerKind::Bits);
+    const Day one = start(1, PickerKind::Scan).get(), six = running.get();
+    CHECK(one.counts.faults() == 0);
+    CHECK(one.counts.news > 300);
+    const double share = static_cast<double>(one.counts.slips) / static_cast<double>(one.counts.news);
+    CHECK(share > 0.05);
+    CHECK(share < 0.15);
+    CHECK(one.prints == six.prints);
 }
 
 TEST_CASE("talk day: who told you, back to a witness, as it was said") {
@@ -306,7 +336,7 @@ TEST_CASE("talk day: the checker catches people who know everything, and talking
     o.threads = 1;
     o.pathBudget = 3000;
     VillageSimulation silent(smallVillage(4), o, MindKind::Utility);
-    std::future<Day> talking = std::async(std::launch::async, runDay, 1, TalkOptions{PickerKind::Scan, 300, true}, kMinutes);
+    std::future<Day> talking = std::async(std::launch::async, runDay, 1, TalkOptions{PickerKind::Scan, 300, 0, true}, kMinutes);
     while (silent.tick() < kMinutes * kTicksPerMinute) silent.step();
     const Day all = talking.get();
     CHECK(all.counts.unknown > 20);

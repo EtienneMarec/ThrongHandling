@@ -53,10 +53,13 @@ std::string usage() {
            "  --talk                track B3: with --village-cost or in the viewer, people talk too. In the viewer, click on someone to\n"
            "                        see what they know\n"
            "  --select ID, --news K with --talk in the viewer: start with this person selected, asked about their K-th news\n"
-           "  --talk-control C      with it: omniscient (everyone knows everything) or plant (one false memory, at 18:00): the\n"
+           "  --talk-control C      with it: omniscient (everyone knows everything), plant (one false memory, at 18:00) or\n"
+           "                        twist (someone believes a wrong detail that nobody told them): the\n"
            "                        checker must object\n"
            "  --talk-picker P       with it: scan, sorted or bits (default scan)\n"
            "  --talk-events E       with it: events per day (default: one for 20 people)\n"
+           "  --talk-slips S        track B4: S times out of 1,000, someone who tells something gets a detail wrong (default 0)\n"
+           "  --talk-days D         with --talk-report: D days instead of one\n"
            "  --transcript PATH     with it: write a sample of the conversations\n"
            "  --talk-log PATH       with it: write every event, who saw it, and every time it was told (CSV)\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
@@ -152,6 +155,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--news") ok = number(o.news);
         else if (a == "--talk-control") ok = text(o.talkControl);
         else if (a == "--talk-picker") ok = text(o.talkPicker);
+        else if (a == "--talk-slips") ok = number(o.talkSlips);
+        else if (a == "--talk-days") ok = number(o.talkDays);
         else if (a == "--talk-log") ok = text(o.talkLog);
         else if (a == "--talk-events") ok = number(o.talkEvents);
         else if (a == "--transcript") ok = text(o.transcript);
@@ -206,8 +211,9 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (!o.framesBin.empty() && !(o.headless && !o.sceneReport &&
                                        (o.impl.substr(0, 5) == "city-" || ((o.villageReport || o.talkReport) && o.impl.substr(0, 8) == "village-"))))
         r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report or --talk-report";
-    else if (!o.talkControl.empty() && o.talkControl != "omniscient" && o.talkControl != "plant")
-        r.error = "--talk-control must be omniscient or plant";
+    else if (!o.talkControl.empty() && o.talkControl != "omniscient" && o.talkControl != "plant" && o.talkControl != "twist")
+        r.error = "--talk-control must be omniscient, plant or twist";
+    else if (o.talkSlips > 1000 || o.talkDays == 0 || o.talkDays > 30) r.error = "--talk-slips goes up to 1000, --talk-days from 1 to 30";
     else if (o.talk && (o.impl.substr(0, 8) != "village-" || (o.headless && !o.villageCost)))
         r.error = "--talk requires a village version, in the viewer or with --headless --village-cost";
     else if (o.select != 0xFFFFFFFF && (!o.talk || o.headless || o.select >= o.scenario.agentCount)) r.error = "--select requires --talk, the viewer and somebody";

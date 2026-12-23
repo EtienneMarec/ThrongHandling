@@ -44,6 +44,7 @@ struct Slots {
     std::uint32_t speaker = kNone, listener = kNone, source = kNone;
     const Event* event = nullptr;
     std::uint32_t tick = 0; // now
+    std::uint8_t detail = 0xFF; // of the event, as the speaker tells it; 0xFF: as it was
 };
 std::string_view jobName(std::uint32_t job);
 std::string nameOf(std::uint32_t id);      // different for the first 10,000

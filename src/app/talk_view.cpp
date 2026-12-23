@@ -49,7 +49,8 @@ void TalkView::step() {
     talk_.step();
     for (const Line& l : talk_.lines()) {
         if (l.rule == kNoRule) continue;
-        const Slots slots{l.speaker, l.listener, l.source, l.event == kNone ? nullptr : &talk_.events()[l.event], village_.tick()};
+        const Slots slots{l.speaker, l.listener, l.source, l.event == kNone ? nullptr : &talk_.events()[l.event], village_.tick(),
+                          l.topic == Topic::News ? l.detail : std::uint8_t{0xFF}};
         const std::string text = fillSlots(talk_.book().texts[l.text], slots);
         for (const bool heard : {false, true}) {
             Past& past = past_[heard ? l.listener : l.speaker];

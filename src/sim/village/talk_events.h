@@ -41,6 +41,10 @@ struct Event {
 };
 
 inline constexpr std::uint32_t kDetails = 8;
+// Another detail for the same kind of event; `random` chooses which. A baby is a girl or a boy.
+constexpr std::uint8_t otherDetail(EventKind kind, std::uint8_t detail, std::uint64_t random) {
+    return static_cast<std::uint8_t>(kind == EventKind::Birth ? detail ^ 1u : (detail + 1 + random % (kDetails - 1)) % kDetails);
+}
 inline constexpr std::uint32_t kPeoplePerEvent = 20; // one event a day for so many inhabitants
 inline constexpr float kSightRadius = 10.0f; // m
 

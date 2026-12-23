@@ -11,7 +11,8 @@ namespace throng::village {
 namespace {
 
 // Streams, added to steer::kVillageBase.
-constexpr std::uint32_t kPartner = 43, kLength = 44, kTopicDraw = 45, kRuleDraw = 46, kTemper = 47, kJob = 49, kTextDraw = 50, kFirstAffinity = 51;
+constexpr std::uint32_t kPartner = 43, kLength = 44, kTopicDraw = 45, kRuleDraw = 46, kTemper = 47, kJob = 49, kTextDraw = 50, kFirstAffinity = 51,
+                        kSlip = 52;
 
 constexpr std::uint32_t kShortest = 4, kLongest = 8; // lines wanted; none has more than kLongest
 constexpr float kRestMinutes = 20.0f;   // after this long without talking, anybody wants to; lonely people sooner
@@ -318,6 +319,15 @@ Line Talk::say(const Conversation& c) const {
     Line line{c.number, c.speaker(), c.listener(), c.object, s.topic, pick(contextOf(c, s), draw(kRuleDraw)), 0, s.subject, s.event};
     if (line.rule != kNoRule) line.text = pickText(line.rule, line.speaker, line.listener, draw(kTextDraw));
     if (s.memory) line.source = s.memory->source;
+    if (s.topic == Topic::News) {
+        line.detail = s.memory->detail;
+        line.mouths = static_cast<std::uint8_t>(std::min(255, s.memory->mouths + 1));
+        if (options_.slips > 0) {
+            const std::uint64_t random = draw(kSlip);
+            line.slip = random % 1000 < options_.slips;
+            if (line.slip) line.detail = otherDetail(events()[s.event].kind, line.detail, random >> 32);
+        }
+    }
     line.knew = s.topic == Topic::Reaction && c.listenerKnew;
     line.saw = s.topic == Topic::Reaction && c.listenerSaw;
     return line;
@@ -327,13 +337,13 @@ void Talk::apply(std::uint32_t slot, const Line& line) {
     Conversation& c = conversations_[slot];
     if (line.topic == Topic::News) {
         Memory& mine = *memories_.find(line.speaker, line.event);
-        mine.told = static_cast<std::uint8_t>(std::min(255, mine.told + 1));
+        mine.told = static_cast<std::uint8_t>(std::min(15, mine.told + 1));
         mine.lastTold = line.listener;
         const Memory* known = memories_.find(line.listener, line.event);
         c.mouths = mine.mouths;
         c.listenerKnew = known != nullptr;
         c.listenerSaw = known && known->source == line.listener;
-        memories_.learn(line.listener, {mine.event, static_cast<std::uint8_t>(std::min(255, mine.mouths + 1)), 0, line.speaker, village_.tick(), kNone},
+        memories_.learn(line.listener, {mine.event, line.mouths, 0, line.detail, line.speaker, village_.tick(), kNone},
                         events());
     }
     c.topic = line.topic;
@@ -356,6 +366,7 @@ void Talk::apply(std::uint32_t slot, const Line& line) {
     }
     if (line.event != kNone) c.event = line.event; // still in mind afterwards: nobody tells it again at once
     for (const std::uint32_t v : {line.conversation, line.speaker, line.listener, line.rule, line.text, line.event, line.source}) said_.u32(v);
+    if (options_.slips > 0) said_.u32(line.detail);
     ++c.said;
     if (line.topic == Topic::Goodbye) endConversation(slot);
 }
@@ -385,7 +396,7 @@ void Talk::step() {
             witnesses_.resize(village_.agentCount());
             for (std::uint32_t id = 0; id < village_.agentCount(); ++id) witnesses_[id] = id;
         }
-        for (const std::uint32_t id : witnesses_) memories_.learn(id, {static_cast<std::uint16_t>(e), 0, 0, id, now, kNone}, events());
+        for (const std::uint32_t id : witnesses_) memories_.learn(id, {static_cast<std::uint16_t>(e), 0, 0, happened.detail, id, now, kNone}, events());
     }
 
     for (std::uint32_t id = now % kTicksPerMinute; id < village_.agentCount(); id += kTicksPerMinute) startConversation(id);
@@ -397,6 +408,12 @@ void Talk::step() {
         for (std::uint32_t i = task * kLinesPerTask; i < std::min(count, (task + 1) * kLinesPerTask); ++i) lines_[i] = say(conversations_[due[i]]);
     });
     for (std::uint32_t i = 0; i < count; ++i) apply(due[i], lines_[i]);
+}
+
+bool Talk::twist(std::uint32_t id, std::uint32_t event) {
+    Memory* m = memories_.find(id, event);
+    if (m) m->detail = otherDetail(events()[event].kind, m->detail, 0) & 15u;
+    return m != nullptr;
 }
 
 std::uint64_t Talk::stateHash() const {

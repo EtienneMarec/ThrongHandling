@@ -38,7 +38,8 @@ std::string clockAt(std::uint32_t tick) {
 }
 
 Slots slotsOf(const Talk& talk, const Line& line, std::uint32_t tick) {
-    return {line.speaker, line.listener, line.source, line.event == kNone ? nullptr : &talk.events()[line.event], tick};
+    return {line.speaker, line.listener, line.source, line.event == kNone ? nullptr : &talk.events()[line.event], tick,
+            line.topic == Topic::News ? line.detail : std::uint8_t{0xFF}};
 }
 
 // A text someone heard or said.
@@ -54,14 +55,15 @@ std::string spoken(const Talk& talk, const Line& line, std::uint32_t tick) {
 }
 
 // Every event, who saw it and every time it was told, for the video and the curves of tools/. One row each: what (event, saw, told), the
-// event, the tick, two people (who and other; the witness; speaker and listener), then the kind and the place of the event, or the words.
+// event, the tick, two people (who and other; the witness; speaker and listener), then the kind and the place
+// of the event; the detail, of the event or as told; for someone told, the mouths before them and the words.
 class TalkLog {
 public:
     bool open(const std::string& path) {
         const auto parent = std::filesystem::path(path).parent_path();
         if (!parent.empty()) std::filesystem::create_directories(parent);
         file_.open(path, std::ios::binary);
-        file_ << "what,event,tick,a,b,kind,x_m,y_m,text\n";
+        file_ << "what,event,tick,a,b,kind,x_m,y_m,detail,mouths,text\n";
         return static_cast<bool>(file_);
     }
     void add(const Talk& talk, std::uint32_t tick) {
@@ -69,13 +71,14 @@ public:
         for (; events_ < talk.events().size(); ++events_) {
             const Event& e = talk.events()[events_];
             file_ << "event," << events_ << ',' << tick << ',' << e.who << ',' << person(e.other) << ',' << static_cast<int>(e.kind) << ',' << e.position.x << ','
-                  << e.position.y << ",\n";
+                  << e.position.y << ',' << static_cast<int>(e.detail) << ",,\n";
             for (std::uint32_t id = 0; id < talk.people(); ++id)
-                if (const Memory* m = talk.memories().find(id, events_); m && m->source == id) file_ << "saw," << events_ << ',' << tick << ',' << id << ",,,,,\n";
+                if (const Memory* m = talk.memories().find(id, events_); m && m->source == id) file_ << "saw," << events_ << ',' << tick << ',' << id << ",,,,,,,\n";
         }
         for (const Line& l : talk.lines())
             if (l.topic == Topic::News && l.rule != kNoRule)
-                file_ << "told," << l.event << ',' << tick << ',' << l.speaker << ',' << l.listener << ",,,,\"" << fillSlots(talk.book().texts[l.text], slotsOf(talk, l, tick))
+                file_ << "told," << l.event << ',' << tick << ',' << l.speaker << ',' << l.listener << ",,,," << static_cast<int>(l.detail) << ','
+                       << static_cast<int>(l.mouths) << ",\"" << fillSlots(talk.book().texts[l.text], slotsOf(talk, l, tick))
                       << "\"\n";
     }
 
@@ -92,6 +95,16 @@ std::uint32_t plantFalseMemory(Talk& talk, const TalkChecker& checker, std::uint
             if (c.first != kNone && c.said <= 2 && c.length >= 6 && !checker.mayKnow(event, c.first) && !talk.events()[event].involves(c.second) &&
                 talk.memories().of(c.first).empty() && talk.plant(c.first, event))
                 return c.first;
+    return kNone;
+}
+
+// The first one in a conversation who still has something to tell first, and what they will tell.
+std::uint32_t twistMemory(Talk& talk, std::uint32_t& event) {
+    for (const Conversation& c : talk.conversations())
+        if (c.first != kNone && c.said <= 2 && talk.memories().of(c.first).size() == 1) {
+            event = talk.memories().of(c.first).front().event;
+            if (talk.memories().of(c.first).front().told == 0 && !talk.events()[event].involves(c.second) && talk.twist(c.first, event)) return c.first;
+        }
     return kNone;
 }
 
@@ -125,7 +138,7 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
     std::uint64_t plantedFaults = 0;
     std::map<std::uint32_t, std::string> sample; // by number of conversation: about one in 500
     std::set<std::uint32_t> finished;            // those with a goodbye
-    while (day->tick() < 26 * kHour) {
+    while (day->tick() < (2 + 24 * o.talkDays) * kHour) {
         if (day->tick() == 2 * kHour) day->startCount(); // as in --village-report, so that both end in the same state
         if (!o.framesBin.empty() && day->tick() >= 2 * kHour && (day->tick() - 2 * kHour) % o.positionsEvery == 0) recorder.add(*day);
         day->step();
@@ -172,6 +185,7 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
         }
         if (now >= 2 * kHour) mostLines = std::max<std::uint64_t>(mostLines, talk.lines().size());
         if (o.talkControl == "plant" && planted == kNone && now >= 14 * kHour) planted = plantFalseMemory(talk, checker, plantedEvent);
+        if (o.talkControl == "twist" && planted == kNone && now >= 14 * kHour) planted = twistMemory(talk, plantedEvent);
     }
     day->endCount();
 
@@ -227,14 +241,15 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
     const TalkChecker::Counts& c = checker.counts();
     std::ostringstream row;
     row << o.impl << ',' << n << ',' << o.scenario.seed << ',' << o.run.threads << ',' << o.talkPicker << ',' << o.talkControl << ',' << talk.events().size()
-        << ',' << talk.started() << ',' << c.lines << ',' << c.aboutEvents << ',' << c.questions << ',' << c.unknown << ',' << c.falseSource << ',' << c.falseKnew << ',' << c.misplaced << ','
+        << ',' << talk.started() << ',' << c.lines << ',' << c.aboutEvents << ',' << c.questions << ',' << c.unknown << ',' << c.falseSource << ',' << c.falseKnew << ','
+        << c.falseDetail << ',' << c.news << ',' << c.slips << ',' << c.misplaced << ','
         << c.badConversations << ',' << unanswered << ',' << (planted == kNone ? 0 : 1) << ',' << plantedFaults << ',' << static_cast<double>(lines) / n << ','
         << static_cast<double>(std::count(talked.begin(), talked.end(), std::uint8_t{1})) / n << ','
         << static_cast<double>(about) / static_cast<double>(std::max<std::uint64_t>(1, lines)) << ',' << mostLines << ','
         << middle(saw) << ',' << middle(knew) << ',' << (knew.empty() ? 0.0 : knew.back()) << ',' << remembered << ',' << talk.memories().forgotten() << ','
         << talk.memories().forgottenUntold() << ',' << share(repeated) << ',' << share(repeatedEither) << ',' << share(repeatedTemplate) << ',' << share(vague) << ','
         << uses.size() << ',' << std::count(uses.begin(), uses.end(), 0u) << ',' << share(uses[most.front()]) << ',' << acquainted << ',' << friends << ',' << enemies << ',' << std::hex << std::setfill('0') << std::setw(16) << day->stateHash() << ',' << std::setw(16) << talk.stateHash();
-    const std::string header = "impl,agents,seed,threads,picker,control,events,conversations,lines,about_events,answers,unknown,false_source,false_knew,misplaced,"
+    const std::string header = "impl,agents,seed,threads,picker,control,events,conversations,lines,about_events,answers,unknown,false_source,false_knew,false_detail,news,slips,misplaced,"
                                "bad_conversations,no_rule,planted,planted_faults,lines_per_person,talked_share,about_event_share,most_lines_per_tick,"
                                "witnesses_p50,may_know_p50,may_know_max,memories_mean,forgotten,forgotten_untold,repeated,repeated_or_said,repeated_pattern,vague,texts,texts_unused,most_said,"
                                "acquaintances,friends,enemies,village_state,talk_state";

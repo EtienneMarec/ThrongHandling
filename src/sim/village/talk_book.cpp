@@ -233,7 +233,7 @@ std::string fillSlots(std::string_view text, const Slots& s) {
         else if (slot == "who") out += nameOf(s.event->who);
         else if (slot == "other") out += nameOf(s.event->other);
         else if (slot == "partner") out += nameOf(s.event->who == s.speaker ? s.event->other : s.event->who);
-        else if (slot == "thing") out += kThings[static_cast<std::size_t>(s.event->kind)][s.event->detail];
+        else if (slot == "thing") out += kThings[static_cast<std::size_t>(s.event->kind)][s.detail == 0xFF ? s.event->detail : s.detail];
         else if (slot == "where") {
             constexpr std::array<std::string_view, 4> kWhere = {"in the square", "in a house", "at a workshop", "at the tavern"};
             out += kWhere[static_cast<std::size_t>(s.event->place)];

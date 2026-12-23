@@ -40,6 +40,8 @@ TEST_CASE("bad options are rejected with a message") {
     CHECK(parse({"--headless", "--talk-bench"}).options.talkBench);
     CHECK(parse({"--headless", "--talk-report", "--talk-control", "plant", "--talk-picker", "bits"}).ok);
     CHECK_FALSE(parse({"--headless", "--talk-report", "--talk-control", "none"}).ok);
+    CHECK(parse({"--headless", "--talk-report", "--talk-slips", "50", "--talk-days", "3"}).ok);
+    CHECK_FALSE(parse({"--headless", "--talk-report", "--talk-days", "0"}).ok);
     CHECK_FALSE(parse({"--headless", "--talk-report", "--talk-picker", "best"}).ok);
     CHECK(parse({"--headless", "--impl", "village-utility", "--village-cost", "--talk"}).options.talk);
     CHECK(parse({"--impl", "village-utility", "--talk"}).ok);

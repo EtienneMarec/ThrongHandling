@@ -9,7 +9,7 @@ namespace throng::village {
 
 void TalkChecker::addEvent(const Event& event) {
     const std::uint32_t n = village_.agentCount();
-    Known k{std::vector<std::uint32_t>(n, kNone), std::vector<std::uint8_t>(n, 0), std::vector<std::vector<std::uint32_t>>(n)};
+    Known k{std::vector<std::uint32_t>(n, kNone), std::vector<std::uint8_t>(n, 0), std::vector<std::uint8_t>(n, 0), {}};
     for (std::uint32_t id = 0; id < n; ++id) {
         const Vec2 p = village_.walkers().position(id);
         const double dx = double{p.x} - double{event.position.x}, dy = double{p.y} - double{event.position.y};
@@ -17,6 +17,7 @@ void TalkChecker::addEvent(const Event& event) {
         if (std::hypot(dx, dy) > 10.001 || inBed || !nav::clearLine(village_.village().grid, p, event.position)) continue;
         k.since[id] = village_.tick();
         k.witness[id] = 1;
+        k.details[id] = static_cast<std::uint8_t>(1u << event.detail);
     }
     known_.push_back(std::move(k));
 }
@@ -85,6 +86,11 @@ void TalkChecker::check(std::span<const Event> events, std::span<const Line> lin
             else if (line.saw && !k.witness[line.speaker]) fault(counts_.falseKnew, line, "the speaker was not there");
         }
         if (line.topic == Topic::News) {
+            ++counts_.news;
+            counts_.slips += line.slip;
+            if (k.since[line.speaker] != kNone && !line.slip && !(k.details[line.speaker] >> line.detail & 1))
+                fault(counts_.falseDetail, line, "nobody told the speaker this detail");
+            k.details[line.listener] = static_cast<std::uint8_t>(k.details[line.listener] | 1u << line.detail);
             if (k.since[line.listener] == kNone) k.since[line.listener] = now;
             std::vector<std::uint32_t>& by = k.toldBy[line.listener];
             if (std::find(by.begin(), by.end(), line.speaker) == by.end()) by.push_back(line.speaker);
