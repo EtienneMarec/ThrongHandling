@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bytes.h"
 #include "core/vec2.h"
 #include "sim/nav/astar.h"
 #include "sim/nav/crowd_map.h"
@@ -33,6 +34,9 @@ struct FlowField {
     std::uint32_t destination = kNoCell;
     std::vector<std::uint8_t> direction; // per cell
     bool complete = false;
+
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
 };
 
 class FlowFieldBuilder {
@@ -48,6 +52,10 @@ public:
     void begin(FlowField& field, std::span<const std::uint32_t> destinations, const CrowdMap* crowd = nullptr);
     // Settles at most `budget` cells; adds them to `used`. Done marks the field complete.
     Status run(std::uint32_t budget, std::uint64_t& used);
+
+    // A build under way, without its field; load() goes on with it in `field`.
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r, FlowField& field, const CrowdMap* crowd);
 
 private:
     struct Open {

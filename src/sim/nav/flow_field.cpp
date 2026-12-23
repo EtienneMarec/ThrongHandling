@@ -99,4 +99,62 @@ FlowFieldBuilder::Status FlowFieldBuilder::run(std::uint32_t budget, std::uint64
     return status_;
 }
 
+// Two directions per byte: 0 to 8, and 15 for kUnreached.
+void FlowField::save(ByteWriter& w) const {
+    w.all(destination, complete, static_cast<std::uint32_t>(direction.size()));
+    for (std::size_t c = 0; c < direction.size(); c += 2) {
+        const unsigned low = direction[c] & 15u, high = c + 1 < direction.size() ? direction[c + 1] & 15u : 0u;
+        w.put(static_cast<std::uint8_t>(low | high << 4));
+    }
+}
+
+void FlowField::load(ByteReader& r) {
+    destination = r.get<std::uint32_t>();
+    complete = r.get<bool>();
+    direction.resize(r.get<std::uint32_t>());
+    const auto code = [](unsigned bits) { return bits == 15u ? kUnreached : static_cast<std::uint8_t>(bits); };
+    for (std::size_t c = 0; c < direction.size(); c += 2) {
+        const unsigned both = r.get<std::uint8_t>();
+        direction[c] = code(both & 15u);
+        if (c + 1 < direction.size()) direction[c + 1] = code(both >> 4);
+    }
+}
+
+// Every cell of the frontier is in open_, with its cost; those not in it and with a direction are closed. Costs of closed cells are
+// never read again.
+void FlowFieldBuilder::save(ByteWriter& w) const {
+    w.put(static_cast<std::uint32_t>(open_.size()));
+    for (const Open& o : open_) w.all(o.cost, o.cell);
+    std::uint8_t bits = 0;
+    for (std::size_t c = 0; c < closed_.size(); ++c) {
+        bits = static_cast<std::uint8_t>(bits | (closed_[c] == search_ ? 1u : 0u) << (c % 8));
+        if (c % 8 == 7 || c + 1 == closed_.size()) {
+            w.put(bits);
+            bits = 0;
+        }
+    }
+}
+
+void FlowFieldBuilder::load(ByteReader& r, FlowField& field, const CrowdMap* crowd) {
+    field_ = &field;
+    crowd_ = crowd;
+    search_ = 1;
+    status_ = Status::Running;
+    std::fill(seen_.begin(), seen_.end(), 0u);
+    std::fill(closed_.begin(), closed_.end(), 0u);
+    open_.resize(r.get<std::uint32_t>());
+    for (Open& o : open_) {
+        r.all(o.cost, o.cell);
+        // A cell may be there several times: its cost is the smallest one.
+        cost_.at(o.cell) = seen_[o.cell] == 1 ? std::min(cost_[o.cell], o.cost) : o.cost;
+        seen_[o.cell] = 1;
+    }
+    std::uint8_t bits = 0;
+    for (std::size_t c = 0; c < closed_.size(); ++c) {
+        if (c % 8 == 0) bits = r.get<std::uint8_t>();
+        if ((bits >> (c % 8) & 1u) == 0) continue;
+        seen_[c] = closed_[c] = 1;
+    }
+}
+
 } // namespace throng::nav

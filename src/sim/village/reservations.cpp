@@ -1,5 +1,6 @@
 #include "sim/village/reservations.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace throng::village {
@@ -66,6 +67,20 @@ void Reservations::hash(Fnv1a64& h) const {
         h.u32(held.object);
         h.u32(held.expires);
     }
+}
+
+void Reservations::save(ByteWriter& w) const {
+    for (const Holding& h : holdings_) w.all(h.object, h.expires);
+}
+
+void Reservations::load(ByteReader& r) {
+    std::fill(taken_.begin(), taken_.end(), std::uint8_t{0});
+    for (Holding& h : holdings_) {
+        r.all(h.object, h.expires);
+        if (h.any()) ++taken_.at(h.object);
+    }
+    std::fill(open_.begin(), open_.end(), 0u);
+    for (std::size_t o = 0; o < places_.size(); ++o) open_[group_[o]] += taken_[o] < places_[o];
 }
 
 std::string Reservations::check() const {

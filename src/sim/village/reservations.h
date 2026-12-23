@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bytes.h"
 #include "core/fingerprint.h"
 #include "sim/common/job_system.h"
 #include "sim/village/village.h"
@@ -71,6 +72,8 @@ public:
     void expire(std::uint32_t tick, std::vector<std::uint32_t>& lost);
 
     void hash(Fnv1a64& h) const;
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
     // The first broken rule, empty if there is none (see audit below).
     std::string check() const;
 

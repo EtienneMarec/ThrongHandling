@@ -69,6 +69,11 @@ public:
 
     const NavStats& stats() const { return stats_; }
 
+    // Everything but the statistics. `away`: no bodies, so no paths either.
+    void save(ByteWriter& w, bool away) const;
+    void load(ByteReader& r, bool away);
+    std::uint32_t budget() const { return budget_; }
+
 private:
     static constexpr std::uint32_t kCrowdSampleTicks = 15;
 

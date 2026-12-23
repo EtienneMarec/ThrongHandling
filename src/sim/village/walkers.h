@@ -48,6 +48,12 @@ public:
     // Away: brings this walker to where it is by now. Any thread, for different ids.
     void catchUp(std::uint32_t id);
 
+    // Everything but the statistics.
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
+    // What has to be the same for load(): the options that change the days.
+    void sign(ByteWriter& w) const { w.all(lod_.near, lod_.middle, lod_.far, trips_.budget()); }
+
     void step();
     std::uint32_t tick() const { return tick_; }
 

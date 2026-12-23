@@ -3,7 +3,9 @@
 #include "sim/common/job_system.h"
 #include "sim/village/village_sim.h"
 
+#include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 // Track C1: several villages and one player who goes from one to the next. Only the village around the player is simulated with
@@ -39,7 +41,15 @@ public:
     float distance(std::uint32_t v) const;
     std::uint64_t stateHash() const;
 
+    // Track C2: the whole world between two ticks, in bytes, for the same program. `mapBytes`: part of them about the maps.
+    std::vector<std::uint8_t> save(std::size_t* mapBytes = nullptr) const;
+    // Goes on from there, for a world made with the same scenario and options, threads aside. Throws std::runtime_error, and changes
+    // nothing, if the save is cut, damaged, from another version or from another world.
+    void load(std::span<const std::uint8_t> save);
+
 private:
+    std::vector<std::uint8_t> signature() const;
+
     JobSystem jobs_;
     bool everyone_;
     float side_, step_; // of a village; meters of the player per tick

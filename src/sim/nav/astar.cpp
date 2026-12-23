@@ -79,4 +79,28 @@ void AStar::path(std::vector<std::uint32_t>& cells) const {
     std::reverse(cells.begin(), cells.end());
 }
 
+void AStar::save(ByteWriter& w) const {
+    w.all(start_, goal_, cost_, status_, static_cast<std::uint32_t>(open_.size()));
+    for (const Open& o : open_) w.all(o.f, o.h, o.cell, o.g);
+    for (std::size_t c = 0; c < seen_.size(); ++c) {
+        const bool seen = seen_[c] == search_;
+        w.put(static_cast<std::uint8_t>(!seen ? 0 : closed_[c] == search_ ? 2 : 1));
+        if (seen) w.all(g_[c], parent_[c]);
+    }
+}
+
+void AStar::load(ByteReader& r) {
+    std::uint32_t open = 0;
+    r.all(start_, goal_, cost_, status_, open);
+    open_.resize(open);
+    for (Open& o : open_) r.all(o.f, o.h, o.cell, o.g);
+    search_ = 1;
+    for (std::size_t c = 0; c < seen_.size(); ++c) {
+        const auto state = r.get<std::uint8_t>();
+        seen_[c] = state > 0;
+        closed_[c] = state > 1;
+        if (state > 0) r.all(g_[c], parent_[c]);
+    }
+}
+
 } // namespace throng::nav

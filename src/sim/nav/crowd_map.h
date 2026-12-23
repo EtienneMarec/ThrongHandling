@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bytes.h"
 #include "sim/nav/nav_grid.h"
 
 #include <atomic>
@@ -42,6 +43,9 @@ public:
     std::size_t cellCount() const { return count_.size() / 8; }
     void updateCells(std::size_t begin, std::size_t end);
     void endUpdate() { samples_ = 0; }
+
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
 
     // Extra cost of a step in direction `code` that enters `cell`.
     std::uint32_t cost(std::uint32_t cell, std::uint8_t code) const;

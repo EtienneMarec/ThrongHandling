@@ -35,4 +35,16 @@ std::uint32_t CrowdMap::cost(std::uint32_t cell, std::uint8_t code) const {
     return (all * kAgentCost + against * kAgainstCost) / kOne;
 }
 
+void CrowdMap::save(ByteWriter& w) const {
+    w.sparse(count_);
+    w.sparse(level_);
+    w.put(samples_);
+}
+
+void CrowdMap::load(ByteReader& r) {
+    r.sparse(count_);
+    r.sparse(level_);
+    samples_ = r.get<std::uint32_t>();
+}
+
 } // namespace throng::nav

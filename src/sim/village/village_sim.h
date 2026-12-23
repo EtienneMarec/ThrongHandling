@@ -96,6 +96,13 @@ public:
     // Positions, needs, actions and reservations: everything a decision depends on.
     std::uint64_t stateHash() const;
 
+    // Track C2. Everything that the next ticks depend on, but neither what the seed gives back (the map, the working hours) nor the
+    // statistics (logs, decisions, navStats). load() wants a village made with the same scenario and options, threads aside: the
+    // same bytes from sign().
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
+    void sign(ByteWriter& w) const;
+
 private:
     struct Person {
         Needs needs;

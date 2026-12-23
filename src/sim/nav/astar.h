@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bytes.h"
 #include "sim/nav/nav_grid.h"
 
 #include <cstdint>
@@ -57,6 +58,10 @@ public:
     // After Found: the cells from start to goal, both included, and the path cost.
     void path(std::vector<std::uint32_t>& cells) const;
     std::uint32_t cost() const { return cost_; }
+
+    // A search under way.
+    void save(ByteWriter& w) const;
+    void load(ByteReader& r);
 
 private:
     struct Open {

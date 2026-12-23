@@ -313,4 +313,56 @@ void Walkers::updateRange(std::size_t begin, std::size_t end, Worker& worker) {
     }
 }
 
+void Walkers::save(ByteWriter& w) const {
+    w.all(tick_, away_, camera_.x, camera_.y);
+    trips_.save(w, away_);
+    for (std::uint32_t id = 0; id < position_.size(); ++id) {
+        // Someone at rest may still be about to squeeze through, if they leave at once.
+        const bool afoot = afoot_[id] != 0, squeezes = squeezeUntil_[id] > tick_, due = dueAt_[id] != kNone;
+        w.all(position_[id].x, position_[id].y, static_cast<std::uint8_t>((afoot ? 1 : 0) | (squeezes ? 2 : 0) | (due ? 4 : 0)));
+        if (squeezes) w.put(squeezeUntil_[id]);
+        if (due) w.all(dueAt_[id], movedAt_[id]);
+    }
+    if (away_) return;
+    // The ground, in its order: the next tick reads it.
+    w.put(count_);
+    for (std::uint32_t k = 0; k < count_; ++k) {
+        const std::uint32_t id = cur_.id[k];
+        w.all(id, cur_.vx[k], cur_.vy[k]);
+    }
+}
+
+void Walkers::load(ByteReader& r) {
+    r.all(tick_, away_, camera_.x, camera_.y);
+    trips_.load(r, away_);
+    std::vector<Due> all;
+    awayCount_ = count_ = 0;
+    for (std::uint32_t id = 0; id < position_.size(); ++id) {
+        std::uint8_t flags = 0;
+        r.all(position_[id].x, position_[id].y, flags);
+        afoot_[id] = flags & 1;
+        slot_[id] = dueAt_[id] = kNone;
+        squeezeUntil_[id] = movedAt_[id] = 0;
+        if (flags & 2) r.all(squeezeUntil_[id]);
+        if (away_) awayCount_ += afoot_[id];
+        if ((flags & 4) == 0) continue;
+        r.all(dueAt_[id], movedAt_[id]);
+        all.push_back({dueAt_[id], id});
+    }
+    due_ = {std::greater<>{}, std::move(all)};
+    arrived_.clear();
+    stuck_.clear();
+    if (away_) return;
+    count_ = r.get<std::uint32_t>();
+    for (std::uint32_t k = 0; k < count_; ++k) {
+        const auto id = r.get<std::uint32_t>();
+        r.all(cur_.vx.at(k), cur_.vy[k]);
+        cur_.id[k] = id;
+        cur_.px[k] = position_[id].x;
+        cur_.py[k] = position_[id].y;
+        cur_.cell[k] = packCell(position_[id]);
+        slot_[id] = k;
+    }
+}
+
 } // namespace throng::village

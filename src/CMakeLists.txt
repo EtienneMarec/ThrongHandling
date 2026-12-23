@@ -1,5 +1,6 @@
 # throng_core : math, RNG, fingerprint, statistics. No dependencies.
 add_library(throng_core STATIC
+    core/bytes.cpp
     core/fingerprint.cpp
     core/stats.cpp)
 target_include_directories(throng_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

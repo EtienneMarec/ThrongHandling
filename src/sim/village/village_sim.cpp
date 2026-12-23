@@ -309,4 +309,27 @@ std::uint64_t VillageSimulation::stateHash() const {
     return h.value();
 }
 
+void VillageSimulation::sign(ByteWriter& w) const {
+    std::uint32_t hours = 0;
+    for (std::uint32_t id = 0; id < agentCount(); ++id) hours = hours * 31 + people_[id].workStart;
+    w.all(seed_, agentCount(), village_.grid.width, static_cast<std::uint32_t>(village_.objects.size()), hours, mind_, awayDecisionTicks_);
+    walkers_.sign(w);
+}
+
+void VillageSimulation::save(ByteWriter& w) const {
+    walkers_.save(w);
+    reservations_.save(w);
+    for (const Person& p : people_) w.all(p.needs.hunger, p.needs.sleep, p.needs.social, p.needs.clean, p.since, p.usedSince, p.action, p.arrived);
+    w.list(urgent_);
+}
+
+void VillageSimulation::load(ByteReader& r) {
+    walkers_.load(r);
+    reservations_.load(r);
+    for (Person& p : people_) r.all(p.needs.hunger, p.needs.sleep, p.needs.social, p.needs.clean, p.since, p.usedSince, p.action, p.arrived);
+    r.list(urgent_);
+    departed_.clear();
+    std::fill(logs_.begin(), logs_.end(), DayLog{});
+}
+
 } // namespace throng::village

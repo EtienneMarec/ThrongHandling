@@ -300,4 +300,83 @@ void Trips::handle(std::uint32_t id, TripEvent event, Vec2 position, std::uint32
     }
 }
 
+// Searches that nobody waits for any more are left out of the queue: they cost nothing. The one under way is kept even then, as it
+// goes on using the budget. Numbers of searches start again from 1.
+void Trips::save(ByteWriter& w, bool away) const {
+    const std::size_t before = w.size();
+    w.all(firstRoom_, allBuilt_, started_);
+    for (const nav::FlowField& f : fields_) f.save(w);
+    if (started_) {
+        for (std::uint32_t k = 0; k < kBatch && firstRoom_ + k < fields_.size(); ++k) {
+            w.put(jobsOfBatch_[k].running);
+            jobsOfBatch_[k].next.save(w);
+            if (jobsOfBatch_[k].running) jobsOfBatch_[k].builder->save(w);
+        }
+    }
+    crowd_.save(w);
+    w.mapBytes += w.size() - before;
+
+    for (const Trip& t : trips_) {
+        w.put(t.object);
+        if (t.object == kNone || away) continue;
+        w.all(t.stage, t.checkTick, t.checkpoint.x, t.checkpoint.y);
+        if (t.stage == Stage::Waiting) w.put(t.askedAt);
+        if (t.stage == Stage::Inside) {
+            w.put(t.waypoint);
+            w.list(t.path);
+        }
+    }
+    const auto awaited = [&](const Search& s) {
+        const Trip& t = trips_[s.id];
+        return t.object != kNone && t.stage == Stage::Waiting && t.request == s.request;
+    };
+    w.put(static_cast<std::uint32_t>(std::count_if(queue_.begin(), queue_.end(), awaited)));
+    for (const Search& s : queue_)
+        if (awaited(s)) w.put(s.id);
+    w.put(active_.id);
+    if (active_.id == kNone) return;
+    w.put(awaited(active_));
+    w.list(searchGrid_.blocked);
+    w.list(searchGrid_.extra);
+    search_.save(w);
+}
+
+void Trips::load(ByteReader& r, bool away) {
+    r.all(firstRoom_, allBuilt_, started_);
+    for (nav::FlowField& f : fields_) f.load(r);
+    for (FieldJob& job : jobsOfBatch_) job.running = false;
+    if (started_) {
+        for (std::uint32_t k = 0; k < kBatch && firstRoom_ + k < fields_.size(); ++k) {
+            FieldJob& job = jobsOfBatch_[k];
+            job.running = r.get<bool>();
+            job.next.load(r);
+            if (job.running) job.builder->load(r, job.next, allBuilt_ ? &crowd_ : nullptr);
+        }
+    }
+    crowd_.load(r);
+
+    for (Trip& t : trips_) {
+        t = {};
+        t.object = r.get<std::uint32_t>();
+        t.request = 1;
+        if (t.object == kNone) continue;
+        t.room = village_.objects.at(t.object).room;
+        if (away) continue;
+        r.all(t.stage, t.checkTick, t.checkpoint.x, t.checkpoint.y);
+        if (t.stage == Stage::Waiting) r.all(t.askedAt);
+        if (t.stage == Stage::Inside) {
+            r.all(t.waypoint);
+            r.list(t.path);
+        }
+    }
+    queue_.clear();
+    for (std::uint32_t left = r.get<std::uint32_t>(); left > 0; --left) queue_.push_back({r.get<std::uint32_t>(), 1});
+    active_ = {r.get<std::uint32_t>(), 0};
+    if (active_.id == kNone) return;
+    active_.request = r.get<bool>() ? 1 : 0;
+    r.list(searchGrid_.blocked);
+    r.list(searchGrid_.extra);
+    search_.load(r);
+}
+
 } // namespace throng::village
