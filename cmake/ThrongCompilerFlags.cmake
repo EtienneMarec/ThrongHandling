@@ -1,7 +1,7 @@
 # Compiler flags shared by every target of the project.
 #
 # The same flags apply to every simulation version, so that no version gets an unfair advantage.
-# Floating-point flags are part of the determinism contract (see CLAUDE.md):
+# Floating-point flags are part of the determinism contract (see docs/steps.md):
 #   - MSVC: /fp:precise without /fp:contract, so no FMA contraction and no reassociation.
 #   - GCC/Clang: -ffp-contract=off, and never -ffast-math.
 
