@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -2971,10 +2972,64 @@ def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in checks)
 
 
+def card_clock(*args: str | int) -> str:
+    """The clock of the NVIDIA card (MHz) in the middle of a run of its own, not timed. Empty without nvidia-smi."""
+    smi = shutil.which("nvidia-smi")
+    if not smi:
+        return ""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(gpu, *args)
+        time.sleep(7)
+        out = subprocess.run([smi, "--query-gpu=clocks.sm", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.strip()
+        running.result()
+    return out.splitlines()[0] if out else ""
+
+
+def step_c4p(info: dict, quick: bool, valid: bool) -> bool:
+    """The processor and the graphics card at the pace of a game, 60 ticks per second: the card slows down when it waits. No criterion."""
+    raw, out_dir = fresh_dirs("c4p")
+    runs, ticks, warmup = (1, 600, 60) if quick else (5, 600, 60)
+    sizes = [1_000, 16_000, 64_000, 100_000, 200_000, 400_000, 800_000, 1_600_000]
+    kinds = {"simd, 1 thread": 100_000, "simd, 6 threads": 800_000, "gpu-read": 1_600_000, "gpu-late": 1_600_000}  # and the most agents measured
+    points = [(name, n) for name, most in kinds.items() for n in (sizes if not quick else (16_000, 400_000)) if n <= most]
+    for r in range(runs):
+        for k in range(len(points)):
+            at = (k + r * len(points) // runs) % len(points)
+            name, n = points[at]
+            args = ("--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, "--pace", 60, "--ticks-csv", raw / f"{at}_r{r}.csv", "--summary-csv", raw / f"{name.split(',')[0]}_{at}.csv", "--label", r)
+            if name.startswith("simd"):
+                threads = 1 if "1" in name else 6
+                bench("--impl", "simd", "--threads", threads, *args, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+            elif gpu("--traffic", GPU_VERSIONS[name], *args)[0] != 0:
+                raise RuntimeError("throng_gpu failed")
+    rows = []
+    for at, (name, n) in enumerate(points):
+        s = stats.tick_stats([int(row["ns"]) for r in range(runs) for row in csv.DictReader((raw / f"{at}_r{r}.csv").open(newline=""))])
+        on_card = not name.startswith("simd")
+        mine = list(csv.DictReader((raw / f"{name.split(',')[0]}_{at}.csv").open(newline="")))
+        clock = card_clock("--traffic", GPU_VERSIONS[name], "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, "--pace", 60) if on_card else ""
+        rows.append({"version": name, "agents": n, "runs": runs, "ticks_per_run": ticks, "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1), "max_us": round(s.max_us, 1),
+                     "card_median_us": round(median_of([float(row["card_median_us"]) for row in mine]), 1) if on_card else "", "card_clock_mhz": clock})
+    write_csv(out_dir / "paced.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    lines = ["# Track C4: at the pace of a game", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"Same crowd as in [the other report](../c4c/report.md), but one tick starts every 1/60 s, and nothing else runs in between. {runs} run(s) of {ticks} ticks, all pooled. "
+              "The clock is read once, in a run of its own.", "",
+              "| Version | Agents | Median | p99 | Longest | Median on the card | Clock of the card | Fits in 4 ms |", "|---|---:|---:|---:|---:|---:|---:|---|",
+              *[f"| {r['version']} | {r['agents']:,} | {r['median_us'] / 1000:.3f} ms | {r['p99_us'] / 1000:.3f} ms | {r['max_us'] / 1000:.2f} ms | "
+                f"{'' if r['card_median_us'] == '' else format(r['card_median_us'] / 1000, '.3f') + ' ms'} | {r['card_clock_mhz'] and r['card_clock_mhz'] + ' MHz'} | "
+                f"{'yes' if r['p99_us'] <= BUDGET_US else 'no'} |" for r in rows], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5p": step_c5p, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5p": step_c5p, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c, "c4p": step_c4p}
 
 
 def main() -> int:

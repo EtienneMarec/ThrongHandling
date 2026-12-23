@@ -1,5 +1,6 @@
 #include "bench/bench.h"
 
+#include "bench/pacer.h"
 #include "bench/scene_metrics.h"
 #include "core/clock.h"
 #include "core/fingerprint.h"
@@ -76,7 +77,11 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     auto sim = make(o.impl, o, o.run, err);
     if (!sim) return 2;
 
-    for (std::uint32_t t = 0; t < o.warmup; ++t) sim->step();
+    Pacer pacer(o.pace);
+    for (std::uint32_t t = 0; t < o.warmup; ++t) {
+        pacer.wait();
+        sim->step();
+    }
 
     JobSystem* traced = nullptr;
     std::vector<std::size_t> firstPhase;
@@ -127,6 +132,7 @@ int runBench(const Options& o, std::ostream& out, std::ostream& err) {
     }
 
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
+        pacer.wait();
         const std::int64_t start = nowNs();
         sim->step();
         tickNs[t] = nowNs() - start;

@@ -77,6 +77,7 @@ std::string usage() {
            "  --stroll-report       track C5: a stroll- version (astar, groups, followers, streets, fields, cache, hops,\n"
            "                        mixed, one-place): searches, trips, groups, times; --ticks-csv: where people were\n"
            "  --stroll-draw D       other trips in the same city (default 0)\n"
+           "  --pace HZ             start HZ ticks per second, as in a game (default 0: one after the other)\n"
            "  --sense-report        track B2: who sees thieves and hears shouts from noon, for --ticks ticks, with several\n"
            "                        budgets of rays, against the truth\n"
            "  --sense-cost          track B2: its times, with --sense-thieves (100), --sense-rays per tick (1000) and\n"
@@ -204,6 +205,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--trade-lived") o.tradeLived = true;
         else if (a == "--stroll-report") o.strollReport = true;
         else if (a == "--stroll-draw") ok = number(o.strollDraw);
+        else if (a == "--pace") ok = number(o.pace) && o.pace <= 1000;
         else if (a == "--sense-report") o.senseReport = true;
         else if (a == "--sense-cost") o.senseCost = true;
         else if (a == "--sense-thieves") ok = number(o.senseThieves);

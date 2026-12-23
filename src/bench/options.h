@@ -63,6 +63,7 @@ struct Options {
     // Track C5: passers-by, a stroll- version, for --ticks ticks after --warmup; --ticks-csv: where people were, in squares of 6 m.
     bool strollReport = false;
     std::uint32_t strollDraw = 0; // other trips in the same city
+    std::uint32_t pace = 0;       // ticks per second, as in a game; 0: one after the other
     // Track B2: who sees a thief or hears a shout, for --ticks ticks from noon.
     bool senseReport = false, senseCost = false; // every budget and order against the truth; time of one of them
     std::uint32_t senseThieves = 100, senseRays = 1000;

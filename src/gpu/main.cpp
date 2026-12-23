@@ -1,5 +1,6 @@
 // throng_gpu: measures the crowd on the graphics card (gpu_crowd.h), or compares its bits with the AVX2 version at every tick (--verify).
 
+#include "bench/pacer.h"
 #include "core/clock.h"
 #include "core/fingerprint.h"
 #include "core/stats.h"
@@ -8,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <chrono>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -18,7 +18,6 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 using namespace throng;
@@ -101,16 +100,11 @@ int verify(const Arguments& a) {
 }
 
 int measure(const Arguments& a) {
-    using Clock = std::chrono::steady_clock;
     gpu::Crowd crowd(a.scenario, a.options);
     std::vector<std::int64_t> tick(a.ticks), card;
-    auto next = Clock::now();
+    Pacer pacer(a.pace);
     for (std::uint32_t t = 0; t < a.warmup + a.ticks; ++t) {
-        if (a.pace > 0) {
-            next += std::chrono::nanoseconds(1'000'000'000 / a.pace);
-            std::this_thread::sleep_until(next - std::chrono::milliseconds(2));
-            while (Clock::now() < next) {}
-        }
+        pacer.wait();
         const std::int64_t start = nowNs();
         crowd.step();
         const std::int64_t end = nowNs();
