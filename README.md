@@ -381,7 +381,7 @@ python tools/run_all.py --quick --allow-busy # short check of the pipeline, not 
 
 It refuses to measure on battery or when the processor is already busy (more than 10 %). Times are given as median and p99 over
 several runs; the machine, its load and the commit are stored next to each result. [docs/measurement.md](docs/measurement.md) has the
-rules.
+rules. The steps `c3` and `c3c` need Unreal Engine 5.8 ([how to build](engine/unreal/README.md)) and are skipped without it.
 
 ## Repository
 
@@ -391,6 +391,7 @@ rules.
 | `src/sim` | every version of the simulation; no window, no system code |
 | `src/bench` | the headless program that measures |
 | `src/gpu` | the crowd on the graphics card, with its own program that measures |
+| `engine/unreal` | the open ground in Unreal's Mass Entity, with [the same bits](results/c3/report.md); not timed yet |
 | `src/app`, `src/web` | the window and the web page |
 | `tests` | doctest tests: same bits, paths, walls, avoidance, village |
 | `tools` | measurements, figures, videos |

@@ -1500,7 +1500,7 @@ The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per c
 
 Unreal Engine 5.8.4, Shipping build. Storage, queries and threads come from Mass; the arithmetic is the header of this repository. No official time yet.
 
-- **The bits are the ones of the AVX2 version** at every tick, on 1 and 6 threads (16,000 agents, 300 ticks, 3 seeds). Two conditions: `/fp:precise` for the module, since
+- **The bits are the ones of the AVX2 version** at every tick, on 1 and 6 threads (16,000 agents, 300 ticks, 3 seeds, `results/c3`). Two conditions: `/fp:precise` for the module, since
   a game is compiled with `/fp:fast` by default, and the neighbors added by number. Without the second one, the bits differ from the first tick.
 - **Without cooked content the program does not start.** The engine reads assets of its own before any code of the project can run, even with every plugin off.
   Running earlier fails too: its types are not registered yet. Cooking an empty map takes 5 minutes.
