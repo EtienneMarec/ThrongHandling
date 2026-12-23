@@ -13,7 +13,7 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
 [tell each other what they saw](#they-talk), [trade](#they-trade) and [notice thieves](#they-look-around), then [ten such villages, 100,000 people](#100000-people).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -201,6 +201,39 @@ hour of arrival.
 - **No hitch when the player arrives**: at most 1.77 ms for a tick where 10,000 people get their bodies back ([full report](results/c1c/report.md)).
 - **The whole world fits in 17 MB**, 50 bytes per person plus the maps. Loaded again, on another number of threads, it goes on with the same bits until
   the end of the day ([full report](results/c2/report.md)).
+
+### Passers-by
+
+A street needs people who go somewhere, not people who each deserve the shortest path. Seven ways to search less, against one search for each trip:
+10,000 people, 100 places, five cities.
+
+[![Passers-by](results/figures/strolls.png)](results/figures/strolls.mp4)
+
+*Click for the video. Orange walks in a group, blue follows a stranger, light gray walks alone.*
+
+| | Searches | Same places as with searches (1.5 allowed) |
+|---|---:|---:|
+| **Paths found before, stored** | **9.7 times fewer** | **1.15** |
+| Behind a stranger for a while | 1.06 times fewer | 1.25 |
+| Groups of 2 to 5 | 1.6 times fewer | 2.05 |
+| Groups, strangers and stored paths | 4.7 times fewer | 2.04 |
+| A flow field for each place | none | 2.08 |
+| A table of crossroads | none | 8.65 |
+| A street at random | none | 11.48 |
+
+*1 is what separates two draws of the trips in the same city.*
+
+- **Only stored paths pass every criterion** ([full report](results/c5/report.md)). Together with groups they do worse: someone who loses their group
+  searches for a way to a person who moves, and no stored path leads there.
+- **Fewer searches do not shorten the worst tick**: 4.79 ms at p99 instead of 4.75. One long search is enough to fill a tick up to its limit, 20,000 cells.
+- **They allow a lower limit.** With 2,500 cells per tick, 1.87 ms at p99 on 6 threads, and a path waited for 0.33 s at p99. With a search for each trip,
+  the wait goes beyond a minute ([full report](results/c5p/report.md)). The limit must grow with the city: this one is too low for 20,000 people.
+
+Limits: groups and strangers miss the savings asked before the first run (2 and 1.3 times); in this crowd, 2 was the best case for groups. The video shows the
+mix of the three, which is not the best of them.
+
+Read before writing this part: G. Pentheny, *Advanced Techniques for Robust, Efficient Crowds* (Game AI Pro 2, 2015); F. Cournoyer, *Massive Crowd on
+Assassin's Creed Unity: AI Recycling* (GDC 2015); *Helping It All Emerge: Managing Crowd AI in Watch Dogs 2* (GDC 2017).
 
 ## How it works
 

@@ -1448,6 +1448,29 @@ know where to go, compared on the number of searches, the places where people ar
   per tick. What stored paths really allow is a smaller cut. With 2,500 cells per tick (seed 101, 10,000 people), a path is waited for 0.35 s at p99 with
   stored paths; with a search for each trip the line never stops growing (3,261 people after five minutes).
 
+The official runs (`results/c5`, `results/c5c`, commit a7aa7a1, seeds 1 to 5). Same bits on 1, 2 and 6 threads, nobody in a wall, the control fails as it
+must. Only the stored paths pass every criterion:
+
+| Way | Searches | Same places (1.5 allowed) | Verdict |
+|---|---:|---:|---|
+| stored paths | ÷9.7 | 1.15 | passes |
+| behind a stranger | ÷1.06 | 1.25 | too few searches saved |
+| groups | ÷1.62 | 2.05 | too few searches saved, not quite the same places |
+| a field per place | 0 | 2.08 | not quite the same places |
+| groups, strangers and stored paths | ÷4.7 | 2.04 | not quite the same places |
+| tables of crossroads | 0 | 8.65 | other places, trips 11 % longer |
+| streets at random | 0 | 11.48 | other places |
+
+- **Together is worse than stored paths alone**: a member who loses the group searches for a way to the first one, who moves; no stored path leads there.
+- The hypothesis on the fields was wrong: a field only knows eight directions, trips are 2 % longer and take
+  slightly other streets.
+- **The cost** (`results/c5c`, idle, 6 threads, 10,000 people): p99 of 4.75 ms with a search for each trip, 4.79 ms with stored paths, 1.53 ms with fields.
+  The hypothesis "the way weighs little next to ORCA" holds for the median (0.37 ms of 1.60) and is wrong for the p99.
+- **With 2,500 cells per tick** (`results/c5p`): stored paths, 1.87 ms at p99 and 0.33 s of wait at p99. With a search for each trip, 77 s of wait at the
+  median. The cut must follow the size of the city: with 20,000 people the line of the first minutes is still there five minutes later (5,156 people), and
+  40,000 people need 4,340 cells per tick.
+- With 40,000 people and 20,000 cells per tick, a search for each trip is hopeless: 81 s of wait at the median. Stored paths: no wait, 0.1 s at p99, for 190 MB.
+
 ## 2026-12-23 — Track C4: the crowd on the graphics card
 
 The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per cell, prefix sum, sort by cell, update.

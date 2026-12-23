@@ -114,6 +114,7 @@ Can ten villages, 100,000 people, live in the same 4 ms when only the one around
 |---|---|---|---|
 | C1 | Villages without bodies, which get them back when the player comes | the criteria of B1, every activity within 10 % of the full village; p99 of at most 4 ms, no longer tick when a village changes | done (`results/c1`, `results/c1c`): 2.6 % away at worst; 0.54 ms at p99 on 6 threads, 1.77 ms for the longest change |
 | C2 | The whole world saved in a file, and loaded | same bits until the end of the day, at most 100 bytes per person | done (`results/c2`): six moments, 0 tick different, 47 to 50 bytes per person without the maps, 40 ms at most to make a save |
+| C5 | Passers-by who do not all search for a path: groups, strangers to follow, stored paths, fields, tables, streets at random | searches divided by 2, 1.3 or 5, or none; people in the same places, trips of the same length | done (`results/c5`, `results/c5c`, `results/c5p`): stored paths pass everything, 9.7 times fewer searches; the six others fail one criterion at least; 1.87 ms at p99 for 10,000 people on 6 threads with 2,500 cells searched per tick |
 
 ## Determinism
 
