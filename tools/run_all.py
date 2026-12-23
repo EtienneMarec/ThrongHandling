@@ -2850,7 +2850,16 @@ def step_c5v(info: dict, quick: bool, valid: bool) -> bool:
     raw.mkdir(parents=True)
     bench("--impl", "stroll-mixed", "--stroll-report", "--agents", 10_000, *STROLL_WORLD, "--seed", 1, "--threads", 6, "--warmup", 1800 if quick else 10_800, "--ticks", 60 * (2 if quick else 20),
           "--frames-bin", raw / "people.bin", "--positions-every", 60 // door_video.FPS)
-    door_video.encode(stroll_video.frames(raw / "people.bin", searches), (raw if quick else FIGURES) / "strolls.mp4", crf=28)
+    figures = raw if quick else FIGURES
+
+    def frames():
+        for i, img in enumerate(stroll_video.frames(raw / "people.bin", searches)):
+            if i == 12 * door_video.FPS or (quick and i == 0):
+                img.save(figures / "strolls.png", optimize=True)
+            yield img
+
+    door_video.encode(frames(), figures / "strolls.mp4", crf=28)
+    (raw / "people.bin").unlink()
     return True
 
 
