@@ -1290,3 +1290,18 @@ Tuning seeds only, 10,000 people, from 4:00 to 6:00 of the next day:
   the random control, whose choice did not change, is 4 % slower too.
 - 14 ns per decision for the state machine, 37 for the tree, 35 for the utility AI, 140 ns to find the candidates: the conclusions of the first
   measurement stand.
+
+## 2026-12-23 — Track B3d: what it costs that 10,000 people talk, on an idle machine
+
+`results/b3d/report.md`, commit 501bb1b, load of 6.3 % before, the day of B1e for the utility AI with the conversations in the tick, three runs.
+
+- **p99 of 0.016 ms on 6 threads, 0.022 ms in the worst hour, for 0.4 ms allowed**; the longest tick of the day spends 0.32 ms on it. The whole
+  tick has a p99 of 0.79 to 0.89 ms; without the talk it was 0.89 ms (`results/b1e`), so the talk is lost in the noise of the measurement.
+- **Trying every rule is enough**: with 158 rules and at most 20 lines per tick, the bits of B3a change nothing one can see (0.016 against 0.014 ms).
+  They would matter for thousands of rules only.
+- On one thread: 0.020 ms at p99, out of 3.32 ms for the tick.
+- The window can now ask someone what they know (`--talk`): the panel shows their news, and the chain of those who told it, back to the one who
+  saw it. It is read from the memories of the people alone; when one of them has forgotten, the chain stops there and says so.
+- Conversations are no longer cut: a goodbye never follows a question or a piece of news. They have 5 to 8 lines, and end with a complete exchange.
+- Dropped: drawing the news to tell among 300 minutes of importance instead of 60, to hear less about accidents. 41 % of the tellings before and after,
+  on the seeds 101 and 103: people know few things at a time, and an accident in a workshop has many witnesses.

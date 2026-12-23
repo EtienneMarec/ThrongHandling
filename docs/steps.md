@@ -101,7 +101,7 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 | B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | done (`results/b3a`): same rule everywhere; 0.52 µs at worst among 10,000 rules, cold caches; trying all of the 200 rules takes 1.25 µs |
 | B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | done (`results/b3b`): 0 false line out of 44,495 about an event, five seeds; the checker catches both controls; same bits on 2, 4 and 6 threads |
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | built, met on the tuning seeds; official run once the lines have been read |
-| B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | to do |
+| B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | done (`results/b3d`, `--talk` in the window): p99 of 0.016 ms for the talking, 0.022 ms in the worst hour, 0.79 to 0.89 ms for the whole tick |
 
 ## Determinism
 
