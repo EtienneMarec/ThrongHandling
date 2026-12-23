@@ -28,12 +28,12 @@ SERIES = {
     "soa": "#00b894",
     "simd": "#f2a600",
     "parallel": "#6a4ce2",
-    # Track C4
+    # The same crowd on the graphics card
     "1 thread": "#f2a600",
     "6 threads": "#6a4ce2",
     "laptop card": "#257de0",
     "integrated chip": "#f47230",
-    # Track C3
+    # The same crowd in Mass Entity
     "no engine": "#6a4ce2",
     "Mass, sorted grid": "#f47230",
     "positions copied": "#00b894",
@@ -127,8 +127,12 @@ def p99_vs_agents(
     title: str,
     subtitle: str,
     out: Path,
+    lift: dict[str, float] | None = None,
 ) -> None:
-    """p99 tick time against agent count, one line per implementation, in its fixed SERIES color."""
+    """p99 tick time against agent count, one line per implementation, in its fixed SERIES color.
+
+    `lift` moves a name up by some points, where it would hide another line.
+    """
     fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
     _style(ax)
     first = min(r["agents"] for rows in series.values() for r in rows)
@@ -143,7 +147,7 @@ def p99_vs_agents(
         color = SERIES.get(impl, "#257de0")
         ax.plot(n, p99, color=color, linewidth=2, marker="o", markersize=6, markeredgecolor="white",
                 markeredgewidth=1.5)
-        ax.annotate(impl, (n[-1], p99[-1]), xytext=(8, 0), textcoords="offset points", color=TEXT_PRIMARY,
+        ax.annotate(impl, (n[-1], p99[-1]), xytext=(8, (lift or {}).get(impl, 0)), textcoords="offset points", color=TEXT_PRIMARY,
                     fontsize=9, va="center", bbox=label_box)
 
     ax.set_xlabel("agents", color=TEXT_SECONDARY, fontsize=10)
@@ -335,6 +339,39 @@ def agents_in_budget(rows: list[tuple[str, float | None, float | None]], title: 
     ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9, x=0)
     ax.legend(handles=handles, loc="upper right", frameon=False, fontsize=9, labelcolor=TEXT_PRIMARY)
     fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def world_ticks(rows: list[tuple[str, float, float, float]], budget_us: float, title: str, subtitle: str, out: Path) -> None:
+    """One row per world: median, p99 and longest tick on the same line, light to dark, against the budget."""
+    shades = (("median", "#9cc3f0"), ("p99", "#257de0"), ("longest", "#0b2f5c"))
+    fig, ax = plt.subplots(figsize=(9, 1.9 + 0.5 * len(rows)), dpi=150)
+    ax.xaxis.grid(True, which="major", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(REFERENCE)
+    ax.tick_params(colors=TEXT_SECONDARY, labelsize=9, length=0)
+    ax.axvline(budget_us / 1000, color=REFERENCE, linewidth=1.2, linestyle=(0, (4, 3)))
+    ax.text(budget_us / 1000 - 0.05, -0.62, f"budget {budget_us / 1000:g} ms", color=TEXT_SECONDARY, fontsize=9, ha="right", va="center")
+    for y, (_, *times) in enumerate(rows):
+        ax.plot([times[0] / 1000, times[-1] / 1000], [y, y], color=GRID, linewidth=2, zorder=1)
+        for value, (_, shade) in zip(times, shades):
+            ax.plot([value / 1000], [y], marker="o", markersize=9, color=shade, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
+            ax.annotate(f"{value / 1000:.2f}", (value / 1000, y), xytext=(0, 9), textcoords="offset points", ha="center", color=TEXT_PRIMARY, fontsize=8)
+    ax.set_yticks(range(len(rows)), [row[0] for row in rows])
+    for label in ax.get_yticklabels():
+        label.set_color(TEXT_PRIMARY)
+    ax.set_ylim(len(rows) - 0.5, -0.9)
+    ax.set_xlim(0, None)
+    ax.set_xlabel("time of a tick (ms)", color=TEXT_SECONDARY, fontsize=10)
+    handles = [plt.Line2D([], [], linestyle="none", marker="o", markersize=8, color=shade, label=name) for name, shade in shades]
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    fig.text(0.02, 0.86, subtitle, ha="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.99, 0.99), frameon=False, fontsize=9, labelcolor=TEXT_PRIMARY, ncols=3)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)

@@ -1,6 +1,6 @@
 # Track C5: passers-by with a smaller budget of searches
 
-Commit ad35ed9, 2026-12-23T09:48:38, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 2.4 %. Same world as in [the first cost report](../c5c/report.md), but 2,500 cells searched per tick at most instead of 20,000; 3,600 ticks after 18,000, median of 3 run(s).
+Commit ad35ed9, 2026-12-23T09:48:38, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 2.4 %. Same world as in [the first cost report](../c5c/report.md), but 2,500 cells searched per tick at most instead of 20,000; 3,600 ticks after 18,000, median of 3 runs.
 
 | People | Threads | Version | Knowing where to go, p99 | Whole tick, median | p99 | Longest | Wait for a path, median | p99 | Still waiting at the end | Fits in 4 ms |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---|

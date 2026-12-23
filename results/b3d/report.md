@@ -1,6 +1,6 @@
 # Track B3d: what it costs that 10,000 people talk
 
-Commit 501bb1b, 2026-12-23T01:55:28, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 6.3 %. 10,000 people, seed 1, utility AI, levels of detail of results/b1e, 172,800 ticks from 6:00, median of 3 run(s). Talk: conversations, events, witnesses, memories and relations, with the 158 rules of data/talk_rules.txt.
+Commit 501bb1b, 2026-12-23T01:55:28, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 6.3 %. 10,000 people, seed 1, utility AI, levels of detail of results/b1e, 172,800 ticks from 6:00, median of 3 runs. Talk: conversations, events, witnesses, memories and relations, with the 158 rules of data/talk_rules.txt.
 
 | Whole day | Threads | Tick, median | Tick, p99 | Talk, median | Talk, p99 | Talk, longest tick | Worst hour, p99 of the talk |
 |---|---:|---:|---:|---:|---:|---:|---:|

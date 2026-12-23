@@ -1,6 +1,6 @@
 # Track B5: villages that trade
 
-10 villages of 10,000 people, 100 days, 5 seed(s), the first 10 days not counted. Everybody works eight hours and has three meals. Counts, not times: valid on a busy machine. Commit f0b39a6, 2026-12-23T05:05:13.
+10 villages of 10,000 people, 100 days, 5 seeds, the first 10 days not counted. Everybody works eight hours and has three meals. Counts, not times: valid on a busy machine. Commit f0b39a6, 2026-12-23T05:05:13.
 
 | Check | Result | Detail |
 |---|---|---|

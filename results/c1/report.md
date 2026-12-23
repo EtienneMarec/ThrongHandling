@@ -1,6 +1,6 @@
 # Track C1: a village that nobody watches
 
-10,000 people, utility AI, 5 seed(s). Full: bodies everywhere, no levels of detail. Never watched: no bodies, a trip is an hour of arrival, decisions every 120 ticks. Watched every other 2 hours: one, then the other, with levels of detail when watched. Counts, not times: valid on a busy machine. Commit f0b39a6, 2026-12-23T05:05:13.
+10,000 people, utility AI, 5 seeds. Full: bodies everywhere, no levels of detail. Never watched: no bodies, a trip is an hour of arrival, decisions every 120 ticks. Watched every other 2 hours: one, then the other, with levels of detail when watched. Counts, not times: valid on a busy machine. Commit f0b39a6, 2026-12-23T05:05:13.
 
 | Check | Result | Detail |
 |---|---|---|

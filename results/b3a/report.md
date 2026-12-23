@@ -1,6 +1,6 @@
 # Track B3a: finding the line to say
 
-Commit 6c4a4ac, 2026-12-23T01:16:14, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 3.2 %. One thread, median of 3 run(s), each with other made-up rules of 1 to 8 criteria on 31 facts.
+Commit 6c4a4ac, 2026-12-23T01:16:14, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 3.2 %. One thread, median of 3 runs, each with other made-up rules of 1 to 8 criteria on 31 facts.
 
 Time to find one line, the slower of two kinds of contexts: at random, or made to fit a rule. Cold: 32 lines in a row after the caches were emptied, as in a tick that did everything else before.
 

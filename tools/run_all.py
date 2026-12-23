@@ -171,6 +171,11 @@ def short_cpu(name: str) -> str:
     return m.group(1) if m else name
 
 
+def plural(n: int, noun: str) -> str:
+    """'1 seed', '5 seeds'."""
+    return f"{n:,} {noun}{'' if n == 1 else 's'}"
+
+
 def write_csv(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
@@ -930,16 +935,8 @@ def step5(info: dict, quick: bool, valid: bool) -> bool:
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
     suffix = "" if valid else NOT_A_RESULT
-    sub_common = f"{runs} run{'s' if runs > 1 else ''} · {short_cpu(info['cpu'])}" + suffix
-    plot.lines(
-        {name: [(r["side_m"], r["median_us"]) for r in nav_rows if r["method"] == name] for _, _, name in PATH_METHODS},
-        plot.PATH_SERIES, "side of the city (m)", "median time per request", lambda v, _p: f"{v:g} m", plot._ms_label,
-        title="Step 5 · cost of one path request, by size of the city",
-        subtitle="A*: one route · HPA*: one route, clusters of 16 cells · flow field: one whole field, shared by "
-                 "every agent going there · " + sub_common,
-        out=FIGURES / "step5_request_cost.png",
-        note="HPA* also builds its abstract graph once per city (setup, not shown): see results/step5/report.md.",
-    )
+    sub_common = f"{plural(runs, 'run')} · {short_cpu(info['cpu'])}" + suffix
+    request_figure(nav_rows, sub_common)
     big = agents[-1]
     one_tick = 1 / 60.0
     plot.lines(
@@ -1485,8 +1482,56 @@ def step7(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+def request_figure(rows: list[dict], conditions: str) -> None:
+    """Step 5: the cost of one path request."""
+    plot.lines(
+        {name: [(float(r["side_m"]), float(r["median_us"])) for r in rows if r["method"] == name] for _, _, name in PATH_METHODS},
+        plot.PATH_SERIES, "side of the city (m)", "median time per request", lambda v, _p: f"{v:g} m", plot._ms_label,
+        title="Cost of one path request, by size of the city",
+        subtitle="A*: one route · HPA*: one route, clusters of 16 cells · flow field: one whole field, shared by "
+                 "every agent going there · " + conditions,
+        out=FIGURES / "step5_request_cost.png",
+        note="HPA* also builds its abstract graph once per city (setup, not shown): see results/step5/report.md.",
+    )
+
+
+def world_figure(rows: list[dict], out: Path) -> None:
+    """Track C1: the ticks of ten villages, with bodies around the player or everywhere."""
+    plot.world_ticks([(f"{r['what']}\n{int(r['people']):,} people, {plural(int(r['threads']), 'thread')}", *(float(r[f"tick_{k}_us"]) for k in ("median", "p99", "max"))) for r in rows],
+                     BUDGET_US, "100,000 people, with and without bodies", "Time of a tick over a whole day, the player goes from village to village", out)
+
+
+def p99_points(rows: list[dict], version: str) -> list[dict]:
+    return [{"agents": int(r["agents"]), "p99_us": float(r["p99_us"])} for r in rows if r["version"] == version]
+
+
+def gpu_figure(rows: list[dict], out: Path) -> None:
+    """Track C4: the same crowd on the processor and on the graphics cards."""
+    chip = next((r["version"] for r in rows if r["version"].startswith("gpu-read, ") and "corrections" not in r["version"] and "60 ticks" not in r["version"]), "")
+    drawn = {"1 thread": "simd, 1 thread", "6 threads": "simd, 6 threads", "laptop card": "gpu-read", "integrated chip": chip}
+    plot.p99_vs_agents({label: points for label, name in drawn.items() if (points := p99_points(rows, name))}, BUDGET_US, "The same crowd, on the processor and on the graphics card",
+                       f"p99 of a tick, positions and velocities read back by the processor · same bits everywhere · {plural(int(rows[0]['runs']), 'run')}", out)
+
+
+def mass_figure(rows: list[dict], out: Path) -> None:
+    """Track C3: the same crowd in Mass Entity and without an engine."""
+    drawn = {"no engine": "simd, 6 threads", **{name.replace("Mass, hash grid, ", ""): f"{name}, 6 threads" for name in MASS_VERSIONS}}
+    plot.p99_vs_agents({label: p99_points(rows, name) for label, name in drawn.items()}, BUDGET_US, "The same crowd, with and without Unreal's Mass Entity",
+                       f"p99 of a tick on 6 threads · same bits everywhere · {plural(int(rows[0]['runs']), 'run')}", out, lift={"positions copied": 14})
+
+
 def step8(info: dict, quick: bool, valid: bool) -> bool:
-    """The chart of the project and those of step 4, redrawn from the versioned CSVs. Measures nothing."""
+    """The chart of the project and the others that the versioned CSVs are enough to redraw. Measures nothing."""
+    def versioned(file: str) -> list[dict]:
+        return list(csv.DictReader((RESULTS / file).open(newline="", encoding="utf-8")))
+
+    requests = versioned("step5/requests.csv")
+    step5_info = json.loads((RESULTS / "step5" / "machine.json").read_text(encoding="utf-8"))
+    request_figure(requests, f"{plural(int(requests[0]['runs']), 'run')} · {short_cpu(step5_info['cpu'])}")
+    for draw, file, figure in ((world_figure, "c1c/ticks.csv", "c1_world.png"), (gpu_figure, "c4c/cost.csv", "c4_gpu.png"), (mass_figure, "c3c/cost.csv", "c3_mass.png")):
+        if (RESULTS / file).exists():
+            draw(versioned(file), FIGURES / figure)
+
     step4_rows = [{**r, "threads": int(r["threads"]), "agents": int(r["agents"]), "median_us": float(r["median_us"]),
                    "p99_us": float(r["p99_us"])}
                   for r in csv.DictReader((RESULTS / "step4" / "summary.csv").open(newline="", encoding="utf-8"))]
@@ -1851,7 +1896,7 @@ def step_b1e(info: dict, quick: bool, valid: bool) -> bool:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
               f"measuring {info['cpu_load_before_percent']} %. {agents:,} people, seed 1, levels of detail of step 7 (every 4 ticks "
-              f"beyond {near} m, without looking at the others beyond {far} m), {ticks:,} ticks from 6:00, median of {runs} run(s).", "",
+              f"beyond {near} m, without looking at the others beyond {far} m), {ticks:,} ticks from 6:00, median of {plural(runs, 'run')}.", "",
               *table, "", "Decisions: needs, search for a place, choice and reservations of a tick, about a thirtieth of the people.", "",
               *each, "", f"The same {agents:,} situations, met by the state machine at {len(hours)} hours, on one thread, already in the "
               "cache. The search for candidates is the same for all.", "",
@@ -1904,7 +1949,7 @@ def step_b3a(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
-              f"measuring {info['cpu_load_before_percent']} %. One thread, median of {runs} run(s), each with other made-up rules of 1 to 8 "
+              f"measuring {info['cpu_load_before_percent']} %. One thread, median of {plural(runs, 'run')}, each with other made-up rules of 1 to 8 "
               "criteria on 31 facts.", "",
               "Time to find one line, the slower of two kinds of contexts: at random, or made to fit a rule. Cold: 32 lines in a row after "
               "the caches were emptied, as in a tick that did everything else before.", "",
@@ -1960,7 +2005,7 @@ def step_b3c(info: dict, quick: bool, valid: bool) -> bool:
          f"{sum(map(faults, days))} of {about:,} lines about an event, {total:,} lines in all"),
         ("the checker catches people who know everything", int(knowing["unknown"]) > 0, f"{int(knowing['unknown']):,} false lines found"),
         ("the checker catches one false memory, and blames nobody else", int(planted["planted_faults"]) > 0 and int(planted["planted_faults"]) == faults(planted),
-         f"{planted['planted_faults']} false line(s) of that person, {faults(planted) - int(planted['planted_faults'])} of others"),
+         f"{plural(int(planted['planted_faults']), 'false line')} of that person, {faults(planted) - int(planted['planted_faults'])} of others"),
         ("at every tick, a conversation is between two people using the same object, and nobody is in two", all(int(r["bad_conversations"]) == 0 for r in rows),
          f"{sum(int(r['bad_conversations']) for r in rows)} faults"),
         ("same day with the three ways to find a line, on 2, 4 and 6 threads (seed 1)", all(r["talk_state"] == days[0]["talk_state"] for r in others), ""),
@@ -1985,7 +2030,7 @@ def step_b3c(info: dict, quick: bool, valid: bool) -> bool:
                             ("enemies", "part of them who avoid each other", "{:.2f}")]:
         table.append(f"| {name} | " + " | ".join(text.format(float(r[key])) for r in days) + " |")
     lines = ["# Track B3c: relations, and lines written by hand", "",
-             f"{agents:,} people, utility AI, levels of detail of results/b1g, {len(seeds)} seed(s), from 4:00 to 6:00 of the next day, one event a day for 20 people, {int(days[0]['texts'])} texts. "
+             f"{agents:,} people, utility AI, levels of detail of results/b1g, {plural(len(seeds), 'seed')}, from 4:00 to 6:00 of the next day, one event a day for 20 people, {int(days[0]['texts'])} texts. "
              f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
              "The checker never reads the memories: it works out who may know what from the positions, the events and who said what to whom.", "",
              "| Check | Result | Detail |", "|---|---|---|",
@@ -2046,7 +2091,7 @@ def step_b3d(info: dict, quick: bool, valid: bool) -> bool:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
               f"measuring {info['cpu_load_before_percent']} %. {agents:,} people, seed 1, utility AI, levels of detail of results/b1e, {ticks:,} ticks from "
-              f"6:00, median of {runs} run(s). Talk: conversations, events, witnesses, memories and relations, with the {parse_rule_count()} rules of "
+              f"6:00, median of {plural(runs, 'run')}. Talk: conversations, events, witnesses, memories and relations, with the {parse_rule_count()} rules of "
               "data/talk_rules.txt.", "", *table, "",
               "The tick holds the talk. The worst hour was not in the criterion, which only says \"p99\": it is asked here too.", "",
               "| Criterion, fixed before the runs | Result | Detail |", "|---|---|---|",
@@ -2202,7 +2247,7 @@ def step_b4(info: dict, quick: bool, valid: bool) -> bool:
 
     hours = minutes / 60
     plot.rumor_curves({name: (hours, np.median(k, axis=0)) for name, k in curves.items()}, "How far news goes",
-                      f"People who know an event, median of the events of the first day, {len(seeds)} seed(s)", FIGURES / "b4_reach.png" if not quick else raw / "reach.png")
+                      f"People who know an event, median of the events of the first day, {plural(len(seeds), 'seed')}", FIGURES / "b4_reach.png" if not quick else raw / "reach.png")
 
     honest = [done[j] for j in jobs + slipping + again + plain]
     twisted = done[controls[0]]
@@ -2215,7 +2260,7 @@ def step_b4(info: dict, quick: bool, valid: bool) -> bool:
     share = sum(int(r["slips"]) for r in slipped) / max(1, sum(int(r["news"]) for r in slipped))
     checks = [
         ("no line about something the speaker could not have learned, detail included", faults == 0, f"{faults} of {news:,} tellings"),
-        ("the checker catches a detail that nobody told", int(twisted["false_detail"]) > 0, f"{twisted['false_detail']} false line(s)"),
+        ("the checker catches a detail that nobody told", int(twisted["false_detail"]) > 0, f"{plural(int(twisted['false_detail']), 'false line')}"),
         ("without slips, the day of seed 1 is the one of results/b3c, bit for bit", quick or done[plain[0]]["talk_state"] == talked, ""),
         ("with slips, same day on 2, 4 and 6 threads", len({done[j]["talk_state"] for j in again}) == 1, ""),
         (f"one telling in {round(1 / slip)} gets the detail wrong", abs(share - slip) < 0.2 * slip, f"{share:.2%}"),
@@ -2242,7 +2287,7 @@ def step_b4(info: dict, quick: bool, valid: bool) -> bool:
     if quick:
         lines += ["**Not a result: quick run. Pipeline check only.**", ""]
     lines += [f"The conversations of results/b3c for {RUMOR_DAYS} days, from 4:00 to 6:00 after the last one, utility AI, levels of detail of results/b1g, "
-              f"{len(seeds)} seed(s). Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              f"{plural(len(seeds), 'seed')}. Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
               "Know: saw it or heard of it once, even if forgotten since. Medians over the events of the first day, each followed for 48 hours.", "",
               "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
               "## By size of the village and by number of events", "", *table, "", "![Reach](../figures/b4_reach.png)", "",
@@ -2323,7 +2368,7 @@ def step_c1(info: dict, quick: bool, valid: bool) -> bool:
     lines = ["# Track C1: a village that nobody watches", ""]
     if quick:
         lines += ["**Not a result: quick run. Pipeline check only.**", ""]
-    lines += [f"10,000 people, utility AI, {len(seeds)} seed(s). Full: bodies everywhere, no levels of detail. Never watched: no bodies, a trip is an hour of arrival, "
+    lines += [f"10,000 people, utility AI, {plural(len(seeds), 'seed')}. Full: bodies everywhere, no levels of detail. Never watched: no bodies, a trip is an hour of arrival, "
               f"decisions every {AWAY_TICKS} ticks. Watched every other 2 hours: one, then the other, with levels of detail when watched. Counts, not times: valid on a "
               f"busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
               "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
@@ -2362,6 +2407,7 @@ def step_c1c(info: dict, quick: bool, valid: bool) -> bool:
                      "switch_tick_worst_us": max(float(r["switch_tick_max_us"]) for r in mine), "memory_mb": round(memory[k])})
     write_csv(out_dir / "ticks.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    world_figure(rows, (raw if quick else FIGURES) / "c1_world.png")
 
     main_row = rows[0]
     same = len({r["final_state"] for r in ran if r["label"].split("-")[0] in ("0", "1")}) == 1
@@ -2380,7 +2426,7 @@ def step_c1c(info: dict, quick: bool, valid: bool) -> bool:
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring "
               f"{info['cpu_load_before_percent']} %. Ten villages of 10,000 people on a loop, 500 m apart, utility AI, {ticks:,} ticks from 6:00. The player goes around at "
               f"20 m/s, over the middle of every village. A village gets bodies at 150 m, loses them at 250 m; levels of detail of results/b1e around the player. "
-              f"Median of {runs} run(s); longest: over all of them. Memory: the most held by the process.", "", *table, "",
+              f"Median of {plural(runs, 'run')}; longest: over all of them. Memory: the most held by the process.", "", "![Ticks](../figures/c1_world.png)", "", *table, "",
               f"Between two villages, when nobody has a body, a tick takes {main_row['all_away_median_us'] / 1000:.2f} ms (p99 {main_row['all_away_p99_us'] / 1000:.2f} ms).", "",
               "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|",
               *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
@@ -2537,7 +2583,7 @@ def step_b5(info: dict, quick: bool, valid: bool) -> bool:
     lines = ["# Track B5: villages that trade", ""]
     if quick:
         lines += ["**Not a result: quick run. Pipeline check only.**", ""]
-    lines += [f"{villages} villages of {each:,} people, {days} days, {len(seeds)} seed(s), the first {TRADE_COUNTED} days not counted. Everybody works eight hours and has three meals. "
+    lines += [f"{villages} villages of {each:,} people, {days} days, {plural(len(seeds), 'seed')}, the first {TRADE_COUNTED} days not counted. Everybody works eight hours and has three meals. "
               f"Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
               "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
               "![Prices](../figures/b5_prices.png)", "", *table, "",
@@ -2574,7 +2620,7 @@ def step_b5c(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"Ten villages of 10,000 people, {steps:,} minutes after ten days, median of {runs} run(s). A step is a minute of the village: it runs in one tick out of 120, the others cost nothing.", "",
+              f"Ten villages of 10,000 people, {steps:,} minutes after ten days, median of {plural(runs, 'run')}. A step is a minute of the village: it runs in one tick out of 120, the others cost nothing.", "",
               "| Threads | Step, median | p99 | Longest |", "|---:|---:|---:|---:|",
               *[f"| {r['threads']} | {r['step_median_us'] / 1000:.3f} ms | {r['step_p99_us'] / 1000:.3f} ms | {r['step_max_us'] / 1000:.3f} ms |" for r in rows], "",
               "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
@@ -2650,12 +2696,12 @@ def step_b2(info: dict, quick: bool, valid: bool) -> bool:
         table.append(f"| {thieves} | {order} | {'when one has moved' if stay == '1' else 'at every tick'} | {budget if order != 'everything' else 'all'} | {median_of([float(r['rays_p50']) for r in mine]):,.0f} | "
                      f"{median_of([float(r['rays_p99']) for r in mine]):,.0f} | {c['near_s']:.2f} s | {c['far_s']:.2f} s | {c['near_missed']:.2%} | {c['far_missed']:.2%} |")
     plot.sense_curves([c for c in curves if c["thieves"] == SENSE_THIEVES and c["order"] != "everything" and c["walls_stay"] == "1"], "The same rays, spent in another order",
-                      f"10,000 people, {SENSE_THIEVES} thieves, noon to one; worst of {len(seeds)} village(s)", FIGURES / "b2_rays.png" if not quick else raw / "rays.png")
+                      f"10,000 people, {SENSE_THIEVES} thieves, noon to one; worst of {plural(len(seeds), 'village')}", FIGURES / "b2_rays.png" if not quick else raw / "rays.png")
     heard, unheard = sum(int(r["heard"]) for r in ours), sum(int(r["shouts_missed"]) for r in ours)
     lines = ["# Track B2: who sees, who hears", ""]
     if quick:
         lines += ["**Not a result: quick run. Pipeline check only.**", ""]
-    lines += [f"10,000 people with bodies, {ticks:,} ticks from noon, {len(seeds)} seed(s). A thief is in view within 20 m, 60 degrees on each side of where one walks, without a wall "
+    lines += [f"10,000 people with bodies, {ticks:,} ticks from noon, {plural(len(seeds), 'seed')}. A thief is in view within 20 m, 60 degrees on each side of where one walks, without a wall "
               "in between; whoever noticed a thief remembers for 10 s. The truth is computed apart, by trying every pair at every tick. Counts, not times: valid on a busy machine. "
               f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
               "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
@@ -2694,7 +2740,7 @@ def step_b2c(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"10,000 people with bodies, no levels of detail, seed 1, {ticks:,} ticks from noon, median of {runs} run(s).", "",
+              f"10,000 people with bodies, no levels of detail, seed 1, {ticks:,} ticks from noon, median of {plural(runs, 'run')}.", "",
               "| Thieves | Order | Rays allowed | Threads | Looking, median | p99 | Longest | Whole tick, p99 |", "|---:|---|---:|---:|---:|---:|---:|---:|",
               *[f"| {r['thieves']} | {r['order']} | {r['budget'] or 'all'} | {r['threads']} | {r['sense_median_us'] / 1000:.3f} ms | {r['sense_p99_us'] / 1000:.3f} ms | "
                 f"{r['sense_max_us'] / 1000:.3f} ms | {r['tick_p99_us'] / 1000:.2f} ms |" for r in rows], "",
@@ -2794,7 +2840,7 @@ def step_c5(info: dict, quick: bool, valid: bool) -> bool:
     lines = ["# Track C5: passers-by who do not all search", ""]
     if quick:
         lines += ["**Not a result: quick run. Pipeline check only.**", ""]
-    lines += [f"{people:,} people in the streets of the city, 0.05 per m2, 100 places, ORCA, no levels of detail; {ticks:,} ticks after {warmup:,}, {len(seeds)} seed(s). Counts, not times: "
+    lines += [f"{people:,} people in the streets of the city, 0.05 per m2, 100 places, ORCA, no levels of detail; {ticks:,} ticks after {warmup:,}, {plural(len(seeds), 'seed')}. Counts, not times: "
               f"valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "", *table, "",
               "- Fewer searches than the first version: 2 times for groups, 1.3 for followers, 5 for the cache, none at all without a search; mixed is only compared.",
               "- Same places: the map of where people are, against the first version. 1 is what separates two draws of its own trips in the same city; 1.5 is allowed. Worst seed.",
@@ -2832,7 +2878,7 @@ def step_c5c(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"0.05 people per m2, 100 places, ORCA for everybody, no levels of detail, seed 1, {ticks:,} ticks after {warmup:,}, median of {runs} run(s). Knowing where to go runs on one thread, "
+              f"0.05 people per m2, 100 places, ORCA for everybody, no levels of detail, seed 1, {ticks:,} ticks after {warmup:,}, median of {plural(runs, 'run')}. Knowing where to go runs on one thread, "
               "within 20,000 cells searched per tick; walking runs on all of them.", "",
               "| People | Threads | Version | Knowing where to go, median | p99 | Whole tick, median | p99 | Longest | Waiting for a path | Fits in 4 ms |", "|---:|---:|---|---:|---:|---:|---:|---:|---:|---|",
               *[f"| {r['agents']:,} | {r['threads']} | {r['version']} | {r['plan_median_us'] / 1000:.3f} ms | {r['plan_p99_us'] / 1000:.2f} ms | {r['tick_median_us'] / 1000:.2f} ms | "
@@ -2869,7 +2915,7 @@ def step_c5p(info: dict, quick: bool, valid: bool) -> bool:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
               f"Same world as in [the first cost report](../c5c/report.md), but {STROLL_SMALL_BUDGET:,} cells searched per tick at most instead of 20,000; {ticks:,} ticks after {warmup:,}, "
-              f"median of {runs} run(s).", "",
+              f"median of {plural(runs, 'run')}.", "",
               "| People | Threads | Version | Knowing where to go, p99 | Whole tick, median | p99 | Longest | Wait for a path, median | p99 | Still waiting at the end | Fits in 4 ms |",
               "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---|",
               *[f"| {r['agents']:,} | {r['threads']} | {r['version']} | {r['plan_p99_us'] / 1000:.2f} ms | {r['tick_median_us'] / 1000:.2f} ms | {r['tick_p99_us'] / 1000:.2f} ms | "
@@ -2975,9 +3021,7 @@ def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
     write_csv(out_dir / "cost.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
-    drawn = {"1 thread": "simd, 1 thread", "6 threads": "simd, 6 threads", "laptop card": "gpu-read", "integrated chip": next((p[0] for p in points if p[0].startswith("gpu-read, ") and "corrections" not in p[0] and "60 ticks" not in p[0]), "")}
-    plot.p99_vs_agents({label: mine for label, name in drawn.items() if (mine := [r for r in rows if r["version"] == name])}, BUDGET_US, "Track C4 · the same crowd, on the processor and on the graphics card",
-                       f"p99 of a tick, positions and velocities read back by the processor · same bits everywhere · {runs} runs", (raw if quick else FIGURES) / "c4_gpu.png")
+    gpu_figure(rows, (raw if quick else FIGURES) / "c4_gpu.png")
 
     names = list(dict.fromkeys(r["version"] for r in rows))
     p99 = {name: {r["agents"]: r["p99_us"] for r in rows if r["version"] == name} for name in names}
@@ -2995,7 +3039,7 @@ def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}; cards: {', '.join(cards)}. CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"World of steps 1 to 4 (0.25 agents per m2), seed 1, {runs} run(s) of 600 ticks up to 200,000 agents and fewer beyond (as in step 4), all ticks pooled. "
+              f"World of steps 1 to 4 (0.25 agents per m2), seed 1, {plural(runs, 'run')} of 600 ticks up to 200,000 agents and fewer beyond (as in step 4), all ticks pooled. "
               "Time of a tick as the processor sees it, one after the other unless said.", "",
               "gpu: nothing comes back, a tick is only the sending of the commands (the time of the card is in its own column). gpu-read: positions and velocities come back at once. "
               "gpu-late: the ones of the tick before (one tick after the other, it still waits for the card to finish them). gpu-both: the whole state is sent and read at every tick.", "",
@@ -3053,7 +3097,7 @@ def step_c4p(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"Same crowd as in [the other report](../c4c/report.md), but one tick starts every 1/60 s, and nothing else runs in between. {runs} run(s) of {ticks} ticks, all pooled. "
+              f"Same crowd as in [the other report](../c4c/report.md), but one tick starts every 1/60 s, and nothing else runs in between. {plural(runs, 'run')} of {ticks} ticks, all pooled. "
               "The clock is read once, in a run of its own.", "",
               "| Version | Agents | Median | p99 | Longest | Median on the card | Clock of the card | Fits in 4 ms |", "|---|---:|---:|---:|---:|---:|---:|---|",
               *[f"| {r['version']} | {r['agents']:,} | {r['median_us'] / 1000:.3f} ms | {r['p99_us'] / 1000:.3f} ms | {r['max_us'] / 1000:.2f} ms | "
@@ -3160,9 +3204,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     write_csv(out_dir / "cost.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
-    drawn = {"no engine": "simd, 6 threads", **{name.replace("Mass, hash grid, ", ""): f"{name}, 6 threads" for name in MASS_VERSIONS}}
-    plot.p99_vs_agents({label: [r for r in rows if r["version"] == name] for label, name in drawn.items()}, BUDGET_US, "Track C3 · the same crowd, with and without Unreal's Mass Entity",
-                       f"p99 of a tick on 6 threads · same bits everywhere · {runs} run{'s' if runs > 1 else ''}", (raw if quick else FIGURES) / "c3_mass.png")
+    mass_figure(rows, (raw if quick else FIGURES) / "c3_mass.png")
 
     names = list(dict.fromkeys(r["version"] for r in rows))
     fits = {name: stats.budget_crossing(sorted((r["agents"], r["p99_us"]) for r in rows if r["version"] == name), BUDGET_US) for name in names}
@@ -3173,7 +3215,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     if not valid or quick:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
-              f"Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, {runs} run(s), all ticks pooled.", "",
+              f"Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, {plural(runs, 'run')}, all ticks pooled.", "",
               "Mass, hash grid: neighbors found by the grid of the engine's own avoidance (`THierarchicalHashGrid2D`), kept from tick to tick, and their positions read through the entity manager. Positions copied: the same grid, but the positions are read in an array filled at every tick. Mass, sorted grid: storage, queries and threads "
               "of Mass, neighbors found by the grid of this project. Index: fill the grid, on one thread. Steer: find the neighbors and add them. Move: the rest.", "",
               "| Version | Agents within 4 ms at p99 (interpolated) | Largest measured that fits |", "|---|---:|---:|",

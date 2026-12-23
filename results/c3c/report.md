@@ -1,6 +1,6 @@
 # Track C3: what the same crowd costs in Unreal's Mass Entity
 
-Commit 6058af0, 2026-12-23T22:54:29, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 5.5 %. Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, 5 run(s), all ticks pooled.
+Commit 6058af0, 2026-12-23T22:54:29, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 5.5 %. Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, 5 runs, all ticks pooled.
 
 Mass, hash grid: neighbors found by the grid of the engine's own avoidance (`THierarchicalHashGrid2D`), kept from tick to tick, and their positions read through the entity manager. Positions copied: the same grid, but the positions are read in an array filled at every tick. Mass, sorted grid: storage, queries and threads of Mass, neighbors found by the grid of this project. Index: fill the grid, on one thread. Steer: find the neighbors and add them. Move: the rest.
 

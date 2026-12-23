@@ -1,6 +1,6 @@
 # Track C5: what passers-by cost
 
-Commit a7aa7a1, 2026-12-23T06:55:26, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 6.0 %. 0.05 people per m2, 100 places, ORCA for everybody, no levels of detail, seed 1, 3,600 ticks after 18,000, median of 3 run(s). Knowing where to go runs on one thread, within 20,000 cells searched per tick; walking runs on all of them.
+Commit a7aa7a1, 2026-12-23T06:55:26, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 6.0 %. 0.05 people per m2, 100 places, ORCA for everybody, no levels of detail, seed 1, 3,600 ticks after 18,000, median of 3 runs. Knowing where to go runs on one thread, within 20,000 cells searched per tick; walking runs on all of them.
 
 | People | Threads | Version | Knowing where to go, median | p99 | Whole tick, median | p99 | Longest | Waiting for a path | Fits in 4 ms |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|---|

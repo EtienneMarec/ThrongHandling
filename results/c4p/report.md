@@ -1,6 +1,6 @@
 # Track C4: at the pace of a game
 
-Commit 8f3659e, 2026-12-23T11:02:13, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 9.2 %. Same crowd as in [the other report](../c4c/report.md), but one tick starts every 1/60 s, and nothing else runs in between. 5 run(s) of 600 ticks, all pooled. The clock is read once, in a run of its own.
+Commit 8f3659e, 2026-12-23T11:02:13, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 9.2 %. Same crowd as in [the other report](../c4c/report.md), but one tick starts every 1/60 s, and nothing else runs in between. 5 runs of 600 ticks, all pooled. The clock is read once, in a run of its own.
 
 | Version | Agents | Median | p99 | Longest | Median on the card | Clock of the card | Fits in 4 ms |
 |---|---:|---:|---:|---:|---:|---:|---|

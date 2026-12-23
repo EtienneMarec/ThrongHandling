@@ -1,6 +1,6 @@
 # Track B3b: people who tell each other what they saw
 
-10,000 people, utility AI, levels of detail of results/b1g, 5 seed(s), from 4:00 to 6:00 of the next day, with provisional lines. Counts, not times: valid on a busy machine. Commit 668c8fc, 2026-12-22T22:00:52.
+10,000 people, utility AI, levels of detail of results/b1g, 5 seeds, from 4:00 to 6:00 of the next day, with provisional lines. Counts, not times: valid on a busy machine. Commit 668c8fc, 2026-12-22T22:00:52.
 
 The checker never reads the memories: it works out who may know what from the positions, the events and who said what to whom.
 
@@ -8,7 +8,7 @@ The checker never reads the memories: it works out who may know what from the po
 |---|---|---|
 | no line about something the speaker could not have learned, nor with a wrong source | PASS | 0 of 44,495 lines about an event, 1,302,032 lines in all |
 | the checker catches people who know everything | PASS | 38,731 false lines found |
-| the checker catches one false memory, and blames nobody else | PASS | 2 false line(s) of that person, 0 of others |
+| the checker catches one false memory, and blames nobody else | PASS | 2 false lines of that person, 0 of others |
 | at every tick, a conversation is between two people using the same object, and nobody is in two | PASS | 0 faults |
 | same day with the three ways to find a line, on 2, 4 and 6 threads (seed 1) | PASS |  |
 | talking changes nothing to the day: same final state as in results/b1g | PASS |  |

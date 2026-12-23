@@ -1,6 +1,6 @@
 # Track C5: passers-by who do not all search
 
-10,000 people in the streets of the city, 0.05 per m2, 100 places, ORCA, no levels of detail; 18,000 ticks after 18,000, 5 seed(s). Counts, not times: valid on a busy machine. Commit a7aa7a1, 2026-12-23T08:37:35.
+10,000 people in the streets of the city, 0.05 per m2, 100 places, ORCA, no levels of detail; 18,000 ticks after 18,000, 5 seeds. Counts, not times: valid on a busy machine. Commit a7aa7a1, 2026-12-23T08:37:35.
 
 | Version | | Searches per person per minute | Fewer searches | Same places | Same trips | Given up | Together | Same bits |
 |---|---|---:|---|---|---|---|---|---|

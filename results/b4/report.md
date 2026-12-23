@@ -1,13 +1,13 @@
 # Track B4: how far news goes
 
-The conversations of results/b3c for 3 days, from 4:00 to 6:00 after the last one, utility AI, levels of detail of results/b1g, 5 seed(s). Counts, not times: valid on a busy machine. Commit 54ad3aa, 2026-12-23T03:07:07.
+The conversations of results/b3c for 3 days, from 4:00 to 6:00 after the last one, utility AI, levels of detail of results/b1g, 5 seeds. Counts, not times: valid on a busy machine. Commit 54ad3aa, 2026-12-23T03:07:07.
 
 Know: saw it or heard of it once, even if forgotten since. Medians over the events of the first day, each followed for 48 hours.
 
 | Check | Result | Detail |
 |---|---|---|
 | no line about something the speaker could not have learned, detail included | PASS | 0 of 3,617,058 tellings |
-| the checker catches a detail that nobody told | PASS | 1 false line(s) |
+| the checker catches a detail that nobody told | PASS | 1 false line |
 | without slips, the day of seed 1 is the one of results/b3c, bit for bit | PASS |  |
 | with slips, same day on 2, 4 and 6 threads | PASS |  |
 | one telling in 20 gets the detail wrong | PASS | 4.99% |

@@ -1,6 +1,6 @@
 # Track B1e: what the day of 10,000 people costs
 
-Commit 3bb1c6b, 2026-12-23T01:17:32, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 9.3 %. 10,000 people, seed 1, levels of detail of step 7 (every 4 ticks beyond 40 m, without looking at the others beyond 80 m), 172,800 ticks from 6:00, median of 3 run(s).
+Commit 3bb1c6b, 2026-12-23T01:17:32, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 9.3 %. 10,000 people, seed 1, levels of detail of step 7 (every 4 ticks beyond 40 m, without looking at the others beyond 80 m), 172,800 ticks from 6:00, median of 3 runs.
 
 | Whole day | Threads | Tick, median | Tick, p99 | Decisions, median | Decisions, p99 | Worst hour, p99 of the tick |
 |---|---:|---:|---:|---:|---:|---:|

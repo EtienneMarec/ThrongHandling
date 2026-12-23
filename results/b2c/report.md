@@ -1,6 +1,6 @@
 # Track B2: what it costs that 10,000 people look around
 
-Commit 43a3b83, 2026-12-23T06:00:21, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 3.2 %. 10,000 people with bodies, no levels of detail, seed 1, 7,200 ticks from noon, median of 3 run(s).
+Commit 43a3b83, 2026-12-23T06:00:21, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 3.2 %. 10,000 people with bodies, no levels of detail, seed 1, 7,200 ticks from noon, median of 3 runs.
 
 | Thieves | Order | Rays allowed | Threads | Looking, median | p99 | Longest | Whole tick, p99 |
 |---:|---|---:|---:|---:|---:|---:|---:|

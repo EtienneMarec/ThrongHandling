@@ -1,6 +1,6 @@
 # Track C4: when the graphics card wins
 
-Commit ad35ed9, 2026-12-23T09:48:38, 13th Gen Intel(R) Core(TM) i7-13650HX; cards: NVIDIA GeForce RTX 4060 Laptop GPU, Intel(R) UHD Graphics. CPU load before measuring 2.4 %. World of steps 1 to 4 (0.25 agents per m2), seed 1, 5 run(s) of 600 ticks up to 200,000 agents and fewer beyond (as in step 4), all ticks pooled. Time of a tick as the processor sees it, one after the other unless said.
+Commit ad35ed9, 2026-12-23T09:48:38, 13th Gen Intel(R) Core(TM) i7-13650HX; cards: NVIDIA GeForce RTX 4060 Laptop GPU, Intel(R) UHD Graphics. CPU load before measuring 2.4 %. World of steps 1 to 4 (0.25 agents per m2), seed 1, 5 runs of 600 ticks up to 200,000 agents and fewer beyond (as in step 4), all ticks pooled. Time of a tick as the processor sees it, one after the other unless said.
 
 gpu: nothing comes back, a tick is only the sending of the commands (the time of the card is in its own column). gpu-read: positions and velocities come back at once. gpu-late: the ones of the tick before (one tick after the other, it still waits for the card to finish them). gpu-both: the whole state is sent and read at every tick.
 

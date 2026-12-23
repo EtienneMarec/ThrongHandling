@@ -1,6 +1,8 @@
 # Track C1: 100,000 people, one village with bodies
 
-Commit f0b39a6, 2026-12-23T04:43:29, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 4.1 %. Ten villages of 10,000 people on a loop, 500 m apart, utility AI, 172,800 ticks from 6:00. The player goes around at 20 m/s, over the middle of every village. A village gets bodies at 150 m, loses them at 250 m; levels of detail of results/b1e around the player. Median of 3 run(s); longest: over all of them. Memory: the most held by the process.
+Commit f0b39a6, 2026-12-23T04:43:29, 13th Gen Intel(R) Core(TM) i7-13650HX, CPU load before measuring 4.1 %. Ten villages of 10,000 people on a loop, 500 m apart, utility AI, 172,800 ticks from 6:00. The player goes around at 20 m/s, over the middle of every village. A village gets bodies at 150 m, loses them at 250 m; levels of detail of results/b1e around the player. Median of 3 runs; longest: over all of them. Memory: the most held by the process.
+
+![Ticks](../figures/c1_world.png)
 
 | | People | Threads | Tick, median | Tick, p99 | Longest tick | Tick of a change, median | Longest | Memory |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

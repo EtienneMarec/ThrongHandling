@@ -1,6 +1,6 @@
 # Track B2: who sees, who hears
 
-10,000 people with bodies, 7,200 ticks from noon, 5 seed(s). A thief is in view within 20 m, 60 degrees on each side of where one walks, without a wall in between; whoever noticed a thief remembers for 10 s. The truth is computed apart, by trying every pair at every tick. Counts, not times: valid on a busy machine. Commit 43a3b83, 2026-12-23T06:24:34.
+10,000 people with bodies, 7,200 ticks from noon, 5 seeds. A thief is in view within 20 m, 60 degrees on each side of where one walks, without a wall in between; whoever noticed a thief remembers for 10 s. The truth is computed apart, by trying every pair at every tick. Counts, not times: valid on a busy machine. Commit 43a3b83, 2026-12-23T06:24:34.
 
 | Check | Result | Detail |
 |---|---|---|
