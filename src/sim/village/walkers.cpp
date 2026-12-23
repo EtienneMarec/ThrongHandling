@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace throng::village {
 
@@ -65,6 +66,28 @@ void Walkers::catchUp(std::uint32_t id) {
     movedAt_[id] = tick_;
 }
 
+void Walkers::leaveWall(std::uint32_t id) {
+    const Vec2 p = position_[id];
+    const std::uint32_t cell = grid_.cellAt(p);
+    if (grid_.walkable(cell)) return;
+    const auto x = static_cast<std::int64_t>(grid_.cellX(cell)), y = static_cast<std::int64_t>(grid_.cellY(cell));
+    float best = 1e30f;
+    // The next ring could hold a closer one: a corner is farther than a side.
+    for (std::int64_t ring = 1, last = grid_.width; ring <= last; ++ring) {
+        for (std::int64_t cy = y - ring; cy <= y + ring; ++cy) {
+            for (std::int64_t cx = x - ring; cx <= x + ring; ++cx) {
+                if (std::max(std::abs(cx - x), std::abs(cy - y)) != ring || !grid_.walkable(cx, cy)) continue;
+                const Vec2 center = grid_.center(grid_.index(static_cast<std::uint32_t>(cx), static_cast<std::uint32_t>(cy)));
+                const float d = lengthSquared(center - p);
+                if (d >= best) continue;
+                best = d;
+                position_[id] = center;
+                last = std::min(last, ring + 1);
+            }
+        }
+    }
+}
+
 void Walkers::setAway(bool away) {
     if (away == away_) return;
     if (away) {
@@ -85,7 +108,10 @@ void Walkers::setAway(bool away) {
         return;
     }
     const auto n = static_cast<std::uint32_t>(position_.size());
-    forEveryone([&](std::uint32_t id) { catchUp(id); });
+    forEveryone([&](std::uint32_t id) {
+        catchUp(id);
+        if (afoot_[id]) leaveWall(id);
+    });
     away_ = false;
     due_ = {};
     for (std::uint32_t id = 0; id < n; ++id) {
@@ -155,6 +181,7 @@ void Walkers::walkTo(std::uint32_t id, std::uint32_t object) {
         trips_.start(id, position_[id], object, tick_);
         return;
     }
+    leaveWall(id);
     trips_.departAway(id, position_[id], object, tick_);
     schedule(id);
 }

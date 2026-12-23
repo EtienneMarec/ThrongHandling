@@ -99,6 +99,9 @@ private:
     template <typename F>
     void forEveryone(F&& f); // f(id), on every thread
     void stepAway();
+    // Away, a trip goes straight through the well of a square. Whoever is there when bodies come back, or when they turn to something
+    // else, moves to the nearest cell without a wall: from a wall there is no path.
+    void leaveWall(std::uint32_t id);
     void putOnGround(std::uint32_t id);
     void removeFromGround(std::uint32_t id);
     void gatherRange(std::size_t begin, std::size_t end);

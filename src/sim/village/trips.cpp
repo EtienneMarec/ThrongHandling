@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 namespace throng::village {
@@ -74,7 +75,7 @@ void Trips::bringBack(std::uint32_t id, Vec2 position, std::uint32_t tick) {
 Vec2 Trips::nextPoint(const Trip& t, Vec2 position, bool& last) const {
     const std::uint32_t cell = grid_.cellAt(position);
     last = insideRoom(t.room, cell);
-    // A room is one open space: straight to the object.
+    // A room is one open space, or almost (Walkers::leaveWall): straight to the object.
     if (last) return grid_.center(village_.objects[t.object].cell);
     return grid_.center(nav::stepCell(grid_, cell, fields_[t.room].direction[cell]));
 }
@@ -237,7 +238,8 @@ void Trips::findPaths(std::span<const Vec2> positions, std::uint32_t tick, std::
         if (status == nav::AStar::Status::Running) return; // it goes on next tick
         Trip& t = trips_[active_.id];
         if (t.object != kNone && t.stage == Stage::Waiting && t.request == active_.request) {
-            // A room is one open space: there is always a path.
+            // Inside a room there is always one.
+            if (status != nav::AStar::Status::Found) throw std::logic_error("no path inside a room");
             search_.path(t.path);
             for (std::uint32_t& cell : t.path) cell = toCity(village_.rooms[t.room], cell);
             t.waypoint = t.path.size() > 1 ? 1 : 0;

@@ -302,3 +302,76 @@ TEST_CASE("village life watched and not in turn: nobody jumps, nobody loses a pl
         CHECK(prints == expected);
     }
 }
+
+TEST_CASE("village life away: whoever was going through the well of a square finds a path again") {
+    const Village v = generate(smallVillage(4).worldSide(), smallVillage(4).agentCount, 4);
+    const NavGrid& grid = v.grid;
+    // The well: walls away from the sides of a room.
+    std::uint32_t room = kNone;
+    std::vector<std::uint32_t> well;
+    for (std::uint32_t r = 0; r < v.rooms.size() && room == kNone; ++r) {
+        for (std::uint32_t y = v.rooms[r].y; y < v.rooms[r].y + v.rooms[r].height; ++y)
+            for (std::uint32_t x = v.rooms[r].x; x < v.rooms[r].x + v.rooms[r].width; ++x)
+                if (!grid.walkable(grid.index(x, y))) well.push_back(grid.index(x, y));
+        if (!well.empty()) room = r;
+    }
+    REQUIRE(room != kNone);
+    std::vector<std::uint32_t> inside, elsewhere;
+    for (std::uint32_t o = 0; o < v.objects.size(); ++o) (v.objects[o].room == room ? inside : elsewhere).push_back(o);
+
+    RunOptions o;
+    o.pathBudget = 3000;
+    Walkers walkers(v, o);
+    walkers.setAway(true);
+    const auto people = static_cast<std::uint32_t>(std::min<std::size_t>({inside.size(), 40, v.inhabitants.size()}));
+    for (std::uint32_t id = 0; id < people; ++id) {
+        const Vec2 start = grid.center(v.objects[inside[id]].cell);
+        walkers.rest(id, start);
+        // Straight through the middle of the well, to the object that is the most on the other side.
+        std::uint32_t across = inside[0];
+        float best = 1e30f;
+        for (const std::uint32_t object : inside) {
+            const Vec2 d = grid.center(v.objects[object].cell) + start - grid.center(well[well.size() / 2]) * 2.0f;
+            if (lengthSquared(d) < best) {
+                best = lengthSquared(d);
+                across = object;
+            }
+        }
+        walkers.walkTo(id, across);
+    }
+    std::uint32_t through = 0, turned = 0;
+    std::vector<std::uint8_t> there(people, 0);
+    const auto arrive = [&] {
+        for (const std::uint32_t id : walkers.arrived()) {
+            there[id] = 1;
+            walkers.rest(id, walkers.position(id));
+        }
+    };
+    // Half of them go somewhere else once in the well. The bodies come back when others are in it.
+    for (std::uint32_t t = 0; t < 40 * 60 && (turned == 0 || through == 0); ++t) {
+        walkers.step();
+        arrive();
+        through = 0;
+        for (std::uint32_t id = 0; id < people; ++id) {
+            if (!walkers.onGround(id)) continue;
+            walkers.catchUp(id);
+            if (grid.walkable(grid.cellAt(walkers.position(id)))) continue;
+            if (id % 2 != 0) {
+                ++through;
+                continue;
+            }
+            walkers.walkTo(id, elsewhere[id * 7 % elsewhere.size()]);
+            CHECK(grid.walkable(grid.cellAt(walkers.position(id))));
+            ++turned;
+        }
+    }
+    CHECK(turned > 0);
+    CHECK(through > 0);
+    walkers.setAway(false);
+    for (std::uint32_t id = 0; id < people; ++id) CHECK(grid.walkable(grid.cellAt(walkers.position(id))));
+    for (std::uint32_t t = 0; t < 400 * 60; ++t) {
+        walkers.step();
+        arrive();
+    }
+    CHECK(std::count(there.begin(), there.end(), std::uint8_t{1}) == people);
+}
