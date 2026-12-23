@@ -71,6 +71,8 @@ std::string usage() {
            "  --world N             track C1: N villages of --agents people, a player who goes from one to the next; times of\n"
            "                        --ticks ticks after 6:00\n"
            "  --world-bodies        with --world: bodies in every village, with the levels of detail, for comparison\n"
+           "  --world-saves FILE    track C2, with --world: the day is saved in FILE at six moments, and each time a new\n"
+           "                        world goes on from there to the end; same bits, sizes and times\n"
            "  --player-speed V      with --world: m/s (default 20)\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
@@ -176,6 +178,7 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--frames-bin") ok = text(o.framesBin);
         else if (a == "--world") ok = number(o.world);
         else if (a == "--world-bodies") o.worldBodies = true;
+        else if (a == "--world-saves") ok = text(o.worldSaves);
         else if (a == "--player-speed") ok = number(o.playerSpeed);
         else if (a == "--away") o.run.away = true;
         else if (a == "--away-decisions") ok = number(o.run.awayDecisionTicks);

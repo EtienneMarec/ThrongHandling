@@ -2348,10 +2348,49 @@ def step_c1c(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
 
 
+def step_c2(info: dict, quick: bool, valid: bool) -> bool:
+    """A day of ten villages saved at six moments: does a new world go on with the same bits, how big is a save, how long does it take."""
+    raw, out_dir = fresh_dirs("c2")
+    villages, each = (3, 2000) if quick else (10, 10_000)
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    path, save = raw / "saves.csv", raw / "world.save"
+    bench("--impl", "village-utility", "--world", villages, "--agents", each, "--seed", 1, "--lod-near", near, "--lod-middle", middle, "--lod-far", far,
+          "--path-budget", WORLD_PATH_BUDGET, "--away-decisions", AWAY_TICKS, "--threads", 6, "--world-saves", save, "--summary-csv", path)
+    save.unlink()
+    rows = list(csv.DictReader(path.open(newline="")))
+    write_csv(out_dir / "saves.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    person = [float(r["bytes_per_person"]) for r in rows]
+    compared = [int(r["ticks_compared"]) for r in rows]
+    checks = [("the six moments were saved, one just before and one just after a village changes", len(rows) == 6, ""),
+              ("the worlds that were loaded go on with the same bits, to the end of the day",
+               all(r["ticks_different"] == "0" for r in rows) and len({r["final_state"] for r in rows}) == 1, f"{min(compared):,} to {max(compared):,} ticks compared"),
+              ("saving again right after loading gives the same bytes", all(r["same_bytes_again"] == "1" for r in rows), ""),
+              ("saving does not change the world", all(r["unchanged_by_saving"] == "1" for r in rows), ""),
+              ("at most 100 bytes per person, maps apart", max(person) <= 100, f"{min(person):.0f} to {max(person):.0f}")]
+    table = ["| Saved | Threads before, after | Size | Maps | Per person, without the maps | Making the bytes | Writing the file | Reading it | Loading |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in rows:
+        table.append(f"| {r['moment']} | {r['threads']}, {r['threads_after']} | {int(r['bytes']) / 1e6:.1f} MB | {int(r['map_bytes']) / 1e6:.1f} MB | {float(r['bytes_per_person']):.0f} bytes | "
+                     f"{float(r['save_ms']):.1f} ms | {float(r['file_write_ms']):.1f} ms | {float(r['file_read_ms']):.1f} ms | {float(r['load_ms']):.1f} ms |")
+    lines = [f"# Track C2: a day saved, {villages * each:,} people", ""]
+    if not valid or quick:
+        lines += ["**Quick run, battery or busy machine: the times are not results. The bits and the sizes are.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring "
+              f"{info['cpu_load_before_percent']} %. {villages} villages of {each:,} people, seed 1, one day from 4:00. Each save goes through a file into a new world, on "
+              "another number of threads for half of them, which then lives until the end of the day. States are compared at each of the next 1,000 ticks, then every 10 "
+              "minutes of the village. Times: median of 5, one thread; the file goes to the cache of the system, not necessarily to the disk.", "", *table, "",
+              "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|",
+              *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4,
-         "c1": step_c1, "c1c": step_c1c}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2}
 
 
 def main() -> int:

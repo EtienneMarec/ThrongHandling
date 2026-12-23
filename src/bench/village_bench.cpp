@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <sstream>
@@ -210,12 +211,135 @@ int runVillageCost(const Options& o, std::ostream& out, std::ostream& err) {
                     "decisions_per_tick,talk_median_us,talk_p99_us,talk_max_us,lines_per_tick,on_ground_at_end,final_state,talk_state", rows.str(), out, err);
 }
 
+namespace {
+
+// Track C2. A day from 4:00, saved at six moments; then, for each of them, a new world loads the file, on another number of threads,
+// and goes on to the end of the day. The states are compared at every tick for kCloseTicks, then every 10 minutes of the village.
+int runWorldSaves(const Options& o, village::MindKind mind, std::ostream& out, std::ostream& err) {
+    using namespace village;
+    constexpr std::uint32_t kHour = 60 * kTicksPerMinute, kDay = 24 * kHour, kCloseTicks = 1000, kOften = 10 * kTicksPerMinute;
+    constexpr int kTimes = 5; // saves and loads timed; the median is kept
+    struct Moment {
+        std::string name;
+        std::uint32_t tick;
+        std::vector<std::uint8_t> bytes;
+        std::size_t mapBytes = 0;
+        double saveMs = 0;
+        bool unchanged = false; // by saving
+    };
+    const auto median = [](std::vector<double> v) {
+        std::sort(v.begin(), v.end());
+        return v[v.size() / 2];
+    };
+    const auto milliseconds = [](std::int64_t ns) { return static_cast<double>(ns) / 1e6; };
+    const auto make = [&](std::uint32_t threads) {
+        RunOptions run = o.run;
+        run.threads = threads;
+        return std::make_unique<World>(o.world, o.scenario, run, mind, o.playerSpeed);
+    };
+
+    std::vector<Moment> moments;
+    std::vector<std::uint64_t> states(kDay + 1, 0); // by tick, where they are compared
+    const auto compared = [&](std::uint32_t tick) {
+        return tick % kOften == 0 || tick == kDay || std::any_of(moments.begin(), moments.end(), [&](const Moment& m) { return tick >= m.tick && tick <= m.tick + kCloseTicks; });
+    };
+    auto world = make(o.run.threads);
+    const auto save = [&](const char* name) {
+        Moment m{name, world->tick(), {}, 0, 0, false};
+        const std::uint64_t before = world->stateHash();
+        std::vector<double> times;
+        for (int k = 0; k < kTimes; ++k) {
+            const std::int64_t start = nowNs();
+            m.bytes = world->save(&m.mapBytes);
+            times.push_back(milliseconds(nowNs() - start));
+        }
+        m.saveMs = median(times);
+        m.unchanged = world->stateHash() == before;
+        states[m.tick] = before;
+        moments.push_back(std::move(m));
+    };
+    bool changeSoon = false, changed = false;
+    while (world->tick() < kDay) {
+        const std::uint32_t tick = world->tick();
+        if (tick == 1 * kHour) save("night (5:00)");
+        if (tick == 4 * kHour) save("to work (8:00)");
+        if (tick == 8 * kHour) save("noon (12:00)");
+        if (tick == 15 * kHour) save("evening (19:00)");
+        if (changed) save("just after a change");
+        changed = false;
+        if (!changeSoon && tick >= 10 * kHour) {
+            for (std::uint32_t v = 0; v < world->villageCount(); ++v) changeSoon = changeSoon || (world->village(v).away() && world->distance(v) < kNearDistance);
+            changed = changeSoon;
+            if (changed) save("just before a change");
+        }
+        const std::uint32_t changes = world->switchVillages();
+        if (changed && changes == 0) {
+            err << "no village changed at tick " << tick << '\n';
+            return 2;
+        }
+        world->step();
+        if (compared(world->tick())) states[world->tick()] = world->stateHash();
+    }
+    world.reset();
+
+    std::ostringstream rows;
+    bool all = true;
+    for (std::size_t k = 0; k < moments.size(); ++k) {
+        const Moment& m = moments[k];
+        const std::uint32_t threads = k % 2 == 0 ? std::max(1u, o.run.threads / 2) : o.run.threads;
+        std::vector<double> writes, reads, loads;
+        auto copy = make(threads);
+        bool same = true;
+        for (int time = 0; time < kTimes; ++time) {
+            const std::int64_t start = nowNs();
+            {
+                std::ofstream file(o.worldSaves, std::ios::binary);
+                file.write(reinterpret_cast<const char*>(m.bytes.data()), static_cast<std::streamsize>(m.bytes.size()));
+                if (!file.flush()) {
+                    err << "cannot write " << o.worldSaves << '\n';
+                    return 2;
+                }
+            }
+            const std::int64_t written = nowNs();
+            std::vector<std::uint8_t> bytes(m.bytes.size());
+            std::ifstream(o.worldSaves, std::ios::binary).read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            const std::int64_t read = nowNs();
+            copy->load(bytes);
+            loads.push_back(milliseconds(nowNs() - read));
+            writes.push_back(milliseconds(written - start));
+            reads.push_back(milliseconds(read - written));
+            same = same && bytes == m.bytes;
+        }
+        same = same && copy->save() == m.bytes;
+        std::uint32_t ticks = 0, different = 0;
+        while (copy->tick() < kDay) {
+            copy->switchVillages();
+            copy->step();
+            if (!compared(copy->tick())) continue;
+            ++ticks;
+            different += copy->stateHash() != states[copy->tick()];
+        }
+        all = all && same && m.unchanged && different == 0;
+        const double people = static_cast<double>(o.world) * o.scenario.agentCount;
+        rows << m.name << ',' << m.tick << ',' << o.world << ',' << o.scenario.agentCount << ',' << o.scenario.seed << ',' << o.run.threads << ',' << threads << ',' << m.bytes.size()
+             << ',' << m.mapBytes << ',' << static_cast<double>(m.bytes.size() - m.mapBytes) / people << ',' << m.saveMs << ',' << median(writes) << ',' << median(reads) << ','
+             << median(loads) << ',' << m.unchanged << ',' << same << ',' << ticks << ',' << different << ',' << std::hex << std::setw(16) << std::setfill('0') << copy->stateHash()
+             << std::dec << std::setfill(' ') << (k + 1 < moments.size() ? "\n" : "");
+    }
+    const int code = write(o, "moment,tick,villages,agents_each,seed,threads,threads_after,bytes,map_bytes,bytes_per_person,save_ms,file_write_ms,file_read_ms,load_ms,"
+                              "unchanged_by_saving,same_bytes_again,ticks_compared,ticks_different,final_state", rows.str(), out, err);
+    return code != 0 ? code : all ? 0 : 1;
+}
+
+} // namespace
+
 int runWorld(const Options& o, std::ostream& out, std::ostream& err) {
     using namespace village;
     std::optional<World> world;
     for (const MindKind mind : {MindKind::Random, MindKind::StateMachine, MindKind::BehaviorTree, MindKind::Utility}) {
         if (o.impl != mindName(mind)) continue;
         try {
+            if (!o.worldSaves.empty()) return runWorldSaves(o, mind, out, err);
             world.emplace(o.world, o.scenario, o.run, mind, o.playerSpeed, o.worldBodies);
         } catch (const std::invalid_argument&) {
         }

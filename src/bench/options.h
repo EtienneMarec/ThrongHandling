@@ -55,6 +55,7 @@ struct Options {
     std::uint32_t talkDays = 1;       // --talk-report: days, from 6:00
     std::uint32_t world = 0;          // track C1: this many villages of --agents people each, and a player who goes from one to the next
     bool worldBodies = false;         // --world: bodies in every village, for comparison
+    std::string worldSaves;           // track C2, --world: file to save in and to load from, at six moments of the day (empty = no saves)
     float playerSpeed = 20.0f;        // --world: m/s
     std::uint32_t awayEvery = 0;      // track C1, --village-report: watched and not watched in turn, minutes of the village
     std::string talkLog;              // --talk-report: every event, who saw it, and every time it was told (empty = not written)
