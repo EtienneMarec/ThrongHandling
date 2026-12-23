@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23T04:38:07",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13650HX",
+  "logical_cpus": 20,
+  "os": "Windows-10-10.0.26300-SP0",
+  "python": "3.11.9",
+  "on_ac_power": true,
+  "cpu_load_before_percent": 4.4,
+  "bench_affinity_mask": "0xfff",
+  "power_scheme": "381b4222-f694-41f0-9685-ff5bb260df2e  (Utilisation normale)",
+  "power_mode_on_ac": "best performance",
+  "git_commit": "f0b39a6",
+  "git_dirty": false
+}
