@@ -1,0 +1,22 @@
+version,neighbors,threads,agents,seed,ticks,first_different_tick,same_bits
+"Mass, hash grid",by id,1,16000,1,300,,1
+"Mass, hash grid",by id,6,16000,1,300,,1
+"Mass, hash grid, positions copied",by id,1,16000,1,300,,1
+"Mass, hash grid, positions copied",by id,6,16000,1,300,,1
+"Mass, sorted grid",by id,1,16000,1,300,,1
+"Mass, sorted grid",by id,6,16000,1,300,,1
+"Mass, hash grid",as found,1,16000,1,300,1,0
+"Mass, hash grid, positions copied",as found,1,16000,1,300,1,0
+"Mass, sorted grid",as found,1,16000,1,300,1,0
+"Mass, hash grid",by id,1,16000,2,300,,1
+"Mass, hash grid",by id,6,16000,2,300,,1
+"Mass, hash grid, positions copied",by id,1,16000,2,300,,1
+"Mass, hash grid, positions copied",by id,6,16000,2,300,,1
+"Mass, sorted grid",by id,1,16000,2,300,,1
+"Mass, sorted grid",by id,6,16000,2,300,,1
+"Mass, hash grid",by id,1,16000,3,300,,1
+"Mass, hash grid",by id,6,16000,3,300,,1
+"Mass, hash grid, positions copied",by id,1,16000,3,300,,1
+"Mass, hash grid, positions copied",by id,6,16000,3,300,,1
+"Mass, sorted grid",by id,1,16000,3,300,,1
+"Mass, sorted grid",by id,6,16000,3,300,,1
