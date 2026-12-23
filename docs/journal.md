@@ -1444,3 +1444,20 @@ know where to go, compared on the number of searches, the places where people ar
   are cut within 8 m.
 - The city had buildings with their inside open to the search: the shortest way went through them. They are shut for passers-by.
 - Trips given up (0.015 per person per minute) come from jams at the corners of streets, with a search for each trip as well.
+- **Fewer searches do not lower the worst tick.** With 10 times fewer of them the median falls, the p99 does not: it is one long search, cut at 20,000 cells
+  per tick. What stored paths really allow is a smaller cut. With 2,500 cells per tick (seed 101, 10,000 people), a path is waited for 0.35 s at p99 with
+  stored paths; with a search for each trip the line never stops growing (3,261 people after five minutes).
+
+## 2026-12-23 — Track C4: the crowd on the graphics card
+
+The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per cell, prefix sum, sort by cell, update.
+
+- **The same bits are possible.** Direct3D 11 rounds additions, subtractions and multiplications as the processor does, but leaves one unit in the last
+  place for square roots and reciprocals. Both are corrected: the exact remainder (Dekker, Veltkamp) says whether the float next to the result is nearer.
+  With it, the state is the one of the AVX2 version at every tick, on an NVIDIA card and on an Intel chip. Without it, 60 % of the agents differ after one tick.
+- The order of the agents inside a cell changes from one run to the next (atomic counters). It does not matter: neighbors are added in the order of
+  their numbers.
+- **An array in the shader costs 70 times on the Intel chip.** At first each agent sorted its neighbors in an array of 32. Now it looks for the smallest number
+  not added yet, again and again: 9 candidates, 3 neighbors, no array and no limit. 16,000 agents: 32 ms to 0.43 ms on the Intel chip, the same time on the
+  NVIDIA card (first times, busy machine).
+- Reading the positions one tick late does not help when ticks follow each other without a pause: the card has the same work to do.
