@@ -1420,3 +1420,27 @@ The official runs (`results/b2`, `results/b2c`, commit 43a3b83, seeds 1 to 5), a
   0.7 % never noticed near the player instead of 4.4 %.
 - The cap does not pay on 6 threads: every ray cast, 0.372 ms at p99, the same. On one thread, 1.113 ms against 0.756.
 - 500 thieves would need more: with 1,000 rays 9.6 % are never noticed far from the player, with 2,000, 0.4 %.
+
+## 2026-12-23 — Track C5: passers-by who do not all search (tuned on seed 101)
+
+10,000 people in the streets of the city go from place to place. With a search for each trip: 0.279 searches per person per minute. Eight other ways to
+know where to go, compared on the number of searches, the places where people are, the length of the trips and the trips given up.
+
+| Way | Searches per person per minute | Walked / straight line | People elsewhere than with searches |
+|---|---:|---:|---:|
+| a search for each trip | 0.279 | 1.14 | |
+| groups | 0.171 (÷1.63) | 1.14 | 8.7 % |
+| behind a stranger | 0.261 (÷1.07) | 1.14 | 3.7 % |
+| stored paths | 0.030 (÷9.3) | 1.14 | 2.9 % |
+| a field per place | 0 | | 8.9 % |
+| tables of crossroads | 0 | 1.23 | 26.6 % |
+| streets at random, by weight | 0 | | 42.8 % |
+
+- **Two criteria were out of reach from the start**, and stay as they were written. Groups: with a half of the people alone or leading, dividing the
+  searches by 2 was the best case, not the usual one. Strangers: only 8 % of the people walk behind somebody at any time, far from the ÷1.3 asked.
+- **A stored path that only helps at its first square is never used.** Stored for each square that it crosses, it serves 9 trips out of 10.
+- Joining a stored path far ahead lost it at once (0.128 new searches per person per minute). The path is joined at the nearest cell in sight.
+- Tables of crossroads sent people into the corners of the buildings: whoever loses sight of the next crossroads goes back to the last one, and corners
+  are cut within 8 m.
+- The city had buildings with their inside open to the search: the shortest way went through them. They are shut for passers-by.
+- Trips given up (0.015 per person per minute) come from jams at the corners of streets, with a search for each trip as well.
