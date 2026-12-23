@@ -70,6 +70,7 @@ def headless(*args: str | int, affinity: int | None = None) -> tuple[int, str]:
             proc.kill()
             raise RuntimeError("could not pin the bench to the performance cores")
     out, _ = proc.communicate()
+    headless.peak_mb = sysinfo.peak_memory_mb(proc)  # of the last run
     return proc.returncode, out.strip()
 
 
@@ -2215,9 +2216,142 @@ def step_b4(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in checks)
 
 
+AWAY_TICKS = 120  # between two decisions of someone nobody watches; tuned with kAwaySpeed on the seeds 101 and 102
+WORLD_PATH_BUDGET = 3000  # all the paths asked for when a village gets its bodies back must not fall in one tick
+AWAY_TOLERANCE = 0.10  # fixed before the code: median hours of each activity, against the full village
+ACTIVITIES = [("sleep", "asleep"), ("work", "at work"), ("eat", "eating"), ("meet", "with others"), ("wash", "washing"), ("walk", "walking")]
+
+
+def step_c1(info: dict, quick: bool, valid: bool) -> bool:
+    """Is a day the same when nobody watches the village, or when somebody comes and goes? Same seeds and criteria as step b1d. Counts only."""
+    raw, out_dir = resumable_dirs("c1", info)
+    seeds = [1] if quick else [1, 2, 3, 4, 5]
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    levels = ["--lod-near", near, "--lod-middle", middle, "--lod-far", far, "--path-budget", WORLD_PATH_BUDGET]
+    modes = {"full": ("full", 4, []), "away": ("never watched", 1, ["--away", "--away-decisions", AWAY_TICKS]),
+             "turns": ("watched every other 2 hours", 2, ["--away-every", 120, "--away-decisions", AWAY_TICKS, *levels])}
+    jobs = [(mode, seed) for mode in modes for seed in seeds]
+
+    def go(job: tuple[str, int]) -> dict:
+        mode, seed = job
+        path = raw / f"{mode}_{seed}.csv"
+        if not path.exists():
+            bench("--impl", "village-utility", "--village-report", "--agents", 10_000, "--seed", seed, "--threads", modes[mode][1], *modes[mode][2],
+                  "--summary-csv", path)
+        return {"mode": mode, **next(csv.DictReader(path.open(newline="")))}
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(go, jobs))
+    write_csv(out_dir / "summary.csv", rows)
+    mine = {mode: [r for r in rows if r["mode"] == mode] for mode in modes}
+
+    # The world: same bits for any number of threads.
+    world = ["--impl", "village-utility", "--world", 3 if quick else 10, "--agents", 10_000, "--seed", 1, *levels, "--away-decisions", AWAY_TICKS, "--ticks",
+             7200 if quick else 21000]
+    states = {}
+    for threads in (1, 2, 4, 6):
+        path = raw / f"world_{threads}.csv"
+        if not path.exists():
+            bench(*world, "--threads", threads, "--summary-csv", path)
+        states[threads] = next(csv.DictReader(path.open(newline="")))
+    checks = [("same final state of the ten villages on 1, 2, 4 and 6 threads", len({r["final_state"] for r in states.values()}) == 1,
+               f"{states[1]['switches']} changes of village in {int(states[1]['ticks']):,} ticks")]
+
+    names = [name for name, _, _ in modes.values()]
+    table = ["| Criterion of results/b1d, on the worst seed | " + " | ".join(names) + " |", "|---|" + "---:|" * len(modes)]
+    fine = {mode: True for mode in modes}
+    for what, key, worst, ok, text in DAY_CRITERIA:
+        cells = []
+        for mode in modes:
+            v = worst(float(r[key]) for r in mine[mode])
+            fine[mode] = fine[mode] and ok(v)
+            cells.append(f"{'PASS' if ok(v) else 'FAIL'}, {text.format(v)}")
+        table.append(f"| {what} | " + " | ".join(cells) + " |")
+    hours = ["| Hours of the median person, median seed | " + " | ".join(names) + " |", "|---|" + "---:|" * len(modes)]
+    gaps = {mode: 0.0 for mode in modes}
+    for key, name in ACTIVITIES:
+        value = {mode: median_of([float(r[f"{key}_p50_h"]) for r in mine[mode]]) for mode in modes}
+        cells = [f"{value['full']:.2f}"]
+        for mode in list(modes)[1:]:
+            gap = value[mode] / value["full"] - 1
+            gaps[mode] = max(gaps[mode], gap, -gap)
+            cells.append(f"{value[mode]:.2f} ({gap:+.1%})")
+        hours.append(f"| {name} | " + " | ".join(cells) + " |")
+    for mode in list(modes)[1:]:
+        checks += [(f"{modes[mode][0]}: the eight criteria of B1", fine[mode], ""),
+                   (f"{modes[mode][0]}: every activity within {AWAY_TOLERANCE:.0%} of the full village", gaps[mode] <= AWAY_TOLERANCE, f"at worst {gaps[mode]:.1%}")]
+    lines = ["# Track C1: a village that nobody watches", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"10,000 people, utility AI, {len(seeds)} seed(s). Full: bodies everywhere, no levels of detail. Never watched: no bodies, a trip is an hour of arrival, "
+              f"decisions every {AWAY_TICKS} ticks. Watched every other 2 hours: one, then the other, with levels of detail when watched. Counts, not times: valid on a "
+              f"busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+              *table, "", *hours, "",
+              "When a village changes, nobody is in a wall, nobody loses a place, and everyone is less than 5 m from where a constant speed would have put them: "
+              "tests/test_village_day.cpp.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
+def step_c1c(info: dict, quick: bool, valid: bool) -> bool:
+    """What 100,000 people in ten villages cost, with a player who goes from one to the next for a day."""
+    raw, out_dir = fresh_dirs("c1c")
+    ticks, runs = 21000 if quick else VILLAGE_COST_TICKS, 1 if quick else 3
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    # Name, villages, threads, options.
+    points = [("ten villages, one with bodies", 10, 6, []), ("ten villages, one with bodies", 10, 1, []), ("ten villages, all with bodies", 10, 6, ["--world-bodies"]),
+              ("one village, with bodies", 1, 6, ["--world-bodies"])]
+    if quick:
+        points = points[:1]
+    path, memory = raw / "ticks.csv", {}
+    for r in range(runs):
+        for k, (_, villages, threads, more) in enumerate(points):
+            bench("--impl", "village-utility", "--world", villages, "--agents", 10_000, "--seed", 1, "--lod-near", near, "--lod-middle", middle, "--lod-far", far,
+                  "--path-budget", WORLD_PATH_BUDGET, "--away-decisions", AWAY_TICKS, "--threads", threads, "--ticks", ticks, "--label", f"{k}-{r}", *more,
+                  "--summary-csv", path, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+            memory[k] = max(memory.get(k, 0.0), headless.peak_mb or 0.0)
+    ran = list(csv.DictReader(path.open(newline="")))
+    keys = ["tick_median_us", "tick_p99_us", "tick_max_us", "all_away_median_us", "all_away_p99_us", "switch_median_us", "to_near_max_us", "to_far_max_us",
+            "switch_tick_median_us", "switch_tick_max_us"]
+    rows = []
+    for k, (name, villages, threads, _) in enumerate(points):
+        mine = [r for r in ran if r["label"].split("-")[0] == str(k)]
+        rows.append({"what": name, "people": villages * 10_000, "threads": threads, "runs": len(mine), "ticks": ticks, "switches": mine[0]["switches"],
+                     **{key: round(median_of([float(r[key]) for r in mine]), 1) for key in keys},
+                     "switch_tick_worst_us": max(float(r["switch_tick_max_us"]) for r in mine), "memory_mb": round(memory[k])})
+    write_csv(out_dir / "ticks.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    main_row = rows[0]
+    same = len({r["final_state"] for r in ran if r["label"].split("-")[0] in ("0", "1")}) == 1
+    checks = [("same final state in every run, on 1 and 6 threads", same, ""),
+              (f"100,000 people: tick p99 of at most {BUDGET_US / 1000:.0f} ms on 6 threads", main_row["tick_p99_us"] <= BUDGET_US, f"{main_row['tick_p99_us'] / 1000:.2f} ms"),
+              (f"no tick above {BUDGET_US / 1000:.0f} ms when a village changes, in any run", main_row["switch_tick_worst_us"] <= BUDGET_US,
+               f"{main_row['switch_tick_worst_us'] / 1000:.2f} ms at worst, {main_row['switches']} changes per run")]
+    table = ["| | People | Threads | Tick, median | Tick, p99 | Longest tick | Tick of a change, median | Longest | Memory |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in rows:
+        change = [f"{r['switch_tick_median_us'] / 1000:.2f} ms", f"{r['switch_tick_worst_us'] / 1000:.2f} ms"] if int(r["switches"]) else ["", ""]
+        table.append(f"| {r['what']} | {r['people']:,} | {r['threads']} | {r['tick_median_us'] / 1000:.2f} ms | {r['tick_p99_us'] / 1000:.2f} ms | "
+                     f"{r['tick_max_us'] / 1000:.2f} ms | {change[0]} | {change[1]} | {r['memory_mb']:,} MB |")
+    lines = ["# Track C1: 100,000 people, one village with bodies", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring "
+              f"{info['cpu_load_before_percent']} %. Ten villages of 10,000 people on a loop, 500 m apart, utility AI, {ticks:,} ticks from 6:00. The player goes around at "
+              f"20 m/s, over the middle of every village. A village gets bodies at 150 m, loses them at 250 m; levels of detail of results/b1e around the player. "
+              f"Median of {runs} run(s); longest: over all of them. Memory: the most held by the process.", "", *table, "",
+              f"Between two villages, when nobody has a body, a tick takes {main_row['all_away_median_us'] / 1000:.2f} ms (p99 {main_row['all_away_p99_us'] / 1000:.2f} ms).", "",
+              "| Criterion, fixed before the code | Result | Detail |", "|---|---|---|",
+              *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4}
+         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4,
+         "c1": step_c1, "c1c": step_c1c}
 
 
 def main() -> int:

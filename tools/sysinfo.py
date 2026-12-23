@@ -189,6 +189,23 @@ def thread_mask(threads: int) -> tuple[str, int] | None:
     return tiers[-1]
 
 
+def peak_memory_mb(process) -> float | None:
+    """The most memory a finished subprocess.Popen has held in RAM."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    *[(name, ctypes.c_size_t) for name in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                                                           "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]]
+
+    counters = Counters(cb=ctypes.sizeof(Counters))
+    ok = ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(int(process._handle)), ctypes.byref(counters), counters.cb)
+    return counters.PeakWorkingSetSize / 2**20 if ok else None
+
+
 def collect(repo: str) -> dict:
     return {
         "date": dt.datetime.now().isoformat(timespec="seconds"),
