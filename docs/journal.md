@@ -1389,3 +1389,34 @@ All at commit f0b39a6; times on an idle machine.
   - 67 prices out of 300 move by more than 25 % between days 11 to 30 and the last 20. They stay between 0.44 and 2.51 times their median, but they do not
     settle: grain and bread go down slowly over the 100 days.
   - Someone missed 7 meals in a row, for 6 allowed. On the four tuning seeds the longest was 3: four seeds were not enough to see it.
+
+## 2026-12-23 — Track B2: who sees and hears what (tuned on seeds 101 to 103)
+
+10,000 people of the village try to notice thieves: a cone of view, a ray against the walls, shouts through the streets. The number of rays per tick
+is capped; the question is which pairs get one.
+
+- **The first idea starves everybody.** Rays for the pairs nearest to the player first: those who stand near the player but behind a wall ask again at every
+  tick and take all of them. Elsewhere 99.5 % of the thieves in plain sight are never noticed. Serving people by number leaves 75 % of them out.
+- **What holds: a deadline for each pair**, 10 ticks near the player and 30 elsewhere, the closest deadline first.
+- **A wall stays where it is.** A pair behind a wall gets no new ray until one of the two has moved. A test compares with a ray for every pair at every
+  tick: the same notices.
+- **"A few hundred rays are enough" was wrong.** Thieves never noticed far from the player, among those in plain sight long enough, with 100 thieves:
+
+  | Rays per tick | Far from the player | Near the player |
+  |---:|---:|---:|
+  | 100 | 17 to 21 % | |
+  | 500 | 0.37 to 0.64 % | one case on seed 101 |
+  | **1,000** | 0.08 to 0.16 % | none |
+
+- **The rays are not the expensive part.** One ray costs about 60 ns; on 6 threads, casting all of them costs as much as choosing 1,000. The time goes in
+  finding who could see whom. On one thread, tick of 3.0 ms at first; then people stored in the order of the grid, one table of known pairs per
+  worker instead of a sort (1,121 to 610 µs for that part), and a search without branches: 0.63 ms at the median.
+
+The official runs (`results/b2`, `results/b2c`, commit 43a3b83, seeds 1 to 5), all the checks pass:
+
+- With 1,000 rays and 100 thieves: 0.05 s to notice near the player and 0.40 s elsewhere at p95; never noticed, none near and 0.02 % elsewhere. 0 false
+  notice of 59,391,541. p99 of 0.359 ms on 6 threads, for 0.4 allowed, and 0.756 ms on one.
+- Waiting for somebody to move saves 15 % of the rays when all are cast (9,332 to 7,892 per tick). It counts when rays are short: with 200 of them,
+  0.7 % never noticed near the player instead of 4.4 %.
+- The cap does not pay on 6 threads: every ray cast, 0.372 ms at p99, the same. On one thread, 1.113 ms against 0.756.
+- 500 thieves would need more: with 1,000 rays 9.6 % are never noticed far from the player, with 2,000, 0.4 %.

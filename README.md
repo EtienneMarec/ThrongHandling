@@ -11,9 +11,9 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 *Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
-[tell each other what they saw](#they-talk) and [trade](#they-trade), then [ten such villages, 100,000 people](#100000-people).
+[tell each other what they saw](#they-talk), [trade](#they-trade) and [notice thieves](#they-look-around), then [ten such villages, 100,000 people](#100000-people).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [100,000 people](#100000-people) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -163,6 +163,27 @@ to another village.
 
 Read before writing this part: J. Doran and I. Parberry, [*Emergent Economies for Role Playing Games*](https://ianparberry.com/pubs/econ.pdf) (2010);
 Z. B. Simpson, *The In-game Economics of Ultima Online* (1999).
+
+### They look around
+
+A hundred thieves walk through the village. Who sees them? Within 20 m, 60 degrees on each side, no wall in between: one ray for each pair, and about
+9,000 pairs per tick. A game caps the rays; the order in which they are spent then decides who is blind.
+
+![Rays](results/figures/b2_rays.png)
+
+- **1,000 rays per tick are enough if the most urgent pair goes first**: 0.05 s to notice near the player, 0.40 s elsewhere (p95). Of those who had a
+  thief in plain sight for half a second, nobody near the player and 0.02 % elsewhere never noticed.
+- **The obvious order is the wrong one.** Pairs nearest to the player first: people behind a wall near the player ask again at every tick, and in the
+  rest of the village 79 % of the thieves are never seen.
+- **Nobody notices what they could not see or hear**: 59 million notices compared with a separate check that tries every pair.
+- It costs 0.36 ms at p99 on 6 threads for 10,000 people, 0.76 ms on one ([full report](results/b2c/report.md)). On 6 threads, casting every ray
+  costs the same: a ray is short, the time goes in finding who could see whom. The cap only pays on one thread: 0.76 ms instead of 1.11.
+
+Limits: people look where they walk; noticing a thief changes nobody's day; the number of rays is right for 100 thieves, with 500 of them a tenth of
+those far from the player go unseen ([full report](results/b2/report.md)).
+
+Read before writing this part: T. Leonard, *Building an AI Sensory System: Examining the Design of Thief: The Dark Project* (Gamasutra, 2003);
+J. Amanatides and A. Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing* (1987).
 
 ### 100,000 people
 

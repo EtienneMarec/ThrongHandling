@@ -98,6 +98,7 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 
 | Part | Content | Proof | Status |
 |---|---|---|---|
+| B2 | Who sees and hears what, with a budget of rays per tick | nobody notices what they cannot see; reaction under 0.25 s near the player and 1 s elsewhere; at most 0.4 ms | done (`results/b2`, `results/b2c`): 0 false notice of 59 million, 0.05 s and 0.40 s with 1,000 rays for 100 thieves; 0.36 ms at p99 on 6 threads, 0.76 ms on one |
 | B3a | Rules on facts, the most precise one wins; three ways to find it | same rule on random contexts; at most 1 µs among 10,000 rules | done (`results/b3a`): same rule everywhere; 0.52 µs at worst among 10,000 rules, cold caches; trying all of the 200 rules takes 1.25 µs |
 | B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | done (`results/b3b`): 0 false line out of 44,495 about an event, five seeds; the checker catches both controls; same bits on 2, 4 and 6 threads |
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | done (`results/b3c`, `results/figures/news.mp4`): 0 false line out of 528,917 about an event, five seeds; everyone talks, 38 to 41 % of the lines are about a fact, 0.3 % at most were heard in the hour before; same day as in `results/b1g` |
