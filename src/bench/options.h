@@ -47,9 +47,11 @@ struct Options {
     bool villageReport = false;       // track B1: metrics of a village-commute version
     bool villageCost = false;         // track B1: tick times of a day, hour by hour
     bool talkReport = false;          // track B3: a day of conversations, checked line by line
+    bool talk = false;                // track B3: people talk too, with --village-cost or in the viewer
     std::string talkControl;          // "", omniscient or plant: what the checker must find
     std::string talkPicker = "scan";  // scan, sorted or bits: they must give the same day
     std::uint32_t talkEvents = 0;     // --talk-report: events per day; 0: one for 20 people
+    std::string talkLog;              // --talk-report: every event, who saw it, and every time it was told (empty = not written)
     std::string transcript;           // --talk-report: some conversations, to read (empty = not written)
     bool talkBench = false;           // track B3: ns to find the line to say, by size of the rule book
     bool mindBench = false;           // track B1: ns per decision of every architecture on the same situations
@@ -57,6 +59,8 @@ struct Options {
     // Viewer.
     std::uint32_t startTick = 0;     // ticks simulated before the window opens
     std::uint32_t frames = 0;        // exit after this many frames; 0 = run until the window closes
+    std::uint32_t select = 0xFFFFFFFF; // --talk: person selected when the window opens, for a screenshot
+    std::uint32_t news = 0xFFFFFFFF;   // --talk: which of their news to ask about
     std::string screenshot;          // PNG written on the last frame (requires --frames)
 };
 

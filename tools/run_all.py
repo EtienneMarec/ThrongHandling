@@ -24,6 +24,7 @@ from pathlib import Path
 
 import city_video
 import door_video
+import news_video
 import plot
 import stats
 import sysinfo
@@ -1933,7 +1934,7 @@ def step_b3c(info: dict, quick: bool, valid: bool) -> bool:
                             ("about_event_share", "lines about an event", "{:.1%}"), ("answers", '"who told you?" answered', "{:,.0f}"),
                             ("repeated", "lines already heard in the hour", "{:.1%}"),
                             ("repeated_or_said", "the same, or said by the listener", "{:.1%}"), ("repeated_pattern", "the same, whatever the names", "{:.1%}"),
-                            ("vague", "lines from a rule that fits everything", "{:.1%}"), ("texts_unused", "texts never said", "{:.0f}"),
+                            ("vague", "lines from a rule that fits everything", "{:.1%}"), ("most_said", "part of the lines that are the text most said", "{:.1%}"), ("texts_unused", "texts never said", "{:.0f}"),
                             ("most_lines_per_tick", "most lines in a tick", "{:.0f}"), ("memories_mean", "memories per person at the end", "{:.1f}"),
                             ("forgotten", "memories lost to make room", "{:,.0f}"), ("forgotten_untold", "part of them never told", "{:,.0f}"),
                             ("acquaintances", "acquaintances per person at the end", "{:.1f}"), ("friends", "part of them friends", "{:.1f}"),
@@ -1952,9 +1953,107 @@ def step_b3c(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in checks)
 
 
+TALK_SHARE_BUDGET_US = 400.0  # a tenth of the budget, for the conversations
+
+
+def step_b3d(info: dict, quick: bool, valid: bool) -> bool:
+    """What it costs that 10,000 people talk: the day of b1e for the utility AI, with the conversations in the tick."""
+    raw, out_dir = fresh_dirs("b3d")
+    agents, runs, impl = 10_000, 1 if quick else 3, "village-utility"
+    ticks = 7200 if quick else VILLAGE_COST_TICKS
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    points = [("scan", 6), ("bits", 6), ("scan", 1)]
+    path = raw / "ticks.csv"
+    for r in range(runs):
+        for picker, t in points:
+            bench("--impl", impl, "--agents", agents, "--seed", 1, "--lod-near", near, "--lod-middle", middle, "--lod-far", far, "--threads", t,
+                  "--village-cost", "--talk", "--talk-picker", picker, "--ticks", ticks, "--label", f"{picker}-{r}", "--summary-csv", path,
+                  affinity=(sysinfo.thread_mask(t) or ("", None))[1])
+    ticked = list(csv.DictReader(path.open(newline="")))
+    keys = ["tick_median_us", "tick_p99_us", "talk_median_us", "talk_p99_us", "talk_max_us"]
+    rows = []
+    for picker, t in points:
+        for hour in dict.fromkeys(r["hour"] for r in ticked):
+            mine = [r for r in ticked if (r["label"].split("-")[0], int(r["threads"]), r["hour"]) == (picker, t, hour)]
+            rows.append({"impl": impl, "picker": picker, "threads": t, "hour": hour, "runs": len(mine), "lines_per_tick": mine[0]["lines_per_tick"],
+                         **{k: round(median_of([float(r[k]) for r in mine]), 1) for k in keys}})
+    write_csv(out_dir / "ticks.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    names = dict((k, n) for k, n in TALK_PICKERS)
+    whole = [r for r in ticked if r["hour"] == "day"]
+    checks = [("same final state in every run, on 1 and 6 threads, with both ways to find a line",
+               len({(r["final_state"], r["talk_state"]) for r in whole}) == 1, "")]
+    table = ["| Whole day | Threads | Tick, median | Tick, p99 | Talk, median | Talk, p99 | Talk, longest tick | Worst hour, p99 of the talk |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for picker, t in points:
+        hours = [r for r in rows if (r["picker"], r["threads"]) == (picker, t)]
+        day = next(r for r in hours if r["hour"] == "day")
+        worst = max((h for h in hours if h["hour"] != "day"), key=lambda h: h["talk_p99_us"])
+        table.append(f"| {names[picker]} | {t} | {day['tick_median_us'] / 1000:.2f} ms | {day['tick_p99_us'] / 1000:.2f} ms | {day['talk_median_us'] / 1000:.3f} ms | "
+                     f"{day['talk_p99_us'] / 1000:.3f} ms | {day['talk_max_us'] / 1000:.2f} ms | {worst['talk_p99_us'] / 1000:.3f} ms, from {worst['hour']}:00 |")
+        if t == 6:
+            checks.append((f"{names[picker]}: talk p99 of at most {TALK_SHARE_BUDGET_US / 1000:.1f} ms on 6 threads, over the day and in the worst hour",
+                           worst["talk_p99_us"] <= TALK_SHARE_BUDGET_US and day["talk_p99_us"] <= TALK_SHARE_BUDGET_US, f"{worst['talk_p99_us'] / 1000:.3f} ms"))
+            checks.append((f"{names[picker]}: tick p99 of at most {BUDGET_US / 1000:.0f} ms on 6 threads, talk included", day["tick_p99_us"] <= BUDGET_US,
+                           f"{day['tick_p99_us'] / 1000:.2f} ms"))
+    lines = ["# Track B3d: what it costs that 10,000 people talk", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before "
+              f"measuring {info['cpu_load_before_percent']} %. {agents:,} people, seed 1, utility AI, levels of detail of results/b1e, {ticks:,} ticks from "
+              f"6:00, median of {runs} run(s). Talk: conversations, events, witnesses, memories and relations, with the {parse_rule_count()} rules of "
+              "data/talk_rules.txt.", "", *table, "",
+              "The tick holds the talk. The worst hour was not in the criterion, which only says \"p99\": it is asked here too.", "",
+              "| Criterion, fixed before the runs | Result | Detail |", "|---|---|---|",
+              *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
+
+
+def parse_rule_count() -> int:
+    return sum(1 for line in (ROOT / "data" / "talk_rules.txt").read_text(encoding="utf-8").splitlines()
+               if line.strip() and not line.lstrip().startswith(("#", ":")))
+
+
+NEWS_VIDEO_SECONDS = 24
+
+
+def step_b3v(info: dict, quick: bool, valid: bool) -> bool:
+    """The video of the piece of news that most people heard on the day of seed 1. Nothing is timed: a busy machine draws the same one."""
+    raw = RAW / "b3v"
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    every = news_video.TICKS_PER_MINUTE  # a frame per minute of the village
+    bench("--impl", "village-utility", "--talk-report", "--agents", 10_000, "--seed", 1, "--threads", 6, "--talk-picker", "bits", "--lod-near", near,
+          "--lod-middle", middle, "--lod-far", far, "--frames-bin", raw / "day.bin", "--positions-every", every, "--talk-log", raw / "log.csv")
+    day = village_video.read_day(raw / "day.bin")
+    news = max(news_video.read_log(raw / "log.csv"), key=lambda n: (len(n.knows), -n.event))
+    images = NEWS_VIDEO_SECONDS * door_video.FPS
+    # From half an hour before it happens to 2:00, when nearly everyone sleeps; a whole number of images for each recorded frame.
+    first = max(0, (news.tick - news_video.FIRST_TICK) // every - 30)
+    last = min(len(day.frames), 20 * 60)
+    step = max(1, (last - first) // images)
+    count = (last - first) // step
+    figures = raw if quick else FIGURES
+
+    def drawn():
+        for i, img in enumerate(news_video.news_frames(day, news, every, first, count, step)):
+            if i == round(0.8 * count):
+                img.save(figures / "news.png", optimize=True)
+            yield img
+
+    door_video.encode(drawn(), figures / "news.mp4", crf=30)
+    print(f"event {news.event}, seen by {news.saw}, known by {len(news.knows)}, told {len(news.told)} times")
+    del day
+    (raw / "day.bin").unlink()
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c}
+         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v}
 
 
 def main() -> int:

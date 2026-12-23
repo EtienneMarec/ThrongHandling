@@ -1,8 +1,9 @@
 #include "bench/bench.h"
+#include "bench/day_recorder.h"
+#include "bench/talk_options.h"
 #include "core/clock.h"
 #include "core/fingerprint.h"
 #include "core/stats.h"
-#include "sim/nav/city.h"
 #include "sim/village/village_commute.h"
 #include "sim/village/village_sim.h"
 
@@ -11,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <optional>
 #include <ostream>
 #include <sstream>
 
@@ -69,46 +71,6 @@ int reportCommute(const Options& o, village::CommuteSimulation& sim, std::ostrea
     return write(o, "impl,agents,seed,threads,end_minute,arrivals,most_on_ground,blocked_share,squeezed_share,"
                     "trip_minutes_p50,trip_minutes_p99,longest_path_wait_ticks,final_fingerprint", row.str(), out, err);
 }
-
-// The day for tools/village_video.py. Header: people, width, height, cell size, then the role of every cell (0 street, 1 square,
-// 2 home, 3 workshop, 4 tavern; + 128 on walls). Then for every frame and person: x and y in 1/65535 of the side, and the action,
-// + 256 once there.
-class DayRecorder {
-public:
-    bool open(const std::string& path, const village::VillageSimulation& sim) {
-        const auto parent = std::filesystem::path(path).parent_path();
-        if (!parent.empty()) std::filesystem::create_directories(parent);
-        file_.open(path, std::ios::binary);
-        const NavGrid& map = sim.village().grid;
-        const std::uint32_t header[3] = {sim.agentCount(), map.width, map.height};
-        file_.write(reinterpret_cast<const char*>(header), sizeof header);
-        file_.write(reinterpret_cast<const char*>(&map.cellSize), sizeof map.cellSize);
-        std::vector<std::uint8_t> roles(map.blocked.size());
-        for (std::uint32_t cell = 0; cell < roles.size(); ++cell) {
-            for (const village::Building& b : sim.village().buildings)
-                if (map.cellX(cell) - b.x < city::kBlock && map.cellY(cell) - b.y < city::kBlock)
-                    roles[cell] = static_cast<std::uint8_t>(1 + static_cast<std::uint32_t>(b.role));
-            if (map.blocked[cell]) roles[cell] |= 128;
-        }
-        file_.write(reinterpret_cast<const char*>(roles.data()), static_cast<std::streamsize>(roles.size()));
-        return static_cast<bool>(file_);
-    }
-    void add(const village::VillageSimulation& sim) {
-        frame_.clear();
-        const float scale = 65535.0f / sim.worldSide();
-        for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
-            const Vec2 p = sim.walkers().position(id);
-            frame_.push_back(static_cast<std::uint16_t>(std::clamp(p.x * scale, 0.0f, 65535.0f)));
-            frame_.push_back(static_cast<std::uint16_t>(std::clamp(p.y * scale, 0.0f, 65535.0f)));
-            frame_.push_back(static_cast<std::uint16_t>(static_cast<std::uint32_t>(sim.action(id)) + (sim.walkers().onGround(id) ? 0 : 256)));
-        }
-        file_.write(reinterpret_cast<const char*>(frame_.data()), static_cast<std::streamsize>(frame_.size() * sizeof frame_[0]));
-    }
-
-private:
-    std::ofstream file_;
-    std::vector<std::uint16_t> frame_;
-};
 
 // From 4:00 to 6:00 of the next day, counted from 6:00.
 int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& out, std::ostream& err) {
@@ -186,9 +148,16 @@ int runVillageCost(const Options& o, std::ostream& out, std::ostream& err) {
         err << "--village-cost needs a village version that decides, and a city with at least 3 buildings\n";
         return 2;
     }
-    while (day->tick() < 2 * kHour) day->step();
+    std::optional<Talk> talk; // --talk: a part of the tick like the others
+    if (o.talk) talk.emplace(*day, parseTalkBook(villageTalkText()), o.scenario.seed, talkOptions(o));
+    while (day->tick() < 2 * kHour) {
+        day->step();
+        if (talk) talk->step();
+    }
 
-    std::vector<std::int64_t> tickNs(o.ticks), mindNs(o.ticks);
+    std::vector<std::int64_t> tickNs(o.ticks), mindNs(o.ticks), talkNs(o.ticks);
+    std::uint64_t said = 0;
+    std::vector<std::uint64_t> lines{0};
     std::vector<std::uint64_t> decisions{day->decisions()};
     std::vector<std::uint32_t> ground;
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
@@ -196,31 +165,40 @@ int runVillageCost(const Options& o, std::ostream& out, std::ostream& err) {
         day->stepMinds();
         const std::int64_t between = nowNs();
         day->stepBodies();
-        tickNs[t] = nowNs() - start;
+        const std::int64_t bodies = nowNs();
+        if (talk) talk->step();
+        const std::int64_t end = nowNs();
+        tickNs[t] = end - start;
         mindNs[t] = between - start;
+        talkNs[t] = end - bodies;
+        if (talk) said += talk->lines().size();
         if ((t + 1) % kHour == 0 || t + 1 == o.ticks) {
             decisions.push_back(day->decisions());
+            lines.push_back(said);
             ground.push_back(day->walkers().groundCount());
         }
     }
 
     std::ostringstream rows;
-    const auto row = [&](const std::string& hour, std::size_t begin, std::size_t end, std::uint64_t decided) {
+    const auto row = [&](const std::string& hour, std::size_t begin, std::size_t end, std::uint64_t decided, std::uint64_t spoken) {
         const TickStats tick = computeStats(std::span(tickNs).subspan(begin, end - begin));
         const TickStats mind = computeStats(std::span(mindNs).subspan(begin, end - begin));
+        const TickStats talking = computeStats(std::span(talkNs).subspan(begin, end - begin));
         rows << o.impl << ',' << day->agentCount() << ',' << o.scenario.seed << ',' << o.run.threads << ',' << o.label << ',' << hour
              << ',' << end - begin << ',' << tick.medianUs << ',' << tick.p99Us << ',' << tick.maxUs << ',' << mind.medianUs << ','
-             << mind.p99Us << ',' << static_cast<double>(decided) / static_cast<double>(end - begin);
+             << mind.p99Us << ',' << static_cast<double>(decided) / static_cast<double>(end - begin) << ',' << talking.medianUs << ','
+             << talking.p99Us << ',' << talking.maxUs << ',' << static_cast<double>(spoken) / static_cast<double>(end - begin);
     };
     for (std::size_t h = 0; h < ground.size(); ++h) {
         const std::size_t begin = h * kHour, end = std::min<std::size_t>(begin + kHour, o.ticks);
-        row(std::to_string((6 + h) % 24), begin, end, decisions[h + 1] - decisions[h]);
-        rows << ',' << ground[h] << ",\n";
+        row(std::to_string((6 + h) % 24), begin, end, decisions[h + 1] - decisions[h], lines[h + 1] - lines[h]);
+        rows << ',' << ground[h] << ",,\n";
     }
-    row("day", 0, o.ticks, decisions.back() - decisions.front());
-    rows << ",," << std::hex << std::setw(16) << std::setfill('0') << day->stateHash();
+    row("day", 0, o.ticks, decisions.back() - decisions.front(), said);
+    rows << ",," << std::hex << std::setw(16) << std::setfill('0') << day->stateHash() << ',';
+    if (talk) rows << std::setw(16) << talk->stateHash();
     return write(o, "impl,agents,seed,threads,label,hour,ticks,tick_median_us,tick_p99_us,tick_max_us,minds_median_us,minds_p99_us,"
-                    "decisions_per_tick,on_ground_at_end,final_state", rows.str(), out, err);
+                    "decisions_per_tick,talk_median_us,talk_p99_us,talk_max_us,lines_per_tick,on_ground_at_end,final_state,talk_state", rows.str(), out, err);
 }
 
 int runMindBench(const Options& o, std::ostream& out, std::ostream& err) {

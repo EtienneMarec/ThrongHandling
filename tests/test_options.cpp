@@ -41,6 +41,10 @@ TEST_CASE("bad options are rejected with a message") {
     CHECK(parse({"--headless", "--talk-report", "--talk-control", "plant", "--talk-picker", "bits"}).ok);
     CHECK_FALSE(parse({"--headless", "--talk-report", "--talk-control", "none"}).ok);
     CHECK_FALSE(parse({"--headless", "--talk-report", "--talk-picker", "best"}).ok);
+    CHECK(parse({"--headless", "--impl", "village-utility", "--village-cost", "--talk"}).options.talk);
+    CHECK(parse({"--impl", "village-utility", "--talk"}).ok);
+    CHECK_FALSE(parse({"--impl", "city-flow", "--talk"}).ok);
+    CHECK_FALSE(parse({"--headless", "--impl", "village-utility", "--village-report", "--talk"}).ok);
     CHECK(parse({"--headless", "--scene-report", "--positions-csv", "a.csv"}).options.positionsCsv == "a.csv");
     CHECK(parse({"--frames", "10", "--screenshot", "a.png"}).ok);
     CHECK(parse({"--start-tick", "600"}).options.startTick == 600);

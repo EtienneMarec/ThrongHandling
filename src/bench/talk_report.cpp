@@ -1,12 +1,16 @@
 #include "bench/bench.h"
+#include "bench/day_recorder.h"
+#include "bench/talk_options.h"
 #include "core/rng.h"
 #include "sim/village/talk_checker.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <numeric>
 #include <ostream>
 #include <set>
 #include <sstream>
@@ -49,6 +53,37 @@ std::string spoken(const Talk& talk, const Line& line, std::uint32_t tick) {
     return nameOf(line.speaker) + ": " + fillSlots(talk.book().texts[line.text], slotsOf(talk, line, tick));
 }
 
+// Every event, who saw it and every time it was told, for the video and the curves of tools/. One row each: what (event, saw, told), the
+// event, the tick, two people (who and other; the witness; speaker and listener), then the kind and the place of the event, or the words.
+class TalkLog {
+public:
+    bool open(const std::string& path) {
+        const auto parent = std::filesystem::path(path).parent_path();
+        if (!parent.empty()) std::filesystem::create_directories(parent);
+        file_.open(path, std::ios::binary);
+        file_ << "what,event,tick,a,b,kind,x_m,y_m,text\n";
+        return static_cast<bool>(file_);
+    }
+    void add(const Talk& talk, std::uint32_t tick) {
+        const auto person = [](std::uint32_t id) { return id == kNone ? std::string() : std::to_string(id); };
+        for (; events_ < talk.events().size(); ++events_) {
+            const Event& e = talk.events()[events_];
+            file_ << "event," << events_ << ',' << tick << ',' << e.who << ',' << person(e.other) << ',' << static_cast<int>(e.kind) << ',' << e.position.x << ','
+                  << e.position.y << ",\n";
+            for (std::uint32_t id = 0; id < talk.people(); ++id)
+                if (const Memory* m = talk.memories().find(id, events_); m && m->source == id) file_ << "saw," << events_ << ',' << tick << ',' << id << ",,,,,\n";
+        }
+        for (const Line& l : talk.lines())
+            if (l.topic == Topic::News && l.rule != kNoRule)
+                file_ << "told," << l.event << ',' << tick << ',' << l.speaker << ',' << l.listener << ",,,,\"" << fillSlots(talk.book().texts[l.text], slotsOf(talk, l, tick))
+                      << "\"\n";
+    }
+
+private:
+    std::ofstream file_;
+    std::uint32_t events_ = 0;
+};
+
 // Gives a false memory to someone who is talking and still has something to say: the last event, that they cannot know. kNone if there is
 // nobody.
 std::uint32_t plantFalseMemory(Talk& talk, const TalkChecker& checker, std::uint32_t& event) {
@@ -70,15 +105,19 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
         return 2;
     }
     const std::uint32_t n = day->agentCount();
-    TalkOptions options;
-    options.picker = o.talkPicker == "bits" ? PickerKind::Bits : o.talkPicker == "sorted" ? PickerKind::Sorted : PickerKind::Scan;
-    options.eventsPerDay = o.talkEvents;
-    options.omniscient = o.talkControl == "omniscient";
-    Talk talk(*day, parseTalkBook(villageTalkText()), o.scenario.seed, options);
+    Talk talk(*day, parseTalkBook(villageTalkText()), o.scenario.seed, talkOptions(o));
     TalkChecker checker(*day);
+
+    DayRecorder recorder;
+    TalkLog log;
+    if ((!o.framesBin.empty() && !recorder.open(o.framesBin, *day)) || (!o.talkLog.empty() && !log.open(o.talkLog))) {
+        err << "cannot write " << o.framesBin << " or " << o.talkLog << '\n';
+        return 2;
+    }
 
     std::vector<std::uint8_t> talked(n, 0);
     std::vector<std::uint32_t> uses(talk.book().texts.size(), 0);
+    std::array<std::uint64_t, kEventKinds> toldKinds{};
     std::uint64_t repeated = 0, repeatedEither = 0, repeatedTemplate = 0, vague = 0;
     std::vector<std::vector<Heard>> heard(n); // by person: in the last hour
     std::uint64_t lines = 0, about = 0, mostLines = 0, unanswered = 0;
@@ -88,8 +127,10 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
     std::set<std::uint32_t> finished;            // those with a goodbye
     while (day->tick() < 26 * kHour) {
         if (day->tick() == 2 * kHour) day->startCount(); // as in --village-report, so that both end in the same state
+        if (!o.framesBin.empty() && day->tick() >= 2 * kHour && (day->tick() - 2 * kHour) % o.positionsEvery == 0) recorder.add(*day);
         day->step();
         talk.step();
+        if (!o.talkLog.empty()) log.add(talk, day->tick());
         const std::uint64_t before = checker.counts().faults();
         checker.check(talk.events(), talk.lines(), talk.conversations());
         if (planted != kNone && checker.counts().faults() > before)
@@ -125,6 +166,7 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
             vague += l.rule != kNoRule && talk.book().rules.criteria(l.rule).size() == 1;
             ++lines;
             about += l.event != kNone;
+            if (l.topic == Topic::News) ++toldKinds[static_cast<std::size_t>(talk.events()[l.event].kind)];
             talked[l.speaker] = talked[l.listener] = 1;
             if (l.rule != kNoRule) ++uses[l.text];
         }
@@ -172,6 +214,16 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
         }
     const auto share = [&](std::uint64_t count) { return static_cast<double>(count) / static_cast<double>(std::max<std::uint64_t>(1, lines)); };
 
+    // For whoever writes the lines: those that come back most.
+    std::vector<std::uint32_t> most(uses.size());
+    std::iota(most.begin(), most.end(), 0u);
+    std::sort(most.begin(), most.end(), [&](std::uint32_t a, std::uint32_t b) { return uses[a] != uses[b] ? uses[a] > uses[b] : a < b; });
+    for (std::size_t k = 0; k < std::min<std::size_t>(20, most.size()); ++k)
+        out << "said " << uses[most[k]] << " times: " << talk.book().texts[most[k]] << '\n';
+    out << "events told, by kind (fight, theft, quarrel, lost, birth, accident, song):";
+    for (std::uint32_t k = 1; k < kEventKinds; ++k) out << ' ' << toldKinds[k];
+    out << '\n';
+
     const TalkChecker::Counts& c = checker.counts();
     std::ostringstream row;
     row << o.impl << ',' << n << ',' << o.scenario.seed << ',' << o.run.threads << ',' << o.talkPicker << ',' << o.talkControl << ',' << talk.events().size()
@@ -181,10 +233,10 @@ int runTalkReport(const Options& o, std::ostream& out, std::ostream& err) {
         << static_cast<double>(about) / static_cast<double>(std::max<std::uint64_t>(1, lines)) << ',' << mostLines << ','
         << middle(saw) << ',' << middle(knew) << ',' << (knew.empty() ? 0.0 : knew.back()) << ',' << remembered << ',' << talk.memories().forgotten() << ','
         << talk.memories().forgottenUntold() << ',' << share(repeated) << ',' << share(repeatedEither) << ',' << share(repeatedTemplate) << ',' << share(vague) << ','
-        << uses.size() << ',' << std::count(uses.begin(), uses.end(), 0u) << ',' << acquainted << ',' << friends << ',' << enemies << ',' << std::hex << std::setfill('0') << std::setw(16) << day->stateHash() << ',' << std::setw(16) << talk.stateHash();
+        << uses.size() << ',' << std::count(uses.begin(), uses.end(), 0u) << ',' << share(uses[most.front()]) << ',' << acquainted << ',' << friends << ',' << enemies << ',' << std::hex << std::setfill('0') << std::setw(16) << day->stateHash() << ',' << std::setw(16) << talk.stateHash();
     const std::string header = "impl,agents,seed,threads,picker,control,events,conversations,lines,about_events,answers,unknown,false_source,false_knew,misplaced,"
                                "bad_conversations,no_rule,planted,planted_faults,lines_per_person,talked_share,about_event_share,most_lines_per_tick,"
-                               "witnesses_p50,may_know_p50,may_know_max,memories_mean,forgotten,forgotten_untold,repeated,repeated_or_said,repeated_pattern,vague,texts,texts_unused,"
+                               "witnesses_p50,may_know_p50,may_know_max,memories_mean,forgotten,forgotten_untold,repeated,repeated_or_said,repeated_pattern,vague,texts,texts_unused,most_said,"
                                "acquaintances,friends,enemies,village_state,talk_state";
     out << header << '\n' << row.str() << '\n';
     if (o.summaryCsv.empty()) return 0;

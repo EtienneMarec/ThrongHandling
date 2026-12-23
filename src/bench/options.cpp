@@ -50,14 +50,18 @@ std::string usage() {
            "  --talk-bench          track B3: time the three ways to find the line to say among 100 to 10,000 made-up rules\n"
            "  --talk-report         track B3: the day of a village version with conversations, from 4:00 to 6:00 of the next day, every\n"
            "                        line checked: does the speaker know it?\n"
+           "  --talk                track B3: with --village-cost or in the viewer, people talk too. In the viewer, click on someone to\n"
+           "                        see what they know\n"
+           "  --select ID, --news K with --talk in the viewer: start with this person selected, asked about their K-th news\n"
            "  --talk-control C      with it: omniscient (everyone knows everything) or plant (one false memory, at 18:00): the\n"
            "                        checker must object\n"
            "  --talk-picker P       with it: scan, sorted or bits (default scan)\n"
            "  --talk-events E       with it: events per day (default: one for 20 people)\n"
            "  --transcript PATH     with it: write a sample of the conversations\n"
+           "  --talk-log PATH       with it: write every event, who saw it, and every time it was told (CSV)\n"
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
-           "                        with --village-report: what everyone is doing too, from 6:00\n"
+           "                        with --village-report or --talk-report: what everyone is doing too, from 6:00\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
@@ -143,8 +147,12 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--mind-bench") o.mindBench = true;
         else if (a == "--talk-bench") o.talkBench = true;
         else if (a == "--talk-report") o.talkReport = true;
+        else if (a == "--talk") o.talk = true;
+        else if (a == "--select") ok = number(o.select);
+        else if (a == "--news") ok = number(o.news);
         else if (a == "--talk-control") ok = text(o.talkControl);
         else if (a == "--talk-picker") ok = text(o.talkPicker);
+        else if (a == "--talk-log") ok = text(o.talkLog);
         else if (a == "--talk-events") ok = number(o.talkEvents);
         else if (a == "--transcript") ok = text(o.transcript);
         else if (a == "--lod-near") ok = number(o.run.lod.near);
@@ -196,10 +204,13 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         r.error = "--lod-near, --lod-middle and --lod-far must be in this order";
     else if (!o.tilesCsv.empty() && o.overlapEvery == 0) r.error = "--tiles-csv requires --overlap-every";
     else if (!o.framesBin.empty() && !(o.headless && !o.sceneReport &&
-                                       (o.impl.substr(0, 5) == "city-" || (o.villageReport && o.impl.substr(0, 8) == "village-"))))
-        r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report";
+                                       (o.impl.substr(0, 5) == "city-" || ((o.villageReport || o.talkReport) && o.impl.substr(0, 8) == "village-"))))
+        r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report or --talk-report";
     else if (!o.talkControl.empty() && o.talkControl != "omniscient" && o.talkControl != "plant")
         r.error = "--talk-control must be omniscient or plant";
+    else if (o.talk && (o.impl.substr(0, 8) != "village-" || (o.headless && !o.villageCost)))
+        r.error = "--talk requires a village version, in the viewer or with --headless --village-cost";
+    else if (o.select != 0xFFFFFFFF && (!o.talk || o.headless || o.select >= o.scenario.agentCount)) r.error = "--select requires --talk, the viewer and somebody";
     else if (o.talkPicker != "scan" && o.talkPicker != "sorted" && o.talkPicker != "bits")
         r.error = "--talk-picker must be scan, sorted or bits";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
