@@ -3160,6 +3160,10 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     write_csv(out_dir / "cost.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
+    drawn = {"no engine": "simd, 6 threads", **{name.replace(", positions", ",\npositions"): f"{name}, 6 threads" for name in MASS_VERSIONS}}
+    plot.p99_vs_agents({label: [r for r in rows if r["version"] == name] for label, name in drawn.items()}, BUDGET_US, "Track C3 · the same crowd, with and without Unreal's Mass Entity",
+                       f"p99 of a tick on 6 threads · same bits everywhere · {runs} run{'s' if runs > 1 else ''}", (raw if quick else FIGURES) / "c3_mass.png")
+
     names = list(dict.fromkeys(r["version"] for r in rows))
     fits = {name: stats.budget_crossing(sorted((r["agents"], r["p99_us"]) for r in rows if r["version"] == name), BUDGET_US) for name in names}
     same = all(len({r["final_state"] for r in rows if r["agents"] == n}) == 1 for n in agents) and all(r["final_state"] != "MISMATCH" for r in rows)

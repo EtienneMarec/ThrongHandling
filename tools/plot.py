@@ -33,6 +33,11 @@ SERIES = {
     "6 threads": "#6a4ce2",
     "laptop card": "#257de0",
     "integrated chip": "#f47230",
+    # Track C3
+    "no engine": "#6a4ce2",
+    "Mass, sorted grid": "#f47230",
+    "Mass, hash grid,\npositions copied": "#00b894",
+    "Mass, hash grid": "#257de0",
 }
 # Step 5 path methods: their own family, the first three slots (validated for any pair).
 PATH_SERIES = {
