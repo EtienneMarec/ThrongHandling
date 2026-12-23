@@ -103,6 +103,16 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | done (`results/b3c`, `results/figures/news.mp4`): 0 false line out of 528,917 about an event, five seeds; everyone talks, 38 to 41 % of the lines are about a fact, 0.3 % at most were heard in the hour before; same day as in `results/b1g` |
 | B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | done (`results/b3d`, `--talk` in the window): p99 of 0.016 ms for the talking, 0.022 ms in the worst hour, 0.79 to 0.89 ms for the whole tick |
 | B4 | How far does news go, does an epidemic model predict it? | still no false line; the model within 20 % for every kind of event, on other seeds than those it is tuned on | done (`results/b4`): about 80 people after two days, in villages of 1,500 to 10,000 people; 778 with 25 times fewer events; the model is at most 16 % off |
+| B5 | Villages that produce, eat, trade, and send caravans to each other | nothing created or lost, stable prices, people eat, caravans bring prices closer | done, two criteria of seven failed (`results/b5`, `results/b5c`): exact accounts, 99.975 % of the meals eaten at worst, price gap divided by two or three; but 67 prices of 300 drift by more than 25 %, and someone missed 7 meals in a row for 6 allowed; 0.022 ms at p99 |
+
+## Track C: more people than the player can see
+
+Can ten villages, 100,000 people, live in the same 4 ms when only the one around the player has bodies? Is it still the same day? Can it be saved?
+
+| Part | Content | Proof | Status |
+|---|---|---|---|
+| C1 | Villages without bodies, which get them back when the player comes | the criteria of B1, every activity within 10 % of the full village; p99 of at most 4 ms, no longer tick when a village changes | done (`results/c1`, `results/c1c`): 2.6 % away at worst; 0.54 ms at p99 on 6 threads, 1.77 ms for the longest change |
+| C2 | The whole world saved in a file, and loaded | same bits until the end of the day, at most 100 bytes per person | done (`results/c2`): six moments, 0 tick different, 47 to 50 bytes per person without the maps, 40 ms at most to make a save |
 
 ## Determinism
 

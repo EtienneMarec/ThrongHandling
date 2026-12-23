@@ -1334,3 +1334,58 @@ line out of 3,617,058.
 - With one telling in 20 wrong, the right version is left in 79 % of the heads after five mouths, close to 0.95^5 (77 %). Mistakes are never put
   right, because nobody compares two versions.
 - The village of 10,000 with 20 events a day has not finished talking after 48 hours: 778 is not a ceiling.
+
+## 2026-12-23 — Track C1: villages without bodies (tuned on seeds 101 and 102)
+
+Far from the player a village keeps its decisions, its needs and its reservations, but nobody has a body: a trip is an hour of arrival.
+
+- **How often to decide.** Every 120 ticks changes nothing that matters; every 480 ticks, washing takes 15 to 18 % more time. Kept: 120.
+- **How fast to walk.** People do not walk at their top speed, because they turn and avoid each other. At 0.80 of it, the median person walks 10 to 14 % less than in
+  the full village; kept: 0.70.
+- **Paths when the bodies come back.** Everybody on the way asks for a path in the same tick: with the budget of the single village (20,000 cells
+  per tick) that tick took 8 ms. Kept for a world: 3,000 cells per tick.
+- **A bug found by track C2.** Without a body, one crosses the square in a straight line, so also the well. Someone who was in it when the player
+  arrived stayed in the wall, and the simulation froze if they then changed their mind. They are now put on the nearest free cell; a test does it.
+- A lesson about tools: a build tree under `%TEMP%` linked old object files after a switch of branch, and gave results of the old code.
+  Build trees now stay in the repository, under `build/`.
+
+## 2026-12-23 — Track B5: seven rules before one that holds (tuned on seeds 101 to 104)
+
+People produce, buy three meals a day and change trade when another one pays better; merchants set prices from their stock; caravans carry goods
+where they sell for more. Share of the meals missed on days 91 to 100, ten villages of 10,000 people, seed 101:
+
+| Rule | Meals missed |
+|---|---:|
+| The price moves with the stock, for ever | 76 % (day 100), prices explode |
+| The price turns around a usual price that follows slowly | 54 % |
+| The same, and the poor look for another trade every day | 53 to 87 % |
+| People compare average wages | 40 to 80 % |
+| People imitate someone richer | 32 to 72 % |
+| Merchants keep money to buy again | 31 to 65 % |
+| First trades taken from a computed balance | 72 to 85 % |
+| **Merchants short of money pay less** | 0 to 3 % |
+
+- All of the first ones share one fault: three delays in a chain (the stock, the usual price, the number of workers), so every correction arrives
+  too late and too strong. The merchant's empty purse is the first signal that does not wait.
+- Slow waves were left (0 to 12 % of the meals missed on seeds 101 to 103). Two changes removed them: the price also looks at how the stock
+  moved in 24 hours, and people change trade in proportion to what they would gain. By the weight given to the movement of the stock, 0, 50, 100
+  and 200: 90 to 96 %, 98.4 to 99.6 %, 99.6 to 100 % and 99.94 to 100 % of the meals eaten. Kept: 200.
+- **The hypothesis was half wrong.** People who change trade were expected to do the work; how the price is set counts at least as much.
+- Caravans per village: with 20, the price gap between villages is 44 % against 80 % without any; 60, 32 %; 150, 25 %. Kept: 60.
+- Known before the official run: 6 to 13 prices out of 60 move by more than 25 % in the long run, so criterion 2b will fail. It was not relaxed.
+
+## 2026-12-23 — Tracks C1, C2 and B5: the official runs
+
+All at commit f0b39a6; times on an idle machine.
+
+- **C1, 100,000 people** (`results/c1c`): ten villages, one with bodies: p99 of 0.54 ms on 6 threads and 1.98 ms on one. The longest tick when a village
+  gets or loses its bodies is 1.77 ms on 6 threads (4.03 ms on one). With bodies everywhere, 2.43 ms at p99, but 4.65 ms at worst. 138 MB.
+- **C1, is it the same day** (`results/c1`): yes. A village that nobody watches passes the eight criteria of B1 on five seeds, and the hours of the median
+  person are at most 2.6 % away from the full village (10 % allowed).
+- **C2** (`results/c2`): six saves of the world of 100,000 people, 14 to 17 MB, 47 to 50 bytes per person without the maps, 25 to 40 ms to make. The worlds
+  loaded from them go on with the same bits to the end of the day.
+- **B5** (`results/b5`, `results/b5c`): nothing is created or lost in 53,516 checks, 99.975 % of the meals are eaten on the worst seed, a bad harvest is
+  forgotten 20 days later, and all of it costs 0.022 ms at p99 on 6 threads. **Two criteria fail and stay as they were written:**
+  - 67 prices out of 300 move by more than 25 % between days 11 to 30 and the last 20. They stay between 0.44 and 2.51 times their median, but they do not
+    settle: grain and bread go down slowly over the 100 days.
+  - Someone missed 7 meals in a row, for 6 allowed. On the four tuning seeds the longest was 3: four seeds were not enough to see it.

@@ -11,9 +11,9 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 *Click for the 30-second video: 80,000 agents in one city, then four ways to share a door.*
 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
-[tell each other what they saw](#they-talk).
+[tell each other what they saw](#they-talk) and [trade](#they-trade), then [ten such villages, 100,000 people](#100000-people).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [100,000 people](#100000-people) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -139,6 +139,48 @@ With `--talk`, a click on someone in the window shows what they know, and who to
 Limits: the 615 texts were written by hand and checked for truth, not for style; nobody lies. People get details wrong only in the study of
 how far news goes.
 
+### They trade
+
+Ten villages work, eat three meals a day and send caravans to each other for 100 days. Nobody sets the prices: merchants look at their stock and
+their purse, people go to the trades that pay better. Does it hold?
+
+![Prices over 100 days](results/figures/b5_prices.png)
+
+- **It feeds everybody, nearly**: 99.975 % of the meals on the worst of five seeds. With fixed prices instead, between 91.4 and 99.9 %, and people go for
+  days without eating.
+- **Nothing comes from nowhere**: every coin and every good is counted at each hour of the village, 53,516 times, and one forged coin is caught.
+- **Caravans divide the price gap between villages by two to three**, and a village whose harvest is halved for ten days is back to its bread price
+  20 days later.
+- **The first rules all collapsed** after about 60 days, with up to 85 % of the meals missed: prices that only follow the stock answer too late.
+  What saved them is dull: a merchant who runs out of money pays less. [The journal](docs/journal.md) has the seven failures.
+- It costs 0.022 ms per tick at p99 on 6 threads for 100,000 people ([full report](results/b5c/report.md)).
+
+Two of the seven criteria fail ([full report](results/b5/report.md)): one price in five still drifts by more than 25 % between days 11 to 30 and the last 20, and
+somebody missed seven meals in a row, for six allowed.
+
+Limits: over 100 days people follow a standard day; a shorter run, 30 days, uses the hours of the simulated villages. Nobody dies, nobody moves
+to another village.
+
+Read before writing this part: J. Doran and I. Parberry, [*Emergent Economies for Role Playing Games*](https://ianparberry.com/pubs/econ.pdf) (2010);
+Z. B. Simpson, *The In-game Economics of Ultima Online* (1999).
+
+### 100,000 people
+
+A player sees one village at a time. Far from them, a village keeps its decisions, needs and reservations, but its people have no body: a trip is an
+hour of arrival.
+
+| Idle machine, one day, the player goes around the ten villages | Median | p99 | Longest |
+|---|---:|---:|---:|
+| 10 × 10,000 people, bodies around the player, 6 threads | 0.18 ms | 0.54 ms | 1.77 ms |
+| the same, 1 thread | 0.61 ms | 1.98 ms | 4.91 ms |
+| bodies everywhere, 6 threads | 1.24 ms | 2.43 ms | 4.65 ms |
+
+- **It is the same day.** A village that nobody ever watches passes the same eight criteria, and the median person spends their hours within 2.6 % of the
+  full simulation ([full report](results/c1/report.md)).
+- **No hitch when the player arrives**: at most 1.77 ms for a tick where 10,000 people get their bodies back ([full report](results/c1c/report.md)).
+- **The whole world fits in 17 MB**, 50 bytes per person plus the maps. Loaded again, on another number of threads, it goes on with the same bits until
+  the end of the day ([full report](results/c2/report.md)).
+
 ## How it works
 
 The simulation advances by fixed steps of 1/60 s. It knows nothing of the window: drawing is never timed with the AI. One tick of
@@ -161,7 +203,7 @@ the full city goes through these stages:
 | Paths | A*, HPA*, flow fields, crowd map | `src/sim/nav/` |
 | Avoidance | separation, RVO, ORCA | `src/sim/avoid/` |
 | City | all of the above together, scalar and AVX2 | `src/sim/city/` |
-| Village | needs, objects, reservations, three ways to decide, conversations | `src/sim/village/` |
+| Village | needs, objects, reservations, three ways to decide, conversations, trade, villages without bodies, saves | `src/sim/village/` |
 | Levels of detail | every tick, every 4 ticks, or without the others, by distance | `src/sim/city/lod.h` |
 
 No AI library is used: grid, paths, avoidance and job system are written here, from the papers cited in the code.
