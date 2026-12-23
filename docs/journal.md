@@ -1317,3 +1317,20 @@ Tuning seeds only, 10,000 people, from 4:00 to 6:00 of the next day:
 - An event is known by 0.7 to 0.8 % of the village at the end of the day, at the median: about 75 people, 50 of whom saw it. The best known one
   reaches 10 to 12 %. How far news goes is the question of track B4.
 - The video (`results/figures/news.mp4`) follows the best known event of seed 1: 432 people saw it, 998 know in the end. It is not a typical one.
+
+## 2026-12-23 — Track B4: how far news goes
+
+`results/b4/report.md`, commit 54ad3aa, three days per run, five seeds, villages of 1,500, 4,000 and 10,000 people. All the checks pass: 0 false
+line out of 3,617,058.
+
+- **The size of the village changes nothing**: 79, 80 and 87 people know an event after 48 hours, at the median. Half of those people were
+  there when it happened.
+- **News competes with other news.** With 100 events a day instead of 500 in the village of 10,000, 262 people; with 20, 778. Heads have room
+  for 16 events, and people tell the most important first.
+- The mean says something else than the median: one event in ten reaches 597 people or more, and the best known one 1,432.
+- **An epidemic model where everyone meets everyone is enough**: two numbers per kind of event (how often people tell, how fast they tire),
+  tuned on the seeds 101 and 102, are at most 16 % off on the seeds 1 to 5, for 20 % allowed. Tuned on seed 101 only, it was beyond 20 % on seed
+  102 for most kinds: the births or the thefts of one day are too few to give the numbers.
+- With one telling in 20 wrong, the right version is left in 79 % of the heads after five mouths, close to 0.95^5 (77 %). Mistakes are never put
+  right, because nobody compares two versions.
+- The village of 10,000 with 20 events a day has not finished talking after 48 hours: 778 is not a ceiling.

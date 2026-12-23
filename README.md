@@ -126,11 +126,18 @@ them. A line is chosen by the most precise of 158 hand-written rules that fits t
 - **It costs almost nothing**: 0.016 ms per tick at p99 on 6 threads for 10,000 people, out of the 4 ms ([full report](results/b3d/report.md)).
 - **Trying every rule is fast enough.** Finding a line with bit sets takes 0.5 µs among 10,000 rules, 130 times less than trying them all
   ([full report](results/b3a/report.md)), but nobody can see the difference with 158.
-- **News does not go far.** At the end of the day, half of the events are known by less than 1 % of the village.
+- **How far news goes does not depend on the size of the village, but on what else there is to tell.** After two days, half of the events are
+  known by 79 people or fewer out of 1,500, by 87 out of 10,000. With 25 times fewer events in the village of 10,000, it is 778
+  ([full report](results/b4/report.md)).
+- **An epidemic model with two numbers per kind of event predicts it** within 16 %, on villages that it was not tuned on. If one telling
+  in 20 gets a detail wrong, the fifth person in the chain has it right 79 % of the time.
+
+![How far news goes](results/figures/b4_reach.png)
 
 With `--talk`, a click on someone in the window shows what they know, and who told them, back to the one who saw it.
 
-Limits: the 615 texts were written by hand and checked for truth, not for style; nobody lies.
+Limits: the 615 texts were written by hand and checked for truth, not for style; nobody lies. People get details wrong only in the study of
+how far news goes.
 
 ## How it works
 

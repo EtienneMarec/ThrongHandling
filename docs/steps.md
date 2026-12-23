@@ -102,6 +102,7 @@ know? What does it cost to find a line when the book of rules grows from 100 to 
 | B3b | Events, witnesses, memory, conversations | a separate checker: nobody speaks of what they could not have learned | done (`results/b3b`): 0 false line out of 44,495 about an event, five seeds; the checker catches both controls; same bits on 2, 4 and 6 threads |
 | B3c | Relations, lines written by hand | most people talk, few repetitions, the day of B1 still passes | done (`results/b3c`, `results/figures/news.mp4`): 0 false line out of 528,917 about an event, five seeds; everyone talks, 38 to 41 % of the lines are about a fact, 0.3 % at most were heard in the hour before; same day as in `results/b1g` |
 | B3d | Cost, a click on someone: what do you know, who told you? | at most 0.4 ms for the talking, 4 ms for the tick | done (`results/b3d`, `--talk` in the window): p99 of 0.016 ms for the talking, 0.022 ms in the worst hour, 0.79 to 0.89 ms for the whole tick |
+| B4 | How far does news go, does an epidemic model predict it? | still no false line; the model within 20 % for every kind of event, on other seeds than those it is tuned on | done (`results/b4`): about 80 people after two days, in villages of 1,500 to 10,000 people; 778 with 25 times fewer events; the model is at most 16 % off |
 
 ## Determinism
 

@@ -332,7 +332,7 @@ def agents_in_budget(rows: list[tuple[str, float | None, float | None]], title: 
 
 def rumor_curves(series: dict[str, tuple[np.ndarray, np.ndarray]], title: str, subtitle: str, out: Path) -> None:
     """Track B4: people who know against the hours since the event, one line per setting, named at its right end."""
-    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    fig, ax = plt.subplots(figsize=(8.6, 5), dpi=150)
     colors = ("#257de0", "#f47230", "#00b894", "#f2a600", "#6a4ce2")
     ends = []
     for color, (name, (hours, known)) in zip(colors, series.items()):
@@ -359,7 +359,7 @@ def rumor_curves(series: dict[str, tuple[np.ndarray, np.ndarray]], title: str, s
     fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
     ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
     fig.tight_layout()
-    fig.subplots_adjust(right=0.70)
+    fig.subplots_adjust(right=0.68)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
