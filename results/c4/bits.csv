@@ -1,0 +1,22 @@
+version,card,agents,seed,ticks,traffic,same_bits,first_different_tick,different_agents
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,1000,1,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,1000,2,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,1000,3,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,1000,4,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,1000,5,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,16000,1,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,16000,2,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,16000,3,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,16000,4,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,16000,5,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,100000,1,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,100000,2,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,100000,3,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,100000,4,600,read,1,600,0
+gpu-read,NVIDIA GeForce RTX 4060 Laptop GPU,100000,5,600,read,1,600,0
+gpu,NVIDIA GeForce RTX 4060 Laptop GPU,16000,1,600,none,1,600,0
+gpu-late,NVIDIA GeForce RTX 4060 Laptop GPU,16000,1,600,late,1,600,0
+gpu-both,NVIDIA GeForce RTX 4060 Laptop GPU,16000,1,600,both,1,600,0
+card's own division and root,NVIDIA GeForce RTX 4060 Laptop GPU,1000,1,600,read,0,0,613
+card's own division and root,NVIDIA GeForce RTX 4060 Laptop GPU,16000,1,600,read,0,0,9650
+card's own division and root,NVIDIA GeForce RTX 4060 Laptop GPU,100000,1,600,read,0,0,60558
