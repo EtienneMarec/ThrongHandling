@@ -29,6 +29,7 @@ add_library(throng_sim STATIC
     sim/naive/naive_sim.cpp
     sim/soa/soa_sim.cpp
     sim/simd/simd_sim.cpp
+    sim/village/economy.cpp
     sim/village/mind.cpp
     sim/village/reservations.cpp
     sim/village/talk.cpp
