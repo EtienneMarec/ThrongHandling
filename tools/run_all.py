@@ -22,10 +22,13 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
+
 import city_video
 import door_video
 import news_video
 import plot
+import rumor
 import stats
 import sysinfo
 import village_video
@@ -2051,9 +2054,170 @@ def step_b3v(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+RUMOR_DAYS = 3
+RUMOR_SLIPS = 50  # out of 1,000 tellings
+RUMOR_SETTINGS = [("1,500 people", 1_500, 75), ("4,000 people", 4_000, 200), ("10,000 people", 10_000, 500),
+                  ("10,000 people, 100 events a day", 10_000, 100), ("10,000 people, 20 events a day", 10_000, 20)]
+RUMOR_BASE = "10,000 people"
+MODEL_ERROR = 0.20  # fixed before the runs: the model is enough if the reach it predicts is this close, for every kind
+
+
+def step_b4(info: dict, quick: bool, valid: bool) -> bool:
+    """How far news goes in three days: by size of the village, by number of events, by kind; and whether an epidemic model predicts it.
+    Counts only: a busy machine gives the same ones."""
+    raw, out_dir = resumable_dirs("b4", info)
+    impl, tuning, seeds = "village-utility", [101, 102], [1] if quick else [1, 2, 3, 4, 5]
+    near, middle, far = dict(LOD_SETTINGS)["1/4, abstract"]
+    settings = RUMOR_SETTINGS[:1] if quick else RUMOR_SETTINGS
+    base = settings[0][0] if quick else RUMOR_BASE
+
+    # Setting, seed, slips, threads, control, days.
+    jobs = [(name, seed, 0, 4, "", RUMOR_DAYS) for name, _, _ in settings for seed in ([*tuning, *seeds] if name == base else seeds)]
+    slipping = [(base, seed, RUMOR_SLIPS, 4, "", RUMOR_DAYS) for seed in seeds]
+    again = [(base, 1, RUMOR_SLIPS, t, "", 1) for t in (2, 4, 6)]
+    controls = [(base, 1, RUMOR_SLIPS, 4, "twist", 1)]
+    plain = [(base, 1, 0, 4, "", 1)]
+    size = {name: (people, events) for name, people, events in settings}
+
+    def stem(job: tuple) -> str:
+        name, seed, slips, threads, control, days = job
+        return f"{size[name][0]}_{size[name][1]}_{seed}_{slips}_{threads}_{control or 'normal'}_{days}"
+
+    def go(job: tuple) -> dict:
+        name, seed, slips, threads, control, days = job
+        people, events = size[name]
+        path = raw / f"{stem(job)}.csv"
+        if not path.exists():
+            bench("--impl", impl, "--talk-report", "--agents", people, "--seed", seed, "--threads", threads, "--talk-picker", "bits", "--talk-events", events,
+                  "--talk-days", days, "--talk-slips", slips, "--lod-near", near, "--lod-middle", middle, "--lod-far", far,
+                  *(["--talk-control", control] if control else []), "--talk-log", raw / f"{stem(job)}.log.csv", "--summary-csv", path)
+        return {"setting": name, **next(csv.DictReader(path.open(newline="")))}
+
+    everything = jobs + slipping + again + controls + plain
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(go, sorted(everything, key=lambda j: -size[j[0]][0] * j[5])))  # the longest first
+    done = {job: go(job) for job in everything}  # in this order, from the files
+    write_csv(out_dir / "summary.csv", list(done.values()))
+
+    def village(job: tuple) -> rumor.Village:
+        return rumor.read(raw / f"{stem(job)}.log.csv", size[job[0]][0])
+
+    # 1. How far it goes, by setting and by kind.
+    reach_rows, curves, villages = [], {}, {}
+    minutes = np.arange(0, rumor.HORIZONS[-1] * 60 + 1, 10)
+    for name, people, events in settings:
+        mine = [village((name, seed, 0, 4, "", RUMOR_DAYS)) for seed in seeds]
+        villages[name] = mine
+        followed = [r for v in mine for r in rumor.first_day(v)]
+        known = np.array([[r.known_after(m) for m in minutes] for r in followed], float)
+        curves[name] = known
+        for kind, label in [(0, "all"), *rumor.KINDS.items()]:
+            chosen = [r for r in followed if kind in (0, r.kind)]
+            if not chosen:
+                continue
+            reach = rumor.measured(chosen)
+            halves = [h for h in map(rumor.half_time, chosen) if h is not None]
+            told = sum(r.told for r in chosen)
+            reach_rows.append({"setting": name, "people": people, "events_per_day": events, "kind": label, "events": len(chosen),
+                               "saw_p50": float(np.median([r.saw for r in chosen])),
+                               **{f"known_{h}h_p50": float(np.median(reach[:, k])) for k, h in enumerate(rumor.HORIZONS)},
+                               "known_48h_p90": float(np.quantile(reach[:, -1], 0.9)), "known_48h_max": float(reach[:, -1].max()),
+                               "share_48h_p50": round(float(np.median(reach[:, -1])) / people, 5),
+                               "half_time_minutes_p50": float(np.median(halves)) if halves else "",
+                               "wasted_share": round(sum(r.wasted for r in chosen) / max(1, told), 4),
+                               "mouths_max": max((m for r in chosen for m, _ in r.versions), default=0)})
+    write_csv(out_dir / "reach.csv", reach_rows)
+
+    # 2. The model: two numbers per kind from the tuning seeds, then a prediction for the others.
+    learned = [village((base, seed, 0, 4, "", RUMOR_DAYS)) for seed in tuning]
+    people = size[base][0]
+    pace = rumor.rhythm(learned)
+    model_rows = []
+    for kind, label in rumor.KINDS.items():
+        practice = [r for v in learned for r in rumor.first_day(v) if r.kind == kind]
+        report = [r for v in villages[base] for r in rumor.first_day(v) if r.kind == kind]
+        if not practice or not report:
+            continue
+        tell, tire = rumor.fit(practice, people, pace)
+        guess = np.median(rumor.predict(report, people, pace, np.array([tell]), np.array([tire]))[0], axis=0)
+        real = np.median(rumor.measured(report), axis=0)
+        model_rows.append({"kind": label, "events": len(report), "tell_per_hour": round(tell, 3), "tire_per_hour": round(tire, 3),
+                           **{f"measured_{h}h": round(float(real[k]), 1) for k, h in enumerate(rumor.HORIZONS)},
+                           **{f"model_{h}h": round(float(guess[k]), 1) for k, h in enumerate(rumor.HORIZONS)},
+                           "error_48h": round(float(guess[-1] / real[-1] - 1), 4)})
+    write_csv(out_dir / "model.csv", model_rows)
+    enough = all(abs(r["error_48h"]) <= MODEL_ERROR for r in model_rows)
+
+    # 3. What is left of the story after some mouths, when one telling in twenty gets it wrong.
+    right: dict[int, list[bool]] = {}
+    for seed in seeds:
+        for r in rumor.first_day(village((base, seed, RUMOR_SLIPS, 4, "", RUMOR_DAYS))):
+            for mouths, good in r.versions:
+                right.setdefault(mouths, []).append(good)
+    slip = RUMOR_SLIPS / 1000
+    version_rows = [{"mouths": m, "people": len(v), "right_share": round(sum(v) / len(v), 4), "if_no_luck": round((1 - slip) ** m, 4)}
+                    for m, v in sorted(right.items())]
+    write_csv(out_dir / "versions.csv", version_rows)
+
+    hours = minutes / 60
+    plot.rumor_curves({name: (hours, np.median(k, axis=0)) for name, k in curves.items()}, "How far news goes",
+                      f"People who know an event, median of the events of the first day, {len(seeds)} seed(s)", FIGURES / "b4_reach.png" if not quick else raw / "reach.png")
+
+    honest = [done[j] for j in jobs + slipping + again + plain]
+    twisted = done[controls[0]]
+    kinds = ("unknown", "false_source", "false_knew", "false_detail", "misplaced", "bad_conversations")
+    faults = sum(int(r[k]) for r in honest for k in kinds)
+    news = sum(int(r["news"]) for r in honest)
+    b3c = RESULTS / "b3c" / "summary.csv"
+    talked = next((r["talk_state"] for r in csv.DictReader(b3c.open(newline="")) if r["seed"] == "1" and not r["control"]), "") if b3c.exists() else ""
+    slipped = [done[j] for j in slipping]
+    share = sum(int(r["slips"]) for r in slipped) / max(1, sum(int(r["news"]) for r in slipped))
+    checks = [
+        ("no line about something the speaker could not have learned, detail included", faults == 0, f"{faults} of {news:,} tellings"),
+        ("the checker catches a detail that nobody told", int(twisted["false_detail"]) > 0, f"{twisted['false_detail']} false line(s)"),
+        ("without slips, the day of seed 1 is the one of results/b3c, bit for bit", quick or done[plain[0]]["talk_state"] == talked, ""),
+        ("with slips, same day on 2, 4 and 6 threads", len({done[j]["talk_state"] for j in again}) == 1, ""),
+        (f"one telling in {round(1 / slip)} gets the detail wrong", abs(share - slip) < 0.2 * slip, f"{share:.2%}"),
+    ]
+    table = ["| Setting | Events followed | Saw it | Know after 1 h | 6 h | 24 h | 48 h | Share of the village | 1 event in 10 reaches | Best known | Half of them after | Told to someone who knew |",
+             "|---|" + "---:|" * 11]
+    by_kind = ["| Kind, " + base + " | " + table[0].split(" | ", 1)[1], table[1]]
+    for r in reach_rows:
+        half = f"{float(r['half_time_minutes_p50']) / 60:.1f} h" if r["half_time_minutes_p50"] != "" else ""
+        cells = (f"{r['events']:,} | {r['saw_p50']:.0f} | {r['known_1h_p50']:.0f} | {r['known_6h_p50']:.0f} | {r['known_24h_p50']:.0f} | {r['known_48h_p50']:.0f} | "
+                 f"{r['share_48h_p50']:.2%} | {r['known_48h_p90']:.0f} | {r['known_48h_max']:.0f} | {half} | {r['wasted_share']:.0%} |")
+        if r["kind"] == "all":
+            table.append(f"| {r['setting']} | {cells}")
+        elif r["setting"] == base:
+            by_kind.append(f"| {r['kind']} | {cells}")
+    model = ["| Kind | Tells, per hour | Tires, per hour | Measured after 1, 6, 24, 48 h | Model | Error after 48 h |", "|---|---:|---:|---|---|---:|"]
+    for r in model_rows:
+        model.append(f"| {r['kind']} | {r['tell_per_hour']} | {r['tire_per_hour']} | " + ", ".join(f"{r[f'measured_{h}h']:.0f}" for h in rumor.HORIZONS) + " | "
+                     + ", ".join(f"{r[f'model_{h}h']:.0f}" for h in rumor.HORIZONS) + f" | {r['error_48h']:+.0%} |")
+    versions = ["| Mouths before them | People who heard | Right version | If every slip stayed wrong |", "|---:|---:|---:|---:|",
+                *[f"| {r['mouths']} | {r['people']:,} | {r['right_share']:.1%} | {r['if_no_luck']:.1%} |" for r in version_rows]]
+    worst = max(model_rows, key=lambda r: abs(r["error_48h"]), default=None)
+    lines = ["# Track B4: how far news goes", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"The conversations of results/b3c for {RUMOR_DAYS} days, from 4:00 to 6:00 after the last one, utility AI, levels of detail of results/b1g, "
+              f"{len(seeds)} seed(s). Counts, not times: valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "",
+              "Know: saw it or heard of it once, even if forgotten since. Medians over the events of the first day, each followed for 48 hours.", "",
+              "| Check | Result | Detail |", "|---|---|---|", *[f"| {what} | {'PASS' if ok else 'FAIL'} | {detail} |" for what, ok, detail in checks], "",
+              "## By size of the village and by number of events", "", *table, "", "![Reach](../figures/b4_reach.png)", "",
+              "## By kind of event", "", *by_kind, "",
+              "## Does an epidemic model predict it?", "",
+              f"Everyone meets everyone; two numbers per kind, tuned on the seeds {tuning[0]} and {tuning[1]}, and the pace of the tellings hour by hour. It is enough if the median "
+              f"reach after 48 hours is within {MODEL_ERROR:.0%} for every kind, fixed before the runs. **" +
+              ("It is enough" if enough else "It is not enough") + (f"**: at worst {worst['error_48h']:+.0%} ({worst['kind']})." if worst else "**"), "", *model, "",
+              "## When people get it wrong", "", f"One telling in {round(1 / slip)} changes the detail, and the listener believes it.", "", *versions, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
-         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v}
+         "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4}
 
 
 def main() -> int:

@@ -328,3 +328,38 @@ def agents_in_budget(rows: list[tuple[str, float | None, float | None]], title: 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
+
+
+def rumor_curves(series: dict[str, tuple[np.ndarray, np.ndarray]], title: str, subtitle: str, out: Path) -> None:
+    """Track B4: people who know against the hours since the event, one line per setting, named at its right end."""
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    colors = ("#257de0", "#f47230", "#00b894", "#f2a600", "#6a4ce2")
+    ends = []
+    for color, (name, (hours, known)) in zip(colors, series.items()):
+        ax.plot(hours, known, color=color, linewidth=2)
+        ends.append([known[-1], known[-1], name, color])
+    top = max(e[0] for e in ends)
+    ends.sort(key=lambda e: e[0])
+    for below, above in zip(ends, ends[1:]):  # names never overlap
+        above[1] = max(above[1], below[1] + 0.05 * top)
+    for value, y, name, color in ends:
+        ax.annotate(f"{name}: {value:.0f}", (hours[-1], value), xytext=(hours[-1] * 1.02, y), textcoords="data", color=TEXT_PRIMARY, fontsize=9, va="center")
+    ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(REFERENCE)
+    ax.tick_params(colors=TEXT_SECONDARY, labelsize=9)
+    ax.set_xlim(0, hours[-1])
+    ax.set_xticks(range(0, int(hours[-1]) + 1, 6))
+    ax.set_ylim(0, None)
+    ax.set_xlabel("Hours since the event", color=TEXT_SECONDARY, fontsize=10)
+    ax.set_ylabel("People who know", color=TEXT_SECONDARY, fontsize=10)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    ax.set_title(subtitle, loc="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    fig.subplots_adjust(right=0.70)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
