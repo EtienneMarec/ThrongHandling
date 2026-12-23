@@ -1484,3 +1484,14 @@ The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per c
   not added yet, again and again: 9 candidates, 3 neighbors, no array and no limit. 16,000 agents: 32 ms to 0.43 ms on the Intel chip, the same time on the
   NVIDIA card (first times, busy machine).
 - Reading the positions one tick late does not help when ticks follow each other without a pause: the card has the same work to do.
+- **Official times** (`results/c4c`, idle machine, ticks without a pause): 1,255,221 agents in 4 ms at p99 with the read-back, 396,644 on 6 threads, 68,889 on the
+  Intel chip. The card was expected ahead from 30,000 agents on: 32,000. Beyond a million, 5 to 10 times faster was expected: 3.4 times (4 million agents:
+  12.3 ms against 42.3 ms). The criterion of 4 times the agents fails, with 3.16.
+- Sending and reading the whole state at every tick fits 292,253 agents, fewer than 6 threads. The corrections of the roots and the divisions cost 5 % (0.981 ms
+  against 0.928 ms, median, 400,000 agents).
+- **At 60 ticks/s the card goes to sleep** (`results/c4p`). Its clock falls to 210 MHz between small ticks; with the read-back, no count fits in 4 ms: 4.06 ms
+  at p99 for 1,000 agents, 11.9 ms for 400,000. Read one tick late, the processor waits for nothing: 0.50 to 0.60 ms at every count. The processor is slower too
+  at this pace: 5.7 ms at p99 for 400,000 agents on 6 threads, against 4.0 ms without a pause.
+- The first way to keep the pace, sleeping until the next tick, was dropped: the sleep of Windows is too coarse. The program spins instead.
+- The rows at 60 ticks/s in `results/c4c` come from an earlier run; their interpolated counts mean nothing, since the time does not grow with the crowd when the
+  clock changes. `results/c4p` is the one to read.

@@ -13,7 +13,7 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
 [tell each other what they saw](#they-talk), [trade](#they-trade) and [notice thieves](#they-look-around), then [ten such villages, 100,000 people](#100000-people).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [On the graphics card](#on-the-graphics-card) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -234,6 +234,30 @@ mix of the three, which is not the best of them.
 
 Read before writing this part: G. Pentheny, *Advanced Techniques for Robust, Efficient Crowds* (Game AI Pro 2, 2015); F. Cournoyer, *Massive Crowd on
 Assassin's Creed Unity: AI Recycling* (GDC 2015); *Helping It All Emerge: Managing Crowd AI in Watch Dogs 2* (GDC 2017).
+
+## On the graphics card
+
+The open ground of the first rows of [Results](#results), in Direct3D 11 compute shaders. The state is **bit for bit** the one of the AVX2 version at every
+tick, on an NVIDIA card and on an Intel chip ([report](results/c4/report.md), made on the NVIDIA one).
+
+![The same crowd on the processor and on the graphics card](results/figures/c4_gpu.png)
+
+| Agents whose p99 is 4 ms, one tick right after the other | |
+|---|---:|
+| Processor, 1 thread | 99,182 |
+| Processor, 6 threads | 396,644 |
+| **RTX 4060 Laptop, positions and velocities read back** | **1,255,221** |
+| RTX 4060 Laptop, whole state sent and read back | 292,253 |
+| Intel UHD, chip inside the processor, positions and velocities read back | 68,889 |
+
+- **The card wins from 32,000 agents on, by 3.2 times in the budget** ([full report](results/c4c/report.md)). The target set before the first run was 4 times: missed.
+- **Transfers decide.** If the processor must send the whole state and read it back at every tick, the card loses to 6 threads.
+- **At the pace of a game, waiting for the card is a bad idea.** With one tick every 1/60 s and nothing else to do, the card slows down, to 210 MHz for a small
+  crowd. Waiting for its answer takes more than 4 ms at p99 at every count measured, even with 1,000 agents.
+- **Reading the tick before solves it**: about 0.5 ms at p99 for the processor, up to 1.6 million agents, for positions 1/60 s old
+  ([full report](results/c4p/report.md)). The card still works 5 ms per tick for the largest crowds.
+
+Limits: open ground only, without paths, walls or ORCA. Nothing was drawn during the measurements; a real game would keep the card awake, but would also share it.
 
 ## How it works
 
