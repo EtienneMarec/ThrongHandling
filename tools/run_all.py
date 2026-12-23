@@ -3160,7 +3160,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     write_csv(out_dir / "cost.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
-    drawn = {"no engine": "simd, 6 threads", **{name.replace(", positions", ",\npositions"): f"{name}, 6 threads" for name in MASS_VERSIONS}}
+    drawn = {"no engine": "simd, 6 threads", **{name.replace("Mass, hash grid, ", ""): f"{name}, 6 threads" for name in MASS_VERSIONS}}
     plot.p99_vs_agents({label: [r for r in rows if r["version"] == name] for label, name in drawn.items()}, BUDGET_US, "Track C3 · the same crowd, with and without Unreal's Mass Entity",
                        f"p99 of a tick on 6 threads · same bits everywhere · {runs} run{'s' if runs > 1 else ''}", (raw if quick else FIGURES) / "c3_mass.png")
 
