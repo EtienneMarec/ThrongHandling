@@ -22,7 +22,8 @@ add_executable(throng_tests
     test_rvo.cpp
     test_village.cpp
     test_village_day.cpp
-    test_village_trips.cpp)
+    test_village_trips.cpp
+    test_world.cpp)
 target_link_libraries(throng_tests PRIVATE throng_bench doctest::doctest)
 # Use the real <ostream> instead of doctest forward declarations, so std::string_view can be printed.
 target_compile_definitions(throng_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)

@@ -1,4 +1,5 @@
 #include "bench/bench.h"
+#include "sim/common/steering.h"
 #include "sim/village/mind.h"
 #include "sim/village/village_sim.h"
 
@@ -189,6 +190,114 @@ TEST_CASE("village life: no conflict at any tick, every minute accounted for, sa
         CHECK(eating > 0);
         CHECK(walking > 0);
         CHECK(sim.decisions() >= std::uint64_t{sim.agentCount()} * (kTicks / kDecisionTicks));
+        if (expected.empty()) expected = prints;
+        CHECK(prints == expected);
+    }
+}
+
+TEST_CASE("village life away: no conflict, every minute accounted for, everyone gets there, same bits on 1 and 6 threads") {
+    std::vector<std::uint64_t> expected;
+    for (const std::uint32_t threads : {1u, 6u}) {
+        CAPTURE(threads);
+        RunOptions o;
+        o.threads = threads;
+        o.pathBudget = 3000;
+        o.away = true;
+        o.awayDecisionTicks = 120;
+        VillageSimulation sim(smallVillage(4), o, MindKind::Utility);
+        constexpr std::uint32_t kTicks = 400 * kTicksPerMinute; // until 10:40
+        std::vector<std::uint64_t> prints;
+        std::uint32_t conflicts = 0, disagree = 0, blocked = 0;
+        sim.startCount();
+        for (std::uint32_t t = 0; t < kTicks; ++t) {
+            sim.step();
+            conflicts += sim.reservations().check() != "";
+            std::uint32_t ground = 0;
+            for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
+                const Holding& h = sim.reservations().holding(id);
+                disagree += h.any() != (sim.action(id) != Action::Idle) || h.inUse() == sim.walkers().onGround(id);
+                ground += sim.walkers().onGround(id);
+                blocked += sim.village().grid.blocked[sim.village().grid.cellAt(sim.walkers().position(id))];
+            }
+            disagree += ground != sim.walkers().groundCount();
+            if (t % 8 == 0) prints.push_back(sim.stateHash());
+        }
+        CHECK(conflicts == 0);
+        CHECK(disagree == 0);
+        CHECK(blocked == 0);
+        CHECK(sim.walkers().neighborTests() == 0);
+        sim.endCount();
+        std::uint32_t wrong = 0, atWork = 0;
+        for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
+            const DayLog& l = sim.log(id);
+            wrong += l.asleep + l.working + l.eating + l.meeting + l.washing + l.walking + l.idle != kTicks;
+            atWork += sim.action(id) == Action::Work && !sim.walkers().onGround(id);
+        }
+        CHECK(wrong == 0);
+        CHECK(atWork > sim.agentCount() * 9 / 10);
+        if (expected.empty()) expected = prints;
+        CHECK(prints == expected);
+    }
+}
+
+TEST_CASE("village life watched and not in turn: nobody jumps, nobody loses a place, same bits on 1 and 6 threads") {
+    std::vector<std::uint64_t> expected;
+    for (const std::uint32_t threads : {1u, 6u}) {
+        CAPTURE(threads);
+        RunOptions o;
+        o.threads = threads;
+        o.pathBudget = 3000;
+        VillageSimulation sim(smallVillage(4), o, MindKind::Utility);
+        constexpr std::uint32_t kTicks = 400 * kTicksPerMinute, kEvery = 7 * kTicksPerMinute;
+        std::vector<std::uint64_t> prints;
+        std::uint32_t conflicts = 0, disagree = 0, blocked = 0, jumps = 0, walkers = 0;
+        // Where and when each trip away began: since the watching stopped, or since the choice of the object.
+        std::vector<Vec2> left(sim.agentCount());
+        std::vector<std::uint32_t> leftAt(sim.agentCount()), goal(sim.agentCount(), kNone);
+        float farthest = 0.0f;
+        for (std::uint32_t t = 0; t < kTicks; ++t) {
+            if (t > 0 && t % kEvery == 0) {
+                std::vector<Vec2> before;
+                for (std::uint32_t id = 0; id < sim.agentCount(); ++id) before.push_back(sim.walkers().position(id));
+                std::vector<std::uint32_t> held;
+                for (std::uint32_t id = 0; id < sim.agentCount(); ++id) held.push_back(sim.reservations().holding(id).object);
+                sim.setAway(!sim.away());
+                for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
+                    const Vec2 p = sim.walkers().position(id);
+                    walkers += sim.walkers().onGround(id);
+                    blocked += sim.village().grid.blocked[sim.village().grid.cellAt(p)];
+                    disagree += held[id] != sim.reservations().holding(id).object;
+                    const Holding& h = sim.reservations().holding(id);
+                    if (sim.away()) {
+                        jumps += !(p == before[id]);
+                        left[id] = p;
+                        leftAt[id] = t;
+                        goal[id] = h.object;
+                    } else if (h.any() && !h.inUse()) {
+                        const Vec2 q = sim.walkers().trips().along(id, left[id], static_cast<float>(t - leftAt[id]) * kDt * kAwaySpeed * steer::kMaxSpeed);
+                        farthest = std::max(farthest, lengthSquared(p - q));
+                    }
+                }
+            }
+            sim.step();
+            conflicts += sim.reservations().check() != "";
+            for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
+                const Holding& h = sim.reservations().holding(id);
+                disagree += h.any() != (sim.action(id) != Action::Idle) || h.inUse() == sim.walkers().onGround(id);
+                if (sim.away() && h.object != goal[id]) { // chosen in this tick, from where they stood
+                    goal[id] = h.object;
+                    left[id] = sim.walkers().position(id);
+                    leftAt[id] = t;
+                }
+            }
+            if (t % 8 == 0) prints.push_back(sim.stateHash());
+        }
+        CHECK(conflicts == 0);
+        CHECK(disagree == 0);
+        CHECK(blocked == 0);
+        CHECK(jumps == 0);
+        CHECK(farthest < 5.0f * 5.0f);
+        CHECK(walkers > 1000);
         if (expected.empty()) expected = prints;
         CHECK(prints == expected);
     }

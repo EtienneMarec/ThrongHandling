@@ -73,6 +73,11 @@ public:
     const Reservations& reservations() const { return reservations_; }
     std::uint32_t minuteOfDay() const { return minuteAt(tick()); }
     Action action(std::uint32_t id) const { return people_[id].action; }
+    // Track C1: nobody watches the village any more, or somebody does again. Between two ticks. Same needs, decisions and places;
+    // only the bodies change (sim/village/walkers.h), and how often people decide. Away, a tick uses one thread, the caller's.
+    void setAway(bool away) { walkers_.setAway(away); }
+    bool away() const { return walkers_.away(); }
+    void setCamera(Vec2 camera) { walkers_.setCamera(camera); } // of the levels of detail
     // Needs as of the last decision.
     const Needs& needs(std::uint32_t id) const { return people_[id].needs; }
 
@@ -118,6 +123,7 @@ private:
 
     MindKind mind_;
     std::uint64_t seed_;
+    std::uint32_t awayDecisionTicks_;
     Village village_;
     Walkers walkers_;
     JobSystem alone_{1};

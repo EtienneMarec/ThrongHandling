@@ -51,6 +51,57 @@ void Trips::start(std::uint32_t id, Vec2 position, std::uint32_t object, std::ui
     else t.stage = Stage::ToRoom;
 }
 
+void Trips::completeFields() {
+    while (!allBuilt_) buildFields(budget_);
+}
+
+void Trips::departAway(std::uint32_t id, Vec2 position, std::uint32_t object, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    t.object = object;
+    t.room = village_.objects[object].room;
+    t.startedAt = t.checkTick = tick;
+    t.from = t.checkpoint = position;
+    t.stage = Stage::ToRoom;
+}
+
+void Trips::bringBack(std::uint32_t id, Vec2 position, std::uint32_t tick) {
+    Trip& t = trips_[id];
+    t.checkTick = tick;
+    t.checkpoint = position;
+    if (insideRoom(t.room, grid_.cellAt(position))) askPath(id, tick);
+}
+
+Vec2 Trips::nextPoint(const Trip& t, Vec2 position, bool& last) const {
+    const std::uint32_t cell = grid_.cellAt(position);
+    last = insideRoom(t.room, cell);
+    // A room is one open space: straight to the object.
+    if (last) return grid_.center(village_.objects[t.object].cell);
+    return grid_.center(nav::stepCell(grid_, cell, fields_[t.room].direction[cell]));
+}
+
+float Trips::routeLength(std::uint32_t id, Vec2 position) const {
+    const Trip& t = trips_[id];
+    float meters = 0.0f;
+    for (bool last = false; !last;) {
+        const Vec2 next = nextPoint(t, position, last);
+        meters += std::sqrt(lengthSquared(next - position));
+        position = next;
+    }
+    return std::max(0.0f, meters - kReachRadius);
+}
+
+Vec2 Trips::along(std::uint32_t id, Vec2 position, float meters) const {
+    const Trip& t = trips_[id];
+    for (bool last = false; !last;) {
+        const Vec2 next = nextPoint(t, position, last);
+        const float whole = std::sqrt(lengthSquared(next - position)), reach = last ? std::max(0.0f, whole - kReachRadius) : whole;
+        if (meters < reach || last) return whole > 0.0f ? position + (next - position) * (std::min(meters, reach) / whole) : position;
+        meters -= reach;
+        position = next;
+    }
+    return position;
+}
+
 void Trips::askPath(std::uint32_t id, std::uint32_t tick) {
     Trip& t = trips_[id];
     t.stage = Stage::Waiting;

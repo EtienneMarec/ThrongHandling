@@ -40,7 +40,7 @@ float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 } // namespace
 
 VillageSimulation::VillageSimulation(const ScenarioConfig& scenario, const RunOptions& options, MindKind mind)
-    : mind_(mind), seed_(scenario.seed), village_(generate(scenario.worldSide(), scenario.agentCount, scenario.seed)),
+    : mind_(mind), seed_(scenario.seed), awayDecisionTicks_(options.awayDecisionTicks), village_(generate(scenario.worldSide(), scenario.agentCount, scenario.seed)),
       walkers_(village_, options), jobs_(walkers_.jobs() ? *walkers_.jobs() : alone_),
       reservations_(village_.objects, scenario.agentCount), people_(scenario.agentCount), logs_(scenario.agentCount) {
     buildDirectory();
@@ -207,6 +207,7 @@ Situation VillageSimulation::look(std::uint32_t id, std::span<Candidate, kMaxCan
 
 void VillageSimulation::think(std::uint32_t id, std::vector<Request>& ask) {
     advance(id, tick());
+    walkers_.catchUp(id);
     Candidate candidates[kMaxCandidates];
     const Situation s = look(id, candidates);
     const Choice c = decide(mind_, s);
@@ -217,9 +218,10 @@ void VillageSimulation::stepMinds() {
     const std::uint32_t now = tick();
     // Ids whose turn it is, and the urgent ones.
     deciding_.clear();
-    const std::uint32_t first = (kDecisionTicks - now % kDecisionTicks) % kDecisionTicks;
+    const std::uint32_t every = away() ? awayDecisionTicks_ : kDecisionTicks;
+    const std::uint32_t first = (every - now % every) % every;
     std::size_t u = 0;
-    for (std::uint32_t id = first; id < agentCount(); id += kDecisionTicks) {
+    for (std::uint32_t id = first; id < agentCount(); id += every) {
         for (; u < urgent_.size() && urgent_[u] < id; ++u) deciding_.push_back(urgent_[u]);
         if (u < urgent_.size() && urgent_[u] == id) ++u;
         deciding_.push_back(id);
@@ -228,7 +230,7 @@ void VillageSimulation::stepMinds() {
     urgent_.clear();
     decisions_ += deciding_.size();
 
-    gatherRequests(jobs_, static_cast<std::uint32_t>(deciding_.size()), perTask_, requests_,
+    gatherRequests(away() ? alone_ : jobs_, static_cast<std::uint32_t>(deciding_.size()), perTask_, requests_,
                    [&](std::uint32_t k, std::vector<Request>& ask) { think(deciding_[k], ask); });
     refused_.clear();
     departed_.clear();

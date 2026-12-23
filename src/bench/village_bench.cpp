@@ -6,6 +6,7 @@
 #include "core/stats.h"
 #include "sim/village/village_commute.h"
 #include "sim/village/village_sim.h"
+#include "sim/village/world.h"
 
 #include <algorithm>
 #include <array>
@@ -85,6 +86,7 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
     }
     while (sim.tick() < 26 * kHour) {
         if (sim.tick() == 2 * kHour) sim.startCount();
+        if (o.awayEvery > 0 && sim.tick() > 0 && sim.tick() % (o.awayEvery * kTicksPerMinute) == 0) sim.setAway(!sim.away());
         if (!o.framesBin.empty() && sim.tick() >= 2 * kHour && (sim.tick() - 2 * kHour) % o.positionsEvery == 0) recorder.add(sim);
         sim.step();
         conflicts += !sim.reservations().check().empty();
@@ -96,6 +98,7 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
     double asleep = 0, working = 0, eating = 0, meeting = 0, washing = 0, walking = 0, idle = 0, stuck = 0, dropped = 0, refused = 0;
     std::uint32_t starved = 0, slept = 0, worked = 0, washed = 0, longestStarving = 0;
     std::vector<double> presence;
+    std::array<std::vector<double>, 6> hours; // of each person: asleep, at work, eating, with others, washing, walking
     for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
         const DayLog& l = sim.log(id);
         asleep += l.asleep;
@@ -112,6 +115,8 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
         starved += l.longestStarving > 3 * kHour;
         slept += l.asleep >= 6 * kHour;
         washed += l.washing >= 5 * kTicksPerMinute;
+        for (std::size_t k = 0; const std::uint32_t ticks : {l.asleep, l.working, l.eating, l.meeting, l.washing, l.walking})
+            hours[k++].push_back(static_cast<double>(ticks) / kHour);
         presence.push_back(l.shift == 0 ? 1.0 : static_cast<double>(l.atWork) / l.shift);
         worked += presence.back() >= 0.8;
     }
@@ -122,11 +127,15 @@ int reportDay(const Options& o, village::VillageSimulation& sim, std::ostream& o
         << starved << ',' << static_cast<double>(longestStarving) / kHour << ',' << slept / n << ',' << worked / n << ',' << washed / n << ','
         << quantile(presence, 0.1) << ',' << stuck / awake << ',' << idle / awake << ',' << dropped / n << ',' << refused / n
         << ',' << asleep / n / kHour << ',' << working / n / kHour << ',' << eating / n / kHour << ',' << meeting / n / kHour << ',' << washing / n / kHour
-        << ',' << walking / n / kHour << ',' << idle / n / kHour << ',' << most << ',' << longestWait(*sim.navStats()) << ','
-        << std::hex << std::setw(16) << std::setfill('0') << sim.stateHash();
+        << ',' << walking / n / kHour << ',' << idle / n / kHour << ',' << most << ',' << longestWait(*sim.navStats());
+    for (auto& of : hours) {
+        std::sort(of.begin(), of.end());
+        row << ',' << quantile(of, 0.5);
+    }
+    row << ',' << std::hex << std::setw(16) << std::setfill('0') << sim.stateHash();
     return write(o, "impl,agents,seed,threads,conflict_ticks,starved_3h,longest_starving_h,slept_6h_share,worked_80_share,washed_share,"
                     "presence_p10,blocked_share,idle_share,dropped_per_person,refused_per_person,sleep_h,work_h,eat_h,meet_h,wash_h,"
-                    "walk_h,idle_h,most_on_ground,longest_path_wait_ticks,final_state", row.str(), out, err);
+                    "walk_h,idle_h,most_on_ground,longest_path_wait_ticks,sleep_p50_h,work_p50_h,eat_p50_h,meet_p50_h,wash_p50_h,walk_p50_h,final_state", row.str(), out, err);
 }
 
 } // namespace
@@ -199,6 +208,67 @@ int runVillageCost(const Options& o, std::ostream& out, std::ostream& err) {
     if (talk) rows << std::setw(16) << talk->stateHash();
     return write(o, "impl,agents,seed,threads,label,hour,ticks,tick_median_us,tick_p99_us,tick_max_us,minds_median_us,minds_p99_us,"
                     "decisions_per_tick,talk_median_us,talk_p99_us,talk_max_us,lines_per_tick,on_ground_at_end,final_state,talk_state", rows.str(), out, err);
+}
+
+int runWorld(const Options& o, std::ostream& out, std::ostream& err) {
+    using namespace village;
+    std::optional<World> world;
+    for (const MindKind mind : {MindKind::Random, MindKind::StateMachine, MindKind::BehaviorTree, MindKind::Utility}) {
+        if (o.impl != mindName(mind)) continue;
+        try {
+            world.emplace(o.world, o.scenario, o.run, mind, o.playerSpeed, o.worldBodies);
+        } catch (const std::invalid_argument&) {
+        }
+    }
+    if (!world) {
+        err << "--world needs a village version that decides, and a city with at least 3 buildings\n";
+        return 2;
+    }
+    while (world->tick() < 120 * kTicksPerMinute) {
+        world->switchVillages();
+        world->step();
+    }
+
+    std::vector<std::int64_t> tickNs(o.ticks), switchNs, whole; // whole: ticks where a village has changed
+    std::uint32_t near = 0, toNear = 0;
+    std::int64_t slowestToNear = 0, slowestToFar = 0;
+    std::vector<std::uint32_t> without; // ticks with every village away
+    std::vector<std::int64_t> awayNs;
+    for (std::uint32_t t = 0; t < o.ticks; ++t) {
+        const std::int64_t start = nowNs();
+        const std::uint32_t changed = world->switchVillages();
+        const std::int64_t between = nowNs();
+        world->step();
+        const std::int64_t end = nowNs();
+        tickNs[t] = end - start;
+        std::uint32_t bodies = 0;
+        for (std::uint32_t v = 0; v < world->villageCount(); ++v) bodies += !world->village(v).away();
+        if (changed > 0) {
+            switchNs.push_back(between - start);
+            whole.push_back(end - start);
+            const bool came = bodies > near;
+            toNear += came;
+            std::int64_t& slowest = came ? slowestToNear : slowestToFar;
+            slowest = std::max(slowest, between - start);
+        }
+        near = bodies;
+        if (bodies == 0) awayNs.push_back(end - start);
+    }
+    std::uint64_t decisions = 0;
+    for (std::uint32_t v = 0; v < world->villageCount(); ++v) decisions += world->village(v).decisions();
+    const TickStats tick = computeStats(tickNs);
+    const TickStats away = awayNs.empty() ? TickStats{} : computeStats(awayNs);
+    const TickStats change = switchNs.empty() ? TickStats{} : computeStats(switchNs);
+    const TickStats changeTick = whole.empty() ? TickStats{} : computeStats(whole);
+    std::ostringstream row;
+    row << o.impl << ',' << o.world << ',' << o.scenario.agentCount << ',' << o.scenario.seed << ',' << o.run.threads << ',' << o.label << ','
+        << o.run.awayDecisionTicks << ',' << o.playerSpeed << ',' << o.ticks << ',' << tick.medianUs << ',' << tick.p99Us << ',' << tick.maxUs
+        << ',' << awayNs.size() << ',' << away.medianUs << ',' << away.p99Us << ',' << switchNs.size() << ',' << toNear << ','
+        << change.medianUs << ',' << static_cast<double>(slowestToNear) / 1000.0 << ',' << static_cast<double>(slowestToFar) / 1000.0 << ','
+        << changeTick.medianUs << ',' << changeTick.maxUs << ',' << decisions << ',' << std::hex << std::setw(16) << std::setfill('0') << world->stateHash();
+    return write(o, "impl,villages,agents_each,seed,threads,label,away_decision_ticks,player_speed,ticks,tick_median_us,tick_p99_us,tick_max_us,"
+                    "ticks_all_away,all_away_median_us,all_away_p99_us,switches,to_near,switch_median_us,to_near_max_us,to_far_max_us,"
+                    "switch_tick_median_us,switch_tick_max_us,decisions,final_state", row.str(), out, err);
 }
 
 int runMindBench(const Options& o, std::ostream& out, std::ostream& err) {

@@ -1,9 +1,11 @@
 #include "sim/village/walkers.h"
 
 #include "sim/city/lod.h"
+#include "sim/common/steering.h"
 #include "sim/nav/walls.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace throng::village {
 
@@ -11,6 +13,7 @@ namespace {
 
 constexpr std::size_t kUpdateChunk = 64;
 constexpr std::size_t kCountChunk = 1024;
+constexpr float kAwayStep = kAwaySpeed * steer::kMaxSpeed * kDt; // m per tick
 
 } // namespace
 
@@ -21,8 +24,8 @@ void Walkers::Bodies::resize(std::size_t n) {
 }
 
 Walkers::Walkers(const Village& village, const RunOptions& options)
-    : grid_(village.grid), lod_(options.lod), jobs_(options.threads > 1 ? std::make_unique<JobSystem>(options.threads) : nullptr),
-      trips_(village, options.pathBudget, jobs_.get()), workers_(options.threads) {
+    : grid_(village.grid), lod_(options.lod), own_(options.threads > 1 && !options.jobs ? std::make_unique<JobSystem>(options.threads) : nullptr),
+      jobs_(options.threads == 1 ? nullptr : options.jobs ? options.jobs : own_.get()), trips_(village, options.pathBudget, jobs_), workers_(options.threads) {
     const float side = static_cast<float>(grid_.width) * grid_.cellSize;
     camera_ = {side * 0.5f, side * 0.5f};
     neighbors_.configure(side, orca::kNeighborRadius);
@@ -32,15 +35,92 @@ Walkers::Walkers(const Village& village, const RunOptions& options)
     squeezeUntil_.assign(n, 0);
     cur_.resize(n);
     sorted_.resize(n);
+    afoot_.assign(n, 0);
+    movedAt_.assign(n, 0);
+    dueAt_.assign(n, kNone);
+    if (options.away) setAway(true);
+}
+
+void Walkers::computeArrival(std::uint32_t id) {
+    const float ticks = std::ceil(trips_.routeLength(id, position_[id]) / kAwayStep);
+    movedAt_[id] = tick_;
+    dueAt_[id] = tick_ + std::max(1u, static_cast<std::uint32_t>(ticks));
+}
+
+template <typename F>
+void Walkers::forEveryone(F&& f) {
+    const auto n = static_cast<std::uint32_t>(position_.size());
+    constexpr std::uint32_t kChunk = 128;
+    auto some = [&](std::uint32_t task, std::uint32_t) {
+        for (std::uint32_t id = task * kChunk; id < std::min(n, (task + 1) * kChunk); ++id) f(id);
+    };
+    const std::uint32_t tasks = (n + kChunk - 1) / kChunk;
+    if (jobs_) jobs_->run(tasks, some);
+    else for (std::uint32_t task = 0; task < tasks; ++task) some(task, 0u);
+}
+
+void Walkers::catchUp(std::uint32_t id) {
+    if (!away_ || dueAt_[id] == kNone || movedAt_[id] == tick_) return;
+    position_[id] = trips_.along(id, position_[id], static_cast<float>(tick_ - movedAt_[id]) * kAwayStep);
+    movedAt_[id] = tick_;
+}
+
+void Walkers::setAway(bool away) {
+    if (away == away_) return;
+    if (away) {
+        trips_.completeFields();
+        awayCount_ = count_;
+        count_ = 0;
+        away_ = true;
+        forEveryone([&](std::uint32_t id) {
+            slot_[id] = kNone;
+            if (trips_.target(id) == kNone) return;
+            trips_.sendAway(id);
+            computeArrival(id);
+        });
+        std::vector<Due> all;
+        for (std::uint32_t id = 0; id < position_.size(); ++id)
+            if (dueAt_[id] != kNone) all.push_back({dueAt_[id], id});
+        due_ = {std::greater<>{}, std::move(all)};
+        return;
+    }
+    const auto n = static_cast<std::uint32_t>(position_.size());
+    forEveryone([&](std::uint32_t id) { catchUp(id); });
+    away_ = false;
+    due_ = {};
+    for (std::uint32_t id = 0; id < n; ++id) {
+        dueAt_[id] = kNone;
+        if (!afoot_[id]) continue;
+        putOnGround(id);
+        if (trips_.target(id) != kNone) trips_.bringBack(id, position_[id], tick_);
+    }
+}
+
+void Walkers::stepAway() {
+    arrived_.clear();
+    stuck_.clear();
+    groundTicks_ += awayCount_;
+    ++tick_;
+    for (; !due_.empty() && due_.top().tick <= tick_; due_.pop()) { // of one tick, in ascending id
+        const Due d = due_.top();
+        if (dueAt_[d.id] != d.tick || (!arrived_.empty() && arrived_.back() == d.id)) continue;
+        catchUp(d.id);
+        dueAt_[d.id] = kNone;
+        trips_.handle(d.id, TripEvent::Arrived, position_[d.id], tick_);
+        arrived_.push_back(d.id);
+    }
 }
 
 void Walkers::rest(std::uint32_t id, Vec2 position) {
     removeFromGround(id);
     trips_.stop(id);
+    dueAt_[id] = kNone;
     position_[id] = position;
 }
 
 void Walkers::removeFromGround(std::uint32_t id) {
+    if (away_) awayCount_ -= afoot_[id];
+    afoot_[id] = 0;
     const std::uint32_t k = slot_[id];
     if (k == kNone) return;
     const std::uint32_t last = --count_;
@@ -54,6 +134,9 @@ void Walkers::removeFromGround(std::uint32_t id) {
 }
 
 void Walkers::putOnGround(std::uint32_t id) {
+    if (away_) awayCount_ += 1u - afoot_[id];
+    afoot_[id] = 1;
+    if (away_) return;
     if (slot_[id] != kNone) return;
     const Vec2 p = position_[id];
     const std::uint32_t k = count_++;
@@ -66,13 +149,21 @@ void Walkers::putOnGround(std::uint32_t id) {
 }
 
 void Walkers::walkTo(std::uint32_t id, std::uint32_t object) {
+    catchUp(id); // it may have been on its way to something else
     putOnGround(id);
-    trips_.start(id, position_[id], object, tick_);
+    if (!away_) {
+        trips_.start(id, position_[id], object, tick_);
+        return;
+    }
+    trips_.departAway(id, position_[id], object, tick_);
+    schedule(id);
 }
 
 void Walkers::stand(std::uint32_t id) {
+    catchUp(id);
     putOnGround(id);
     trips_.stop(id);
+    dueAt_[id] = kNone;
 }
 
 template <typename F>
@@ -89,6 +180,10 @@ void Walkers::inChunks(std::size_t chunk, F&& f) {
 }
 
 void Walkers::step() {
+    if (away_) {
+        stepAway();
+        return;
+    }
     if (trips_.watchesCrowd(tick_)) {
         inChunks(kCountChunk, [&](std::size_t begin, std::size_t end, std::uint32_t) {
             for (std::size_t k = begin; k < end; ++k) trips_.countWalker(cur_.id[k], {cur_.px[k], cur_.py[k]});

@@ -38,6 +38,8 @@ int runVillageReport(const Options& options, std::ostream& out, std::ostream& er
 // (--village-cost); runMindBench gives the same recorded situations to every architecture (--mind-bench). Returns 0 on
 // success, 2 on a setup error.
 int runVillageCost(const Options& options, std::ostream& out, std::ostream& err);
+// Track C1: several villages, of which only the one around the player has bodies (sim/village/world.h).
+int runWorld(const Options& options, std::ostream& out, std::ostream& err);
 int runMindBench(const Options& options, std::ostream& out, std::ostream& err);
 
 // Track B3: finds lines in made-up rule books of several sizes, with every picker (--talk-bench), caches warm and cold. Returns 0 on

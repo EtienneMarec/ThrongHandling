@@ -38,6 +38,10 @@ struct RunOptions {
     // Step 6d: flow fields only. Rebuilds the fields in turn with the cost of the crowd (sim/nav/crowd_map.h).
     bool crowdRoutes = false;
     Lod lod; // step 7: city-flow-orca versions only
+    // Track C1, village versions: the village starts with nobody to watch it (sim/village/walkers.h), and people then decide every so many ticks.
+    bool away = false;
+    std::uint32_t awayDecisionTicks = 30;
+    JobSystem* jobs = nullptr; // village versions: threads shared with others, instead of its own
 };
 
 // Step 5: what the path service did since construction.

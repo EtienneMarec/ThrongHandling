@@ -53,6 +53,10 @@ struct Options {
     std::uint32_t talkEvents = 0;     // --talk-report: events per day; 0: one for 20 people
     std::uint32_t talkSlips = 0;      // track B4: tellings out of 1,000 with a wrong detail
     std::uint32_t talkDays = 1;       // --talk-report: days, from 6:00
+    std::uint32_t world = 0;          // track C1: this many villages of --agents people each, and a player who goes from one to the next
+    bool worldBodies = false;         // --world: bodies in every village, for comparison
+    float playerSpeed = 20.0f;        // --world: m/s
+    std::uint32_t awayEvery = 0;      // track C1, --village-report: watched and not watched in turn, minutes of the village
     std::string talkLog;              // --talk-report: every event, who saw it, and every time it was told (empty = not written)
     std::string transcript;           // --talk-report: some conversations, to read (empty = not written)
     bool talkBench = false;           // track B3: ns to find the line to say, by size of the rule book

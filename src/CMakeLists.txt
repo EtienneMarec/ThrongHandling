@@ -40,7 +40,8 @@ add_library(throng_sim STATIC
     sim/village/village.cpp
     sim/village/village_commute.cpp
     sim/village/village_sim.cpp
-    sim/village/walkers.cpp)
+    sim/village/walkers.cpp
+    sim/village/world.cpp)
 throng_embed_text("${PROJECT_SOURCE_DIR}/data/talk_rules.txt" villageTalkText "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
 target_sources(throng_sim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
 find_package(Threads REQUIRED)

@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
         if (o.phases) return throng::runPhases(o, std::cout, std::cerr);
         if (o.sceneReport) return throng::runSceneReport(o, std::cout, std::cerr);
         if (o.villageReport) return throng::runVillageReport(o, std::cout, std::cerr);
+        if (o.world > 0) return throng::runWorld(o, std::cout, std::cerr);
         if (o.villageCost) return throng::runVillageCost(o, std::cout, std::cerr);
         if (o.mindBench) return throng::runMindBench(o, std::cout, std::cerr);
         if (o.talkReport) return throng::runTalkReport(o, std::cout, std::cerr);

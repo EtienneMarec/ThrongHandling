@@ -5,7 +5,9 @@
 #include "sim/common/uniform_grid.h"
 #include "sim/village/trips.h"
 
+#include <functional>
 #include <memory>
+#include <queue>
 #include <vector>
 
 // The people of the village as bodies: those who walk or stand avoid each other with ORCA, as in the city with crowd routes
@@ -15,12 +17,18 @@
 // Two groups face to face in a door never get through with ORCA (docs/journal.md, step 6). A walker who is stuck therefore
 // squeezes through: for kSqueezeTicks it does not look at the others, who still avoid it.
 //
+// Away (track C1): when nobody watches the village, there are no bodies. A trip is an hour of arrival, from the length of the route
+// and the speed that people get closer at in the full simulation; nothing is done until then. Positions are brought along the
+// route when somebody needs them (catchUp). setAway() goes from one to the other between two ticks: walkers are put down where their
+// time has brought them, or keep the rest of their route.
+//
 // The result does not depend on the threads: the update reads the state of the previous tick and writes only the walker's
 // own; what changes the trips is done after it, on one thread, in ascending id.
 
 namespace throng::village {
 
 inline constexpr std::uint32_t kSqueezeTicks = 240; // 4 s
+inline constexpr float kAwaySpeed = 0.70f; // of steer::kMaxSpeed (docs/journal.md)
 
 class Walkers {
 public:
@@ -35,6 +43,11 @@ public:
     // On the ground, without a destination.
     void stand(std::uint32_t id);
 
+    void setAway(bool away);
+    bool away() const { return away_; }
+    // Away: brings this walker to where it is by now. Any thread, for different ids.
+    void catchUp(std::uint32_t id);
+
     void step();
     std::uint32_t tick() const { return tick_; }
 
@@ -43,16 +56,19 @@ public:
     // Those who have not moved 1 m in the last 5 s. They keep trying.
     const std::vector<std::uint32_t>& stuck() const { return stuck_; }
 
-    bool onGround(std::uint32_t id) const { return slot_[id] != kNone; }
-    std::uint32_t groundCount() const { return count_; }
+    bool onGround(std::uint32_t id) const { return afoot_[id] != 0; }
+    std::uint32_t groundCount() const { return away_ ? awayCount_ : count_; }
     Vec2 position(std::uint32_t id) const { return position_[id]; }
-    Vec2 velocity(std::uint32_t id) const { return onGround(id) ? Vec2{cur_.vx[slot_[id]], cur_.vy[slot_[id]]} : Vec2{}; }
+    Vec2 velocity(std::uint32_t id) const { return slot_[id] != kNone ? Vec2{cur_.vx[slot_[id]], cur_.vy[slot_[id]]} : Vec2{}; }
     // Ticks spent on the ground, and among them ticks spent squeezing through, summed over everyone.
     std::uint64_t groundTicks() const { return groundTicks_; }
     std::uint64_t squeezedTicks() const { return squeezedTicks_; }
     std::uint64_t neighborTests() const { return neighborTests_; }
     const NavStats& stats() const { return trips_.stats(); }
-    JobSystem* jobs() const { return jobs_.get(); }
+    const Trips& trips() const { return trips_; }
+    JobSystem* jobs() const { return jobs_; }
+    // The levels of detail are centered there; at first, on the middle of the village.
+    void setCamera(Vec2 camera) { camera_ = camera; }
 
 private:
     struct Bodies {
@@ -70,6 +86,19 @@ private:
         std::uint64_t squeezed = 0;
     };
 
+    struct Due {
+        std::uint32_t tick, id;
+        bool operator>(const Due& o) const { return tick != o.tick ? tick > o.tick : id > o.id; }
+    };
+    // Away: when a walker arrives, from its position, now. Any thread, for different ids; then queue it.
+    void computeArrival(std::uint32_t id);
+    void schedule(std::uint32_t id) {
+        computeArrival(id);
+        due_.push({dueAt_[id], id});
+    }
+    template <typename F>
+    void forEveryone(F&& f); // f(id), on every thread
+    void stepAway();
     void putOnGround(std::uint32_t id);
     void removeFromGround(std::uint32_t id);
     void gatherRange(std::size_t begin, std::size_t end);
@@ -81,7 +110,8 @@ private:
     const NavGrid& grid_;
     Lod lod_;
     Vec2 camera_;
-    std::unique_ptr<JobSystem> jobs_; // null with one thread
+    std::unique_ptr<JobSystem> own_;
+    JobSystem* jobs_; // null with one thread
     Trips trips_;
     std::uint32_t tick_ = 0;
     std::uint64_t neighborTests_ = 0, groundTicks_ = 0, squeezedTicks_ = 0;
@@ -96,6 +126,13 @@ private:
     std::vector<Worker> workers_;
     std::vector<Event> events_;
     std::vector<std::uint32_t> arrived_, stuck_;
+
+    std::vector<std::uint8_t> afoot_;     // by inhabitant: on the ground, away or not
+    bool away_ = false;
+    std::uint32_t awayCount_ = 0;         // on the ground
+    std::vector<std::uint32_t> movedAt_;  // away, by inhabitant: tick of position_
+    std::vector<std::uint32_t> dueAt_;    // away, by inhabitant: tick of the arrival, kNone without a trip
+    std::priority_queue<Due, std::vector<Due>, std::greater<>> due_; // arrivals; those that dueAt_ does not confirm are void
 };
 
 } // namespace throng::village

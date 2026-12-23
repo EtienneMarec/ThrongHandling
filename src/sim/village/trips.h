@@ -39,6 +39,18 @@ public:
     // `id` leaves `position` for `object`, whatever it was doing.
     void start(std::uint32_t id, Vec2 position, std::uint32_t object, std::uint32_t tick);
     void stop(std::uint32_t id) { trips_[id].object = kNone; }
+
+    // A village that nobody watches (Walkers::setAway): a trip is a length along the route, without any search.
+    // Builds the fields that have never been built, all at once.
+    void completeFields();
+    void departAway(std::uint32_t id, Vec2 position, std::uint32_t object, std::uint32_t tick);
+    // The walker of a trip under way: its search, if any, is void; and back, from `position`.
+    void sendAway(std::uint32_t id) { trips_[id].stage = Stage::ToRoom; }
+    void bringBack(std::uint32_t id, Vec2 position, std::uint32_t tick);
+    // From `position` to where the object is reached: along the field of its room, then straight. Any thread.
+    float routeLength(std::uint32_t id, Vec2 position) const;
+    // Where a walker at `position` gets after `meters` of it. Any thread.
+    Vec2 along(std::uint32_t id, Vec2 position, float meters) const;
     std::uint32_t target(std::uint32_t id) const { return trips_[id].object; } // object, or kNone
 
     bool watchesCrowd(std::uint32_t tick) const { return tick % kCrowdSampleTicks == 0; }
@@ -79,6 +91,8 @@ private:
     };
 
     bool insideRoom(std::uint32_t room, std::uint32_t cell) const;
+    // The next corner of the route, and whether it is the object itself.
+    Vec2 nextPoint(const Trip& t, Vec2 position, bool& last) const;
     std::uint32_t toSearch(const Room& r, std::uint32_t cell) const; // cell of the city -> cell of searchGrid_
     std::uint32_t toCity(const Room& r, std::uint32_t cell) const;
     void askPath(std::uint32_t id, std::uint32_t tick);

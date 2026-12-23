@@ -65,6 +65,13 @@ std::string usage() {
            "  --positions-csv PATH  with --scene-report: write where each agent still in the scene is, for the video\n"
            "  --frames-bin PATH     city versions: write the map, then where every agent is, for the video (binary)\n"
            "                        with --village-report or --talk-report: what everyone is doing too, from 6:00\n"
+           "  --away                track C1, village versions: nobody watches, trips are hours of arrival\n"
+           "  --away-decisions K    away, people decide every K ticks (default 30)\n"
+           "  --away-every M        with --village-report: watched and not watched in turn, every M minutes of the village\n"
+           "  --world N             track C1: N villages of --agents people, a player who goes from one to the next; times of\n"
+           "                        --ticks ticks after 6:00\n"
+           "  --world-bodies        with --world: bodies in every village, with the levels of detail, for comparison\n"
+           "  --player-speed V      with --world: m/s (default 20)\n"
            "  --positions-every K   both: every K ticks (default 8)\n"
            "  --nav-bench M         step 5: time single path requests, M = astar, hpa or flow (no agents;\n"
            "                        --warmup requests first, then --requests R, default 200)\n"
@@ -167,6 +174,12 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         else if (a == "--tiles-csv") ok = text(o.tilesCsv);
         else if (a == "--positions-csv") ok = text(o.positionsCsv);
         else if (a == "--frames-bin") ok = text(o.framesBin);
+        else if (a == "--world") ok = number(o.world);
+        else if (a == "--world-bodies") o.worldBodies = true;
+        else if (a == "--player-speed") ok = number(o.playerSpeed);
+        else if (a == "--away") o.run.away = true;
+        else if (a == "--away-decisions") ok = number(o.run.awayDecisionTicks);
+        else if (a == "--away-every") ok = number(o.awayEvery);
         else if (a == "--positions-every") ok = number(o.positionsEvery);
         else if (a == "--crowd-routes") o.run.crowdRoutes = true;
         else if (a == "--path-budget") ok = number(o.run.pathBudget);
@@ -219,6 +232,11 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
     else if (o.select != 0xFFFFFFFF && (!o.talk || o.headless || o.select >= o.scenario.agentCount)) r.error = "--select requires --talk, the viewer and somebody";
     else if (o.talkPicker != "scan" && o.talkPicker != "sorted" && o.talkPicker != "bits")
         r.error = "--talk-picker must be scan, sorted or bits";
+    else if (o.run.awayDecisionTicks == 0) r.error = "--away-decisions must be at least 1";
+    else if ((o.run.away || o.awayEvery > 0) && o.impl.substr(0, 8) != "village-") r.error = "--away and --away-every require a village version";
+    else if (o.world > 0 && (!o.headless || o.impl.substr(0, 8) != "village-" || !(o.playerSpeed >= 0.0f)))
+        r.error = "--world requires --headless, a village version and a speed";
+    else if (o.awayEvery > 0 && !(o.headless && o.villageReport)) r.error = "--away-every requires --headless --village-report";
     else if (o.positionsEvery == 0) r.error = "--positions-every must be at least 1";
     else if (o.hpaCluster < 2) r.error = "--hpa-cluster must be at least 2";
     r.ok = r.error.empty();
