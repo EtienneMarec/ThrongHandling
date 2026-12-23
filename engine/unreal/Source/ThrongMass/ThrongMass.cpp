@@ -15,7 +15,7 @@
 #include <string>
 
 // A bench, not a game: started with -throng, the program runs the crowd as soon as the engine can create objects
-// and its worker threads run, writes its files and exits. No world, no map, no window, no cooked content.
+// and its worker threads run, writes its files and exits. No world, no map, no window. The engine itself reads some cooked content before.
 //
 //   ThrongMass-Win64-Shipping.exe -throng -nullrhi -unattended -impl=mass|mass-copy|mass-grid -threads=1|N -corelimit=N
 //       -agents=N -seed=N -warmup=N -ticks=N [-hashevery=N] [-hashcell=M] [-autobalance] [-unsorted] [-label=TEXT]

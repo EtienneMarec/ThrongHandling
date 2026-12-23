@@ -3046,7 +3046,8 @@ def no_unreal() -> bool:
 
 
 def step_c3(info: dict, quick: bool, valid: bool) -> bool:
-    """The same crowd in Unreal's Mass Entity: same bits as the AVX2 version at every tick, on 1 and 6 threads."""
+    """The same crowd in Unreal's Mass Entity: same bits as the AVX2 version at every tick, on 1 and 6 threads.
+    Bits only: a busy machine gives the same ones."""
     if no_unreal():
         return True
     raw, out_dir = fresh_dirs("c3")
@@ -3073,10 +3074,10 @@ def step_c3(info: dict, quick: bool, valid: bool) -> bool:
     checks = [("Mass gives the bits of the AVX2 version at every tick, on 1 and 6 threads", all(r["same_bits"] for r in rows if r["neighbors"] == "by id")),
               ("Control: without the sort of the neighbors by number, the bits differ", all(not r["same_bits"] for r in rows if r["neighbors"] == "as found"))]
     lines = ["# Track C3: the same crowd in Unreal's Mass Entity", ""]
-    if not valid or quick:
-        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}. World of steps 1 to 4, {agents:,} agents, {ticks} ticks, "
-              "fingerprint of the whole state at every tick.", "",
+              "fingerprint of the whole state at every tick. Bits, not times: valid on a busy machine.", "",
               "| Version | Neighbors added | Threads | Seed | First different tick |", "|---|---|---:|---:|---:|",
               *[f"| {r['version']} | {r['neighbors']} | {r['threads']} | {r['seed']} | {r['first_different_tick'] or 'none'} |" for r in rows], "",
               *[f"- {what}: {'PASS' if ok else 'FAIL'}." for what, ok in checks], ""]
