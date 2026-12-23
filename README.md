@@ -224,8 +224,10 @@ the full city goes through these stages:
 | Paths | A*, HPA*, flow fields, crowd map | `src/sim/nav/` |
 | Avoidance | separation, RVO, ORCA | `src/sim/avoid/` |
 | City | all of the above together, scalar and AVX2 | `src/sim/city/` |
+| Passers-by | eight ways to know where to go, most of them without a search | `src/sim/city/stroll_sim.*` |
 | Village | needs, objects, reservations, three ways to decide, conversations, trade, villages without bodies, saves | `src/sim/village/` |
 | Levels of detail | every tick, every 4 ticks, or without the others, by distance | `src/sim/city/lod.h` |
+| Graphics card | the open ground in Direct3D 11 compute shaders, a program of its own | `src/gpu/` |
 
 No AI library is used: grid, paths, avoidance and job system are written here, from the papers cited in the code.
 
@@ -252,7 +254,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-The program is `build/vs2022/bin/Release/throng.exe`. Without `--headless` it opens a window:
+The program is `build/vs2022/bin/Release/throng.exe` (and `throng_gpu.exe`, for the crowd on the graphics card). Without `--headless` it opens a window:
 
 ```
 throng --impl city-flow-orca-simd --crowd-routes --agents 5000 --threads 4       # the city: ORCA, routes that avoid the crowd
@@ -331,6 +333,7 @@ rules.
 | `src/core` | vectors, random numbers, fingerprint, statistics |
 | `src/sim` | every version of the simulation; no window, no system code |
 | `src/bench` | the headless program that measures |
+| `src/gpu` | the crowd on the graphics card, with its own program that measures |
 | `src/app`, `src/web` | the window and the web page |
 | `tests` | doctest tests: same bits, paths, walls, avoidance, village |
 | `tools` | measurements, figures, videos |
