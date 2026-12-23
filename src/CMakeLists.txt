@@ -46,7 +46,7 @@ add_library(throng_sim STATIC
     sim/village/village_sim.cpp
     sim/village/walkers.cpp
     sim/village/world.cpp)
-throng_embed_text("${PROJECT_SOURCE_DIR}/data/talk_rules.txt" villageTalkText "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
+throng_embed_text("${PROJECT_SOURCE_DIR}/data/talk_rules.txt" village villageTalkText "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
 target_sources(throng_sim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/talk_text.cpp")
 find_package(Threads REQUIRED)
 target_link_libraries(throng_sim PUBLIC throng_core Threads::Threads)
@@ -84,3 +84,14 @@ elseif(THRONG_BUILD_APP)
     target_compile_definitions(throng PRIVATE THRONG_HAS_VIEWER=1)
 endif()
 set_target_properties(throng PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# throng_gpu : the crowd on the graphics card, with what comes with Windows (Direct3D 11 and its compiler). A program of its own.
+if(WIN32)
+    add_library(throng_gpu_crowd STATIC gpu/gpu_crowd.cpp)
+    throng_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/gpu/crowd.hlsl" gpu crowdShader "${CMAKE_CURRENT_BINARY_DIR}/crowd_hlsl.cpp")
+    target_sources(throng_gpu_crowd PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/crowd_hlsl.cpp")
+    target_link_libraries(throng_gpu_crowd PUBLIC throng_sim PRIVATE d3d11 dxgi d3dcompiler)
+    add_executable(throng_gpu gpu/main.cpp)
+    target_link_libraries(throng_gpu PRIVATE throng_gpu_crowd)
+    set_target_properties(throng_gpu PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()

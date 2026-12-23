@@ -37,6 +37,7 @@ import village_video
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "vs2022"
 EXE = BUILD / "bin" / "Release" / ("throng.exe" if sys.platform == "win32" else "throng")
+GPU_EXE = EXE.with_name("throng_gpu.exe")
 RESULTS = ROOT / "results"
 RAW = RESULTS / "raw"
 FIGURES = RESULTS / "figures"
@@ -53,10 +54,10 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
 AFFINITY = sysinfo.performance_cpu_mask()
 
 
-def headless(*args: str | int, affinity: int | None = None) -> tuple[int, str]:
+def headless(*args: str | int, affinity: int | None = None, program: list = [EXE, "--headless"]) -> tuple[int, str]:
     """Runs the bench pinned to the performance cores (see sysinfo.performance_cpu_mask), or to `affinity`."""
     mask = AFFINITY if affinity is None else affinity
-    cmd = [str(c) for c in (EXE, "--headless", *args)]
+    cmd = [str(c) for c in (*program, *args)]
     print("$", " ".join(cmd), flush=True)
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
     if mask is not None and sys.platform == "win32":
@@ -2816,10 +2817,114 @@ def step_c5v(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
+GPU_VERSIONS = {"gpu": "none", "gpu-read": "read", "gpu-late": "late", "gpu-both": "both"}
+GPU_AGENTS = [1_000, 4_000, 16_000, 32_000, 64_000, 100_000, 200_000, 400_000, 800_000, 1_600_000, 2_400_000, 4_000_000]
+GPU_PACED_AGENTS = [16_000, 100_000, 400_000, 800_000, 1_600_000]
+
+
+def gpu(*args: str | int) -> tuple[int, str]:
+    code, out = headless(*args, affinity=(sysinfo.thread_mask(6) or ("", None))[1], program=[GPU_EXE])
+    print("  ", out, flush=True)
+    return code, out
+
+
+def step_c4(info: dict, quick: bool, valid: bool) -> bool:
+    """The crowd of steps 1 to 4 on the graphics card: the same bits as on the processor? No times here."""
+    _, out_dir = fresh_dirs("c4")
+    seeds, sizes, ticks = (1, (1_000, 16_000), 120) if quick else (5, (1_000, 16_000, 100_000), 600)
+    rows = []
+    cases = [("gpu-read", n, seed, ()) for n in sizes for seed in range(1, seeds + 1)] + [(name, sizes[1], 1, ()) for name in ("gpu", "gpu-late", "gpu-both")]
+    cases += [("card's own division and root", n, 1, ("--card-math",)) for n in sizes]
+    for name, n, seed, flags in cases:
+        code, out = gpu("--verify", "--agents", n, "--seed", seed, "--ticks", ticks, "--traffic", GPU_VERSIONS.get(name, "read"), *flags)
+        if code not in (0, 1) or len(out.splitlines()) != 2:
+            raise RuntimeError(f"throng_gpu failed with exit code {code}")
+        rows.append({"version": name, **next(csv.DictReader(out.splitlines()))})
+    write_csv(out_dir / "bits.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    ours = [r for r in rows if r["version"] in GPU_VERSIONS]
+    control = [r for r in rows if r["version"] not in GPU_VERSIONS]
+    same = all(r["same_bits"] == "1" for r in ours)
+    differs = all(r["same_bits"] == "0" for r in control)
+    lines = ["# Track C4: the same bits on the graphics card", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {rows[0]['card']}, against the simd version on 6 threads of {info['cpu']}. "
+              f"Fingerprint of every position and velocity compared at each of {ticks} ticks.", "",
+              "| Version | Agents | Seed | Same bits at every tick | First different tick | Agents that differ then |", "|---|---:|---:|---|---:|---:|",
+              *[f"| {r['version']} | {int(r['agents']):,} | {r['seed']} | {'yes' if r['same_bits'] == '1' else 'no'} | {'' if r['same_bits'] == '1' else r['first_different_tick']} | "
+                f"{r['different_agents']} |" for r in rows], "",
+              f"- Same bits as the processor: {'PASS' if same else 'FAIL'}.", f"- The control, without the corrections, gives other bits: {'PASS' if differs else 'FAIL'}.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return same and differs
+
+
+def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
+    """When does the graphics card win, transfers included? Same ticks and same way of counting as step 4."""
+    raw, out_dir = fresh_dirs("c4c")
+    agents, runs = ([16_000, 400_000], 1) if quick else (GPU_AGENTS, 5)
+    cards = [line.rsplit(", ", 1)[0] for line in gpu("--list")[1].splitlines()]
+    points = [(f"simd, {t} thread{'s' if t > 1 else ''}", n, "simd", ("--threads", t)) for t in (1, 6) for n in agents if t == 6 or n <= 800_000]
+    points += [(name, n, "gpu", ("--traffic", traffic)) for name, traffic in GPU_VERSIONS.items() for n in agents]
+    points += [("gpu-read, no corrections", n, "gpu", ("--traffic", "read", "--card-math")) for n in agents if n in (16_000, 400_000)]
+    points += [(f"{name}, 60 ticks/s", n, "gpu", ("--traffic", GPU_VERSIONS[name], "--pace", 60)) for name in ("gpu-read", "gpu-late") for n in agents if n in GPU_PACED_AGENTS]
+    points += [(f"gpu-read, {card}", n, "gpu", ("--traffic", "read", "--adapter", k)) for k, card in enumerate(cards) if "NVIDIA" not in card for n in agents if n <= 800_000]
+    for r in range(runs):
+        for k in range(len(points)):
+            at = (k + r * len(points) // runs) % len(points)
+            _, n, program, flags = points[at]
+            warmup, ticks = step4_ticks(n, quick)
+            args = ("--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, *flags, "--ticks-csv", raw / f"{at}_r{r}.csv", "--summary-csv", raw / f"{program}_{at}.csv", "--label", r)
+            if program == "simd":
+                bench("--impl", "simd", *args, affinity=(sysinfo.thread_mask(flags[1]) or ("", None))[1])
+            elif gpu(*args)[0] != 0:
+                raise RuntimeError("throng_gpu failed")
+    rows = []
+    for at, (name, n, program, _) in enumerate(points):
+        pooled = [int(row["ns"]) for r in range(runs) for row in csv.DictReader((raw / f"{at}_r{r}.csv").open(newline=""))]
+        s = stats.tick_stats(pooled)
+        mine = list(csv.DictReader((raw / f"{program}_{at}.csv").open(newline="")))
+        states = {row["final_fingerprint" if program == "simd" else "final_state"] for row in mine}
+        rows.append({"version": name, "agents": n, "runs": runs, "ticks_per_run": step4_ticks(n, quick)[1], "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1), "max_us": round(s.max_us, 1),
+                     **{f"card_{k}_us": round(median_of([float(row[f"card_{k}_us"]) for row in mine]), 1) if program == "gpu" else "" for k in ("median", "p99")},
+                     "bytes_per_tick": mine[0]["bytes_per_tick"] if program == "gpu" else 0, "final_state": states.pop() if len(states) == 1 else "MISMATCH"})
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+
+    names = list(dict.fromkeys(r["version"] for r in rows))
+    p99 = {name: {r["agents"]: r["p99_us"] for r in rows if r["version"] == name} for name in names}
+    fits = {name: stats.budget_crossing(sorted(p99[name].items()), BUDGET_US) for name in names}
+    card_fits = {name: stats.budget_crossing(sorted((r["agents"], r["card_p99_us"]) for r in rows if r["version"] == name), BUDGET_US) for name in names if not name.startswith("simd")}
+    six, read = p99["simd, 6 threads"], p99["gpu-read"]
+    ahead = next((n for k, n in enumerate(agents) if all(read[m] < six[m] for m in agents[k:])), None)
+    ratio = fits["gpu-read"][1] / fits["simd, 6 threads"][1] if fits["gpu-read"][1] and fits["simd, 6 threads"][1] else None
+    exact = [r for r in rows if "no corrections" not in r["version"]]
+    checks = [("Same final state in every run and every version with the corrections", all(len({r["final_state"] for r in exact if r["agents"] == n}) == 1 for n in agents) and all(r["final_state"] != "MISMATCH" for r in rows), ""),
+              ("With the read-back, ahead of 6 threads at p99 before 200,000 agents", ahead is not None and ahead < 200_000, f"ahead from {ahead:,} agents on" if ahead else "never ahead for good"),
+              ("With the read-back, at least 4 times the agents of 6 threads in 4 ms", ratio is not None and ratio >= 4, f"{ratio:.2f} times" if ratio else "no crossing of the budget measured")]
+    count = lambda v: f"{v:,.0f}" if v else "-"
+    lines = ["# Track C4: when the graphics card wins", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}; cards: {', '.join(cards)}. CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"World of steps 1 to 4 (0.25 agents per m2), seed 1, {runs} run(s) of 600 ticks up to 200,000 agents and fewer beyond (as in step 4), all ticks pooled. "
+              "Time of a tick as the processor sees it, one after the other unless said.", "",
+              "gpu: nothing comes back, a tick is only the sending of the commands (the time of the card is in its own column). gpu-read: positions and velocities come back at once. "
+              "gpu-late: the ones of the tick before (one tick after the other, it still waits for the card to finish them). gpu-both: the whole state is sent and read at every tick.", "",
+              "| Version | Agents within 4 ms at p99 (interpolated) | Largest measured that fits | Agents within 4 ms on the card at p99 |", "|---|---:|---:|---:|",
+              *[f"| {name} | {count(fits[name][1])} | {count(fits[name][0])} | {count(card_fits[name][1]) if name in card_fits else ''} |" for name in names], "",
+              "| Version | Agents | Median | p99 | Longest | Median on the card | MB per tick |", "|---|---:|---:|---:|---:|---:|---:|",
+              *[f"| {r['version']} | {r['agents']:,} | {r['median_us'] / 1000:.3f} ms | {r['p99_us'] / 1000:.3f} ms | {r['max_us'] / 1000:.2f} ms | "
+                f"{'' if r['card_median_us'] == '' else format(r['card_median_us'] / 1000, '.3f') + ' ms'} | {int(r['bytes_per_tick']) / 1e6:.2f} |" for r in rows], "",
+              *[f"- {what}: {'PASS' if ok else 'FAIL'}{' (' + detail + ')' if detail else ''}." for what, ok, detail in checks], ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return all(ok for _, ok, _ in checks)
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5v": step_c5v}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5v": step_c5v, "c4": step_c4, "c4c": step_c4c}
 
 
 def main() -> int:

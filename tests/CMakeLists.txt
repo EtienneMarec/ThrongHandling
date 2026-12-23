@@ -56,3 +56,11 @@ foreach(scene crossing door both circle lanes turns)
     add_test(NAME throng_tests_avoid_rvo_${scene} COMMAND throng_tests "--test-case=avoid sim (RVO) ${scene}*")
 endforeach()
 add_test(NAME throng_tests COMMAND throng_tests "--test-case-exclude=${others}")
+
+# The crowd on the graphics card has the bits of the simd version, transfers or not. Skipped without a card.
+if(TARGET throng_gpu)
+    foreach(traffic read both)
+        add_test(NAME throng_gpu_${traffic} COMMAND throng_gpu --verify --agents 5000 --ticks 200 --traffic ${traffic})
+        set_tests_properties(throng_gpu_${traffic} PROPERTIES SKIP_RETURN_CODE 3)
+    endforeach()
+endif()
