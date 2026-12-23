@@ -2928,6 +2928,10 @@ def step_c4c(info: dict, quick: bool, valid: bool) -> bool:
     write_csv(out_dir / "cost.csv", rows)
     (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
 
+    drawn = {"1 thread": "simd, 1 thread", "6 threads": "simd, 6 threads", "laptop card": "gpu-read", "integrated chip": next((p[0] for p in points if p[0].startswith("gpu-read, ") and "corrections" not in p[0] and "60 ticks" not in p[0]), "")}
+    plot.p99_vs_agents({label: mine for label, name in drawn.items() if (mine := [r for r in rows if r["version"] == name])}, BUDGET_US, "Track C4 · the same crowd, on the processor and on the graphics card",
+                       f"p99 of a tick, positions and velocities read back by the processor · same bits everywhere · {runs} runs", (raw if quick else FIGURES) / "c4_gpu.png")
+
     names = list(dict.fromkeys(r["version"] for r in rows))
     p99 = {name: {r["agents"]: r["p99_us"] for r in rows if r["version"] == name} for name in names}
     fits = {name: stats.budget_crossing(sorted(p99[name].items()), BUDGET_US) for name in names}

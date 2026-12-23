@@ -28,6 +28,11 @@ SERIES = {
     "soa": "#00b894",
     "simd": "#f2a600",
     "parallel": "#6a4ce2",
+    # Track C4
+    "1 thread": "#f2a600",
+    "6 threads": "#6a4ce2",
+    "laptop card": "#257de0",
+    "integrated chip": "#f47230",
 }
 # Step 5 path methods: their own family, the first three slots (validated for any pair).
 PATH_SERIES = {
