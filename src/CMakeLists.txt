@@ -71,7 +71,7 @@ if(THRONG_BUILD_APP AND EMSCRIPTEN)
     set_target_properties(throng_web PROPERTIES OUTPUT_NAME index SUFFIX .html LINK_DEPENDS ${page}
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 elseif(THRONG_BUILD_APP)
-    target_sources(throng PRIVATE app/viewer.cpp)
+    target_sources(throng PRIVATE app/talk_view.cpp app/viewer.cpp)
     target_link_libraries(throng PRIVATE raylib)
     target_compile_definitions(throng PRIVATE THRONG_HAS_VIEWER=1)
 endif()
