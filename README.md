@@ -417,6 +417,7 @@ rules. The steps `c3` and `c3c` need Unreal Engine 5.8 ([how to build](engine/un
 | `src/gpu` | the crowd on the graphics card, with its own program that measures |
 | `engine/unreal` | the open ground in Unreal's Mass Entity, with [the same bits](results/c3/report.md) and [its times](results/c3c/report.md) |
 | `src/app`, `src/web` | the window and the web page |
+| `data` | the rules and lines of the conversations |
 | `tests` | doctest tests: same bits, paths, walls, avoidance, village |
 | `tools` | measurements, figures, videos |
 | `results` | reports, CSV and figures of every step |

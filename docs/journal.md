@@ -979,6 +979,8 @@ In step 6d, ORCA with crowd routes goes from 11,775 to 11,967 agents on 6 thread
 went from 16,076 to 15,794: differences of 2 % between two sweeps mean nothing.
 
 - 128,926 lies between two distant points: 80,000 agents (p99 3.01 ms) and 160,000 (4.55 ms).
+- The report of step 7 says "dirty": the results of step 6d, measured just before, were not committed yet. The commit that followed
+  holds results and text only, no code.
 - Checked at 80,000 and 160,000 agents: nobody waits for a route, and the cost is the same after 10, 30 or 60 s of warm-up.
 - **What the number does not say.** The errors were measured with 20,000 agents. The path budget is fixed, so in a larger city a
   field takes longer to rebuild: ten fields take about 1.3 s with 20,000 agents and 5 s with 80,000. Routes react to the crowd
