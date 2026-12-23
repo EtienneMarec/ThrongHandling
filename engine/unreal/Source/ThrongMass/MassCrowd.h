@@ -30,7 +30,8 @@ struct FMassCrowdOptions
 {
 	throng::ScenarioConfig Scenario;
 	ENeighbors Neighbors = ENeighbors::HashGrid;
-	float HashCell = 2.0f;     // m, finest cell of the hash grid
+	float HashCell = 2.0f;     // m, finest cell of the hash grid; 2 is the fastest of 1 to 8 m
+	bool bCopyPositions = false; // hash grid: read the neighbors in a copy of the positions, not through the entity manager
 	bool bParallel = false;    // passes 2 and 3 with ParallelForEachEntityChunk
 	bool bAutoBalance = false; // hand the chunks out one by one instead of splitting them evenly beforehand
 	bool bSumInIdOrder = true; // false: control, the terms are added in the order they are found

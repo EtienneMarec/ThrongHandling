@@ -17,7 +17,7 @@
 // A bench, not a game: started with -throng, the program runs the crowd as soon as the engine can create objects
 // and its worker threads run, writes its files and exits. No world, no map, no window, no cooked content.
 //
-//   ThrongMass-Win64-Shipping.exe -throng -nullrhi -unattended -impl=mass|mass-grid -threads=1|N -corelimit=N
+//   ThrongMass-Win64-Shipping.exe -throng -nullrhi -unattended -impl=mass|mass-copy|mass-grid -threads=1|N -corelimit=N
 //       -agents=N -seed=N -warmup=N -ticks=N [-hashevery=N] [-hashcell=M] [-autobalance] [-unsorted] [-label=TEXT]
 //       [-ticks-csv=PATH] -summary-csv=PATH
 //
@@ -51,11 +51,12 @@ namespace
 		const TCHAR* CommandLine = FCommandLine::Get();
 		FMassCrowdOptions Options;
 		const std::string Impl = Text(TEXT("-impl="), TEXT("mass"));
-		if (Impl != "mass" && Impl != "mass-grid")
+		if (Impl != "mass" && Impl != "mass-copy" && Impl != "mass-grid")
 		{
 			return 2;
 		}
-		Options.Neighbors = Impl == "mass" ? ENeighbors::HashGrid : ENeighbors::Sorted;
+		Options.Neighbors = Impl == "mass-grid" ? ENeighbors::Sorted : ENeighbors::HashGrid;
+		Options.bCopyPositions = Impl == "mass-copy";
 		Options.Scenario.agentCount = Number(TEXT("-agents="), 1000);
 		Options.Scenario.seed = Number(TEXT("-seed="), 1);
 		FParse::Value(CommandLine, TEXT("-hashcell="), Options.HashCell);

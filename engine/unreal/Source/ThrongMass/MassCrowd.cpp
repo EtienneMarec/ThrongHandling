@@ -1,6 +1,7 @@
 #include "MassCrowd.h"
 
 #include "MassExecutionContext.h"
+#include "UObject/Package.h"
 
 #include "core/clock.h"
 #include "sim/common/neighbor_sum.h"
@@ -38,7 +39,7 @@ FMassCrowd::FMassCrowd(const FMassCrowdOptions& InOptions)
 	, Seed(InOptions.Scenario.seed)
 	, HashGrid(InOptions.HashCell)
 {
-	Manager = MakeShared<FMassEntityManager>();
+	Manager = MakeShared<FMassEntityManager>(GetTransientPackage()); // it only needs an owner, not a world
 	FMassEntityManagerStorageInitParams Storage;
 	Storage.Emplace<FMassEntityManager_InitParams_Concurrent>();
 	Manager->Initialize(Storage);
@@ -124,6 +125,10 @@ void FMassCrowd::IndexHashGrid()
 		const TArrayView<FThrongGridCell> Cells = Context.GetMutableFragmentView<FThrongGridCell>();
 		for (int32 Index = 0; Index < Context.GetNumEntities(); ++Index)
 		{
+			if (Options.bCopyPositions)
+			{
+				PositionById[Ids[Index].Value] = Positions[Index].Value;
+			}
 			FThrongGridCell& Stored = Cells[Index];
 			const FHashGrid::FCellLocation Cell = HashGrid.Move(FItem{Context.GetEntity(Index), Ids[Index].Value},
 				FHashGrid::FCellLocation(Stored.X, Stored.Y, Stored.Level), PointBounds(Positions[Index].Value, 0.0));
@@ -184,8 +189,9 @@ void FMassCrowd::Step()
 				HashGrid.QuerySmall(PointBounds(Self, steer::kNeighborRadius), Near);
 				for (const FItem& Item : Near)
 				{
+					const Vec2 Other = Options.bCopyPositions ? PositionById[Item.Id] : Entities.GetFragmentDataChecked<FThrongPosition>(Item.Entity).Value;
 					Vec2 Term;
-					if (steer::separationTerm(Self, Entities.GetFragmentDataChecked<FThrongPosition>(Item.Entity).Value, Term))
+					if (steer::separationTerm(Self, Other, Term))
 					{
 						Terms.Add({Item.Id, Term});
 					}

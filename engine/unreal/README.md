@@ -6,9 +6,11 @@ The world of steps 1 to 4, stored and updated by Mass Entity instead of this pro
 Needs Unreal Engine 5.8 and Visual Studio 2022. From the root of the repository, with `UE` the folder of the engine:
 
 ```
-"%UE%\Engine\Build\BatchFiles\Build.bat" ThrongMass Win64 Shipping "%CD%\engine\unreal\ThrongMass.uproject"
+"%UE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%CD%\engine\unreal\ThrongMass.uproject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -map=/Engine/Maps/Entry -unattended
 python tools/run_all.py --steps c3,c3c
 ```
+
+The first command also prepares the few assets that the engine reads when it starts: without them the program stops before the crowd.
 
 It is a program that measures, not a game: with `-throng` it runs before the engine opens a window or loads a map, writes its files and exits.
 The options are at the top of `Source/ThrongMass/ThrongMass.cpp`.

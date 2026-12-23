@@ -3026,13 +3026,13 @@ def step_c4p(info: dict, quick: bool, valid: bool) -> bool:
     return True
 
 
-UNREAL_EXE = ROOT / "engine" / "unreal" / "Binaries" / "Win64" / "ThrongMass-Win64-Shipping.exe"
-MASS_VERSIONS = {"Mass, hash grid": "mass", "Mass, sorted grid": "mass-grid"}
+UNREAL_EXE = ROOT / "engine" / "unreal" / "Saved" / "StagedBuilds" / "Windows" / "ThrongMass" / "Binaries" / "Win64" / "ThrongMass-Win64-Shipping.exe"
+MASS_VERSIONS = {"Mass, hash grid": "mass", "Mass, hash grid, positions copied": "mass-copy", "Mass, sorted grid": "mass-grid"}
 
 
 def unreal(version: str, threads: int, agents: int, seed: int, warmup: int, ticks: int, summary: Path, *flags: str) -> None:
     """The crowd in Unreal's Mass Entity (engine/unreal), pinned like the bench. It prints nothing: everything is in its files."""
-    code, _ = headless("-throng", "-nullrhi", "-unattended", f"-impl={MASS_VERSIONS[version]}", f"-threads={threads}", f"-corelimit={max(2, threads)}", f"-agents={agents}",
+    code, _ = headless("-throng", "-nullrhi", "-unattended", f"-impl={MASS_VERSIONS[version]}", f"-threads={threads}", f"-corelimit={max(2, threads)}", "-autobalance", f"-agents={agents}",
                        f"-seed={seed}", f"-warmup={warmup}", f"-ticks={ticks}", f"-summary-csv={summary.as_posix()}", *flags, program=[UNREAL_EXE], affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
     if code != 0:
         raise RuntimeError(f"the Unreal program failed with exit code {code}")
@@ -3091,7 +3091,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     raw, out_dir = fresh_dirs("c3c")
     agents, runs = ([16_000, 100_000], 1) if quick else ([1_000, 4_000, 16_000, 32_000, 64_000, 100_000, 200_000, 400_000], 5)
     versions = [("soa", 1), ("simd", 1), ("simd", 6), *[(name, threads) for name in MASS_VERSIONS for threads in (1, 6)]]
-    points = [(name, threads, n) for name, threads in versions for n in agents if threads == 6 or n <= 200_000]
+    points = [(name, threads, n) for name, threads in versions for n in agents if n <= (400_000 if threads == 6 else 200_000) // (1 if "hash" not in name else 4 if threads == 6 else 6)]
     for r in range(runs):
         for k in range(len(points)):
             at = (k + r * len(points) // runs) % len(points)
@@ -3124,7 +3124,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
         lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
     lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
               f"Unreal Engine 5.8.4, Shipping build, no window, no world, no map. World of steps 1 to 4, seed 1, {runs} run(s), all ticks pooled.", "",
-              "Mass, hash grid: neighbors found by the grid of the engine's own avoidance (`THierarchicalHashGrid2D`), kept from tick to tick. Mass, sorted grid: storage, queries and threads "
+              "Mass, hash grid: neighbors found by the grid of the engine's own avoidance (`THierarchicalHashGrid2D`), kept from tick to tick, and their positions read through the entity manager. Positions copied: the same grid, but the positions are read in an array filled at every tick. Mass, sorted grid: storage, queries and threads "
               "of Mass, neighbors found by the grid of this project. Index: fill the grid, on one thread. Steer: find the neighbors and add them. Move: the rest.", "",
               "| Version | Agents within 4 ms at p99 (interpolated) | Largest measured that fits |", "|---|---:|---:|",
               *[f"| {name} | {count(fits[name][1])} | {count(fits[name][0])} |" for name in names], "",
