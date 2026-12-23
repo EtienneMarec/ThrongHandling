@@ -1498,7 +1498,7 @@ The world of steps 1 to 4 in Direct3D 11 compute shaders: count the agents per c
 
 ## 2026-12-23 — Track C3: the same crowd in Unreal's Mass Entity
 
-Unreal Engine 5.8.4, Shipping build. Storage, queries and threads come from Mass; the arithmetic is the header of this repository. No official time yet.
+Unreal Engine 5.8.4, Shipping build. Storage, queries and threads come from Mass; the arithmetic is the header of this repository. Official times at the end of this section.
 
 - **The bits are the ones of the AVX2 version** at every tick, on 1 and 6 threads (16,000 agents, 300 ticks, 3 seeds, `results/c3`). Two conditions: `/fp:precise` for the module, since
   a game is compiled with `/fp:fast` by default, and the neighbors added by number. Without the second one, the bits differ from the first tick.
@@ -1507,3 +1507,13 @@ Unreal Engine 5.8.4, Shipping build. Storage, queries and threads come from Mass
 - First times, busy machine, seed 101: the engine's hash grid is fastest with cells of 2 m, among 1 to 8 m. Reading each neighbor's position through the entity
   manager takes about half of the tick (16,000 agents, 1 thread: 15 to 18 ms, against 8 to 10 ms with the positions copied in an array). With the sorted grid of this
   project in Mass: 2.5 ms.
+- **A first sweep was thrown away.** It started on an idle machine, then other programs started: medians up to twice the ones of the first run, and nothing in the
+  report would have said so. The load is now checked before and after every run, and a run on a busy machine is done again: 57 times, for 285 runs kept. The medians
+  of the runs of a point then differ by 1.20 times at most, and no run stands out. The sweep was paused for 40 minutes to leave the machine to
+  another program. Two runs were set aside by hand and done again, from the hour alone: a script was using one core, just under the limit on the load.
+- **Official times** (`results/c3c`, 6 threads, agents in 4 ms at p99): 16,763 with the hash grid of the engine, 34,406 with the positions copied, 97,646 with the sorted grid of
+  this project, 361,607 for the AVX2 version. On one thread: 5,773, 9,749, 27,505 and 100,699; 32,787 for the arrays without AVX2.
+- The hypothesis "5 to 10 times fewer agents than AVX2 with the hash grid" was wrong: 17 times fewer on one thread, 22 times on 6. On one thread the factors are 4.8 for the hash
+  grid and the reads through the entity manager, 1.2 for the storage of Mass, 3.1 for AVX2.
+- The hypothesis "with the sorted grid, within 30 % of the plain arrays" holds: 16 % fewer agents.
+- The grids are filled on one thread in the three Mass versions: 0.7 ms of 3.4 with the sorted grid and 100,000 agents on 6 threads, 4.6 ms of 15.3 with 400,000.

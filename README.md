@@ -13,7 +13,7 @@ the same budget: **4 ms per tick for all the AI, in 99 % of the ticks**, out of 
 The same engine then runs [a village of 10,000 people](#a-village-that-lives) who eat, work, sleep and meet, each deciding for itself, and
 [tell each other what they saw](#they-talk), [trade](#they-trade) and [notice thieves](#they-look-around), then [ten such villages, 100,000 people](#100000-people).
 
-**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [On the graphics card](#on-the-graphics-card) · [How it works](#how-it-works) ·
+**Contents:** [Results](#results) · [What came out of it](#what-came-out-of-it) · [Limits](#limits) · [A village that lives](#a-village-that-lives) · [They talk](#they-talk) · [They trade](#they-trade) · [They look around](#they-look-around) · [100,000 people](#100000-people) · [Passers-by](#passers-by) · [On the graphics card](#on-the-graphics-card) · [In Unreal's Mass Entity](#in-unreals-mass-entity) · [How it works](#how-it-works) ·
 [Same bits everywhere](#same-bits-everywhere) · [Build and run](#build-and-run) · [Web page](#web-page) ·
 [Reproduce the measurements](#reproduce-the-measurements) · [Repository](#repository)
 
@@ -259,6 +259,30 @@ tick, on an NVIDIA card and on an Intel chip ([report](results/c4/report.md), ma
 
 Limits: open ground only, without paths, walls or ORCA. Nothing was drawn during the measurements; a real game would keep the card awake, but would also share it.
 
+## In Unreal's Mass Entity
+
+The same open ground, stored and updated by the crowd system of Unreal Engine 5.8. The arithmetic is the header of this repository, so the state is again
+**bit for bit** the one of the AVX2 version ([report](results/c3/report.md)): the times compare the same work.
+
+![The same crowd with and without Unreal's Mass Entity](results/figures/c3_mass.png)
+
+| Agents whose p99 is 4 ms | 1 thread | 6 threads |
+|---|---:|---:|
+| Mass, neighbors by the hash grid of the engine | 5,773 | 16,763 |
+| The same, positions copied in an array first | 9,749 | 34,406 |
+| Mass, neighbors by the sorted grid of this project | 27,505 | 97,646 |
+| No engine, one neighbor at a time | 32,787 | |
+| **No engine, AVX2** | **100,699** | **361,607** |
+
+- **Storing the crowd in Mass costs little**: on one thread, 16 % fewer agents than plain arrays with the same grid and the same arithmetic. Mass also cuts the work
+  in chunks and shares it between threads: 3.6 times more agents on 6 threads, as without the engine.
+- **The search for neighbors decides.** With the hash grid of the engine's own avoidance, 4.8 times fewer agents than with the sorted grid, on one thread. Part of
+  it is reading each neighbor's position through the entity manager: copying the positions first fits 1.7 times more agents, 2.1 times on 6 threads.
+- **The engine does not give the same bits by itself.** It needs strict floating-point rules, and the neighbors added in the order of their numbers.
+
+All versions were measured in the same sweep ([full report](results/c3c/report.md)), which is why the AVX2 row is not exactly the one of [Results](#results). Limits: open ground
+only, no window, no map, and none of Mass's own levels of detail or ready-made behaviors. The Mass versions add one neighbor at a time; AVX2 inside Mass was not tried.
+
 ## How it works
 
 The simulation advances by fixed steps of 1/60 s. It knows nothing of the window: drawing is never timed with the AI. One tick of
@@ -391,7 +415,7 @@ rules. The steps `c3` and `c3c` need Unreal Engine 5.8 ([how to build](engine/un
 | `src/sim` | every version of the simulation; no window, no system code |
 | `src/bench` | the headless program that measures |
 | `src/gpu` | the crowd on the graphics card, with its own program that measures |
-| `engine/unreal` | the open ground in Unreal's Mass Entity, with [the same bits](results/c3/report.md); not timed yet |
+| `engine/unreal` | the open ground in Unreal's Mass Entity, with [the same bits](results/c3/report.md) and [its times](results/c3c/report.md) |
 | `src/app`, `src/web` | the window and the web page |
 | `tests` | doctest tests: same bits, paths, walls, avoidance, village |
 | `tools` | measurements, figures, videos |
