@@ -61,6 +61,24 @@ int runStrollReport(const Options& o, std::ostream& out, std::ostream& err) {
     const auto side = static_cast<std::uint32_t>(sim.worldSide() / kSquare) + 1;
     std::vector<std::uint64_t> seen(std::size_t{side} * side, 0);
     std::vector<std::int64_t> planNs(o.ticks), tickNs(o.ticks);
+    // --frames-bin: the header of bench.cpp, then for each person x, y (1/65535 of the side) and the one they walk with or behind (0x7FFF: nobody;
+    // bit 15: they are together, a group).
+    std::ofstream film;
+    std::vector<std::uint16_t> frame;
+    if (!o.framesBin.empty()) {
+        const auto parent = std::filesystem::path(o.framesBin).parent_path();
+        if (!parent.empty()) std::filesystem::create_directories(parent);
+        film.open(o.framesBin, std::ios::binary);
+        const NavGrid& map = *sim.navGrid();
+        const std::uint32_t header[3] = {sim.agentCount(), map.width, map.height};
+        film.write(reinterpret_cast<const char*>(header), sizeof header);
+        film.write(reinterpret_cast<const char*>(&map.cellSize), sizeof map.cellSize);
+        film.write(reinterpret_cast<const char*>(map.blocked.data()), static_cast<std::streamsize>(map.blocked.size()));
+        if (!film || sim.agentCount() >= 0x7FFF) {
+            err << "cannot write " << o.framesBin << ", or more than 32,766 people\n";
+            return 2;
+        }
+    }
     std::uint64_t inWalls = 0, members = 0, close = 0, followers = 0, onHeels = 0, looks = 0;
     for (std::uint32_t t = 0; t < o.ticks; ++t) {
         const std::int64_t start = nowNs();
@@ -70,6 +88,18 @@ int runStrollReport(const Options& o, std::ostream& out, std::ostream& err) {
         const std::int64_t end = nowNs();
         planNs[t] = between - start;
         tickNs[t] = end - start;
+        if (film.is_open() && t % o.positionsEvery == 0) {
+            frame.clear();
+            const float scale = 65535.0f / sim.worldSide();
+            for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
+                const Vec2 p = sim.position(id);
+                const std::uint32_t leader = sim.leader(id);
+                frame.push_back(static_cast<std::uint16_t>(std::clamp(p.x * scale, 0.0f, 65535.0f)));
+                frame.push_back(static_cast<std::uint16_t>(std::clamp(p.y * scale, 0.0f, 65535.0f)));
+                frame.push_back(static_cast<std::uint16_t>(leader == StrollSimulation::kNone ? 0x7FFFu : leader | (sim.isMember(id) ? 0x8000u : 0u)));
+            }
+            film.write(reinterpret_cast<const char*>(frame.data()), static_cast<std::streamsize>(frame.size() * sizeof frame[0]));
+        }
         if (t % kEvery != 0) continue;
         for (std::uint32_t id = 0; id < sim.agentCount(); ++id) {
             const Vec2 p = sim.position(id);

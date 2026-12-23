@@ -259,8 +259,8 @@ ParseResult parseOptions(std::span<const std::string_view> args) {
         r.error = "--lod-near, --lod-middle and --lod-far must be in this order";
     else if (!o.tilesCsv.empty() && o.overlapEvery == 0) r.error = "--tiles-csv requires --overlap-every";
     else if (!o.framesBin.empty() && !(o.headless && !o.sceneReport &&
-                                       (o.impl.substr(0, 5) == "city-" || ((o.villageReport || o.talkReport) && o.impl.substr(0, 8) == "village-"))))
-        r.error = "--frames-bin requires --headless and a city version, or a village version with --village-report or --talk-report";
+                                       (o.impl.substr(0, 5) == "city-" || o.strollReport || ((o.villageReport || o.talkReport) && o.impl.substr(0, 8) == "village-"))))
+        r.error = "--frames-bin requires --headless and a city version, --stroll-report, or a village version with --village-report or --talk-report";
     else if (!o.talkControl.empty() && o.talkControl != "omniscient" && o.talkControl != "plant" && o.talkControl != "twist")
         r.error = "--talk-control must be omniscient, plant or twist";
     else if (o.talkSlips > 1000 || o.talkDays == 0 || o.talkDays > 30) r.error = "--talk-slips goes up to 1000, --talk-days from 1 to 30";

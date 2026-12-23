@@ -30,6 +30,7 @@ import news_video
 import plot
 import rumor
 import stats
+import stroll_video
 import sysinfo
 import village_video
 
@@ -2802,10 +2803,23 @@ def step_c5c(info: dict, quick: bool, valid: bool) -> bool:
     return ok
 
 
+def step_c5v(info: dict, quick: bool, valid: bool) -> bool:
+    """The video of C5: groups and followers of the mixed version, with the counts of results/c5."""
+    counted = list(csv.DictReader((RESULTS / "c5" / "summary.csv").open(newline="", encoding="utf-8")))
+    searches = tuple(median_of([float(r["searches_per_min"]) for r in counted if r["version"] == name]) for name in ("astar", "mixed"))
+    raw = RAW / "c5v"
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    bench("--impl", "stroll-mixed", "--stroll-report", "--agents", 10_000, *STROLL_WORLD, "--seed", 1, "--threads", 6, "--warmup", 1800 if quick else 10_800, "--ticks", 60 * (2 if quick else 20),
+          "--frames-bin", raw / "people.bin", "--positions-every", 60 // door_video.FPS)
+    door_video.encode(stroll_video.frames(raw / "people.bin", searches), (raw if quick else FIGURES) / "strolls.mp4", crf=28)
+    return True
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c, "c5v": step_c5v}
 
 
 def main() -> int:
