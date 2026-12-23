@@ -37,6 +37,10 @@ Every number in this repository comes from `python tools/run_all.py` and follows
   0.5 ms, was slowed down by something else. The whole point is then measured again, all its runs, at most 4 attempts.
   The report says how many points were, and names those still disturbed (last attempt kept). The rule can only remove
   slow bursts, so these p99 describe an undisturbed machine.
+- Load checked around every run (step c3c, rule added on 2026-12-23 after a sweep that started idle was spoiled by
+  programs started later): the whole-machine CPU load must be at most 10 % during the second before each run and the
+  second after it. If it is not after, the run is done again. Only the load decides, never the times, so slow runs of an
+  idle machine are kept. Points with a run that stands out by the rule above are named in the report, not measured again.
 - Reported: median, p95, p99, maximum. The maximum is kept as information; it mostly measures the OS.
 
 ## A/B comparisons while optimizing

@@ -45,6 +45,7 @@ FIGURES = RESULTS / "figures"
 
 BUDGET_US = 4000.0  # AI budget per tick, see README
 MAX_IDLE_LOAD = 10.0  # whole-machine CPU load (%) above which the machine is too busy to measure
+MAX_IDLE_WAIT = 3600  # seconds idle_run waits in a row for the machine to calm down
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -178,6 +179,42 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def is_idle() -> bool:
+    load = sysinfo.cpu_load_percent(1.0)
+    return load is None or load <= MAX_IDLE_LOAD
+
+
+def wait_until_idle() -> None:
+    start = time.monotonic()
+    while not is_idle():
+        if time.monotonic() - start > MAX_IDLE_WAIT:
+            raise RuntimeError(f"the machine stayed busy for {MAX_IDLE_WAIT / 60:.0f} minutes")
+        time.sleep(5)
+
+
+def idle_run(measure, ticks_csv: Path, summary_csv: Path, check: bool = True) -> None:
+    """One timed run, done again until the machine is idle right before and right after it. Only the load decides, never the
+    times. `measure(ticks_csv, summary_csv)` writes to temporary names: under its own name, a run is complete and accepted, so
+    an interrupted step can go on (resumable_dirs)."""
+    if summary_csv.exists():
+        return
+    parts = [path.with_suffix(".part") for path in (ticks_csv, summary_csv)]
+    redone = 0
+    while True:
+        if check:
+            wait_until_idle()
+        for part in parts:
+            part.unlink(missing_ok=True)
+        measure(*parts)
+        if not check or is_idle():
+            break
+        redone += 1
+        print("   the machine was busy: run done again", flush=True)
+    ticks_csv.with_suffix(".redone").write_text(str(redone))
+    parts[0].replace(ticks_csv)
+    parts[1].replace(summary_csv)
+
+
 def fresh_dirs(step: str) -> tuple[Path, Path]:
     raw = RAW / step
     shutil.rmtree(raw, ignore_errors=True)
@@ -189,7 +226,7 @@ def fresh_dirs(step: str) -> tuple[Path, Path]:
 
 def resumable_dirs(step: str, info: dict) -> tuple[Path, Path]:
     """fresh_dirs, but keeps the runs already done if they come from this very commit, with nothing modified. Only for
-    counts: a time has to be measured with the others."""
+    counts, and for times taken by idle_run: other times have to be measured together."""
     mark = RAW / step / "commit.txt"
     commit = "" if info["git_dirty"] else info["git_commit"]
     if commit and mark.exists() and mark.read_text() == commit:
@@ -3089,7 +3126,7 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
     """What the same crowd costs in Unreal's Mass Entity. No criterion on the speed: same final state, and the times as they are."""
     if no_unreal():
         return True
-    raw, out_dir = fresh_dirs("c3c")
+    raw, out_dir = fresh_dirs("c3c") if quick else resumable_dirs("c3c", info)
     agents, runs = ([16_000, 100_000], 1) if quick else ([1_000, 4_000, 16_000, 32_000, 64_000, 100_000, 200_000, 400_000], 5)
     versions = [("soa", 1), ("simd", 1), ("simd", 6), *[(name, threads) for name in MASS_VERSIONS for threads in (1, 6)]]
     points = [(name, threads, n) for name, threads in versions for n in agents if n <= (400_000 if threads == 6 else 200_000) // (1 if "hash" not in name else 4 if threads == 6 else 6)]
@@ -3098,18 +3135,26 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
             at = (k + r * len(points) // runs) % len(points)
             name, threads, n = points[at]
             warmup, ticks = step4_ticks(n, quick)
-            if name in MASS_VERSIONS:
-                unreal(name, threads, n, 1, warmup, ticks, raw / f"s{at}.csv", f"-ticks-csv={(raw / f'{at}_r{r}.csv').as_posix()}")
-            else:
-                bench("--impl", name, "--threads", threads, "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, "--ticks-csv", raw / f"{at}_r{r}.csv",
-                      "--summary-csv", raw / f"s{at}.csv", affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+
+            def measure(ticks_csv: Path, summary_csv: Path) -> None:
+                if name in MASS_VERSIONS:
+                    unreal(name, threads, n, 1, warmup, ticks, summary_csv, f"-ticks-csv={ticks_csv.as_posix()}")
+                else:
+                    bench("--impl", name, "--threads", threads, "--agents", n, "--seed", 1, "--warmup", warmup, "--ticks", ticks, "--ticks-csv", ticks_csv,
+                          "--summary-csv", summary_csv, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+
+            idle_run(measure, raw / f"{at}_r{r}.csv", raw / f"s{at}_r{r}.csv", check=valid)
+    redone = sum(int(path.read_text()) for path in raw.glob("*.redone"))
     rows = []
     for at, (name, threads, n) in enumerate(points):
-        s = stats.tick_stats([int(row["ns"]) for r in range(runs) for row in csv.DictReader((raw / f"{at}_r{r}.csv").open(newline=""))])
-        mine = list(csv.DictReader((raw / f"s{at}.csv").open(newline="")))
+        ns = [stats.read_tick_csv(raw / f"{at}_r{r}.csv")[0] for r in range(runs)]
+        s = stats.tick_stats([t for run_ns in ns for t in run_ns])
+        medians = [stats.tick_stats(run_ns).median_us for run_ns in ns]
+        mine = [row for r in range(runs) for row in csv.DictReader((raw / f"s{at}_r{r}.csv").open(newline=""))]
         states = {row["final_fingerprint"] for row in mine}
         rows.append({"version": f"{name}, {threads} thread{'s' if threads > 1 else ''}", "agents": n, "runs": runs, "ticks_per_run": step4_ticks(n, quick)[1],
                      "median_us": round(s.median_us, 1), "p99_us": round(s.p99_us, 1), "max_us": round(s.max_us, 1),
+                     "median_spread": round(max(medians) / min(medians), 2), "disturbed": int(stats.disturbed([stats.tick_stats(run_ns).p99_us for run_ns in ns])),
                      **{f"{part}_us": round(median_of([float(row[f"{part}_median_us"]) for row in mine]), 1) if name in MASS_VERSIONS else "" for part in ("index", "steer", "move")},
                      "final_state": states.pop() if len(states) == 1 else "MISMATCH"})
     write_csv(out_dir / "cost.csv", rows)
@@ -3131,6 +3176,9 @@ def step_c3c(info: dict, quick: bool, valid: bool) -> bool:
               *[f"| {name} | {count(fits[name][1])} | {count(fits[name][0])} |" for name in names], "",
               "| Version | Agents | Median | p99 | Longest | Index | Steer | Move |", "|---|---:|---:|---:|---:|---:|---:|---:|",
               *[f"| {r['version']} | {r['agents']:,} | {ms(r['median_us'])} | {ms(r['p99_us'])} | {ms(r['max_us'])} | {ms(r['index_us'])} | {ms(r['steer_us'])} | {ms(r['move_us'])} |" for r in rows], "",
+              *([f"Runs done again because the machine was busy right after them: {redone}, for {len(points) * runs} kept. Points with a run that stands out all the same (docs/measurement.md), kept as they are: "
+                 + (", ".join(f"{r['version']}, {r['agents']:,} agents" for r in rows if r["disturbed"]) or "none") + f". Largest gap between the medians of the runs of a point: {max(r['median_spread'] for r in rows):.2f} times.", ""]
+                if valid else []),
               f"- Same final state in every run and every version: {'PASS' if same else 'FAIL'}.", ""]
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return same
