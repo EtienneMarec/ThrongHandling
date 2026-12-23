@@ -403,7 +403,13 @@ def sense_curves(rows: list[dict], title: str, subtitle: str, out: Path) -> None
             ax = axes[row][col]
             for order, (label, color) in orders.items():
                 mine = sorted((r for r in rows if r["order"] == order), key=lambda r: r["budget"])
-                ax.plot([r["budget"] for r in mine], [r[key] * scale for r in mine], color=color, linewidth=2, marker="o", markersize=5, label=label, clip_on=False, zorder=3)
+                values = np.array([r[key] * scale for r in mine], dtype=float)
+                if row == 0 and (values > 5).any():  # far above the others: said in words, not drawn
+                    beyond = [r["budget"] for r, v in zip(mine, values) if v > 5]
+                    ax.text(0.98, 0.42, f"{label}: {values[values > 5].min():.0f} to {values.max():.0f} s\nup to {max(beyond):,} rays, not drawn", transform=ax.transAxes, ha="right",
+                            color=TEXT_SECONDARY, fontsize=8)
+                    values[values > 5] = np.nan
+                ax.plot([r["budget"] for r in mine], values, color=color, linewidth=2, marker="o", markersize=5, label=label, clip_on=False, zorder=3)
             ax.set_xscale("log")
             ax.set_xticks(sorted({r["budget"] for r in rows}))
             ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
@@ -418,12 +424,33 @@ def sense_curves(rows: list[dict], title: str, subtitle: str, out: Path) -> None
             ax.tick_params(colors=TEXT_SECONDARY, labelsize=8)
         axes[0][col].set_title(name, loc="left", color=TEXT_PRIMARY, fontsize=10)
         axes[1][col].set_xlabel("Rays allowed per tick", color=TEXT_SECONDARY, fontsize=9)
-    axes[0][0].set_ylabel("Reaction, p95 (s)", color=TEXT_SECONDARY, fontsize=9)
+    axes[0][0].set_ylabel("Time to notice, p95 (s)", color=TEXT_SECONDARY, fontsize=9)
     axes[1][0].set_ylabel("Never noticed (%)", color=TEXT_SECONDARY, fontsize=9)
     axes[0][1].legend(frameon=False, fontsize=8, labelcolor=TEXT_PRIMARY)
     fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
     fig.text(0.02, 0.92, subtitle, ha="left", color=TEXT_SECONDARY, fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def stroll_maps(maps: dict[str, np.ndarray], names: dict[str, str], title: str, subtitle: str, out: Path) -> None:
+    """Track C5: one map per version, the same scale for all: the share of the people in each square, white to blue."""
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("presence", ["#ffffff", "#257de0", "#0b2f5c"])
+    top = float(np.percentile(maps["astar"], 99.5))
+    fig, axes = plt.subplots(3, 3, figsize=(9, 10.6), dpi=150)
+    for ax, (name, table) in zip(axes.flat, maps.items()):
+        ax.imshow(table, cmap=cmap, vmin=0, vmax=top, interpolation="nearest")
+        ax.set_title(name, loc="left", color=TEXT_PRIMARY, fontsize=10, pad=16)
+        ax.text(0, 1.015, names[name], transform=ax.transAxes, color=TEXT_SECONDARY, fontsize=8)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_color(GRID)
+    fig.suptitle(title, x=0.02, ha="left", color=TEXT_PRIMARY, fontsize=12, fontweight="bold")
+    fig.text(0.02, 0.95, subtitle, ha="left", color=TEXT_SECONDARY, fontsize=9)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.02, wspace=0.06, hspace=0.2)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)

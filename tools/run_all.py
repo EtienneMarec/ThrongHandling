@@ -2663,10 +2663,149 @@ def step_b2c(info: dict, quick: bool, valid: bool) -> bool:
     return all(ok for _, ok, _ in (checks if valid and not quick else checks[:1]))
 
 
+STROLLS = {"astar": "a search for each trip", "groups": "groups of 2 to 5", "followers": "behind somebody for a while", "streets": "a street at random",
+           "fields": "a flow field for each place", "cache": "paths found before", "hops": "a table of crossroads", "mixed": "groups, followers and cache",
+           "one-place": "control: the same place"}
+STROLL_WORLD = ["--density", 0.05, "--destinations", 100]
+STROLL_FEWER = {"groups": 2.0, "followers": 1.3, "cache": 5.0}  # times fewer searches, at least; none at all for the versions below
+STROLL_NO_SEARCH = ("streets", "fields", "hops")
+
+
+def step_c5(info: dict, quick: bool, valid: bool) -> bool:
+    """Passers-by who do not all need a path of their own: how many searches less, and are they still in the same places? Counts only."""
+    raw, out_dir = resumable_dirs("c5", info)
+    seeds, people = [1] if quick else [1, 2, 3, 4, 5], 3_000 if quick else 10_000
+    warmup, ticks = (3600, 3600) if quick else (18000, 18000)
+
+    def go(name: str, seed: int, draw: int, threads: int, warm: int, length: int, agents: int = people) -> dict:
+        path = raw / f"{name}_{seed}_{draw}_{threads}_{length}{'' if agents == people else f'_{agents}'}.csv"
+        if not path.exists():
+            bench("--impl", f"stroll-{name}", "--stroll-report", "--agents", agents, *STROLL_WORLD, "--seed", seed, "--stroll-draw", draw, "--threads", threads, "--warmup", warm,
+                  "--ticks", length, "--ticks-csv", path.with_suffix(".map.csv"), "--summary-csv", path)
+        return next(csv.DictReader(path.open(newline="")))
+
+    main_jobs = [(name, seed, 0, 2, warmup, ticks) for name in STROLLS for seed in seeds] + [("astar", seed, 1, 2, warmup, ticks) for seed in seeds]
+    short_jobs = [(name, 1, 0, threads, 0, 1800) for name in STROLLS for threads in (1, 2, 6)]
+    larger = 4 * people  # the same crowd in a city four times larger, seed 1: given without a criterion
+    jobs = [(name, 1, 0, 2, warmup, ticks, larger) for name in STROLLS if name != "one-place"] + main_jobs + short_jobs
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        done = dict(zip(jobs, pool.map(lambda j: go(*j), jobs)))
+
+    def presence(name: str, seed: int, draw: int = 0) -> np.ndarray:
+        seen = np.loadtxt(raw / f"{name}_{seed}_{draw}_2_{ticks}.map.csv", delimiter=",")
+        return seen / seen.sum()
+
+    def apart(a: np.ndarray, b: np.ndarray) -> float:  # share of the people who would have to be elsewhere
+        return float(np.abs(a - b).sum() / 2)
+
+    rows = []
+    for name in STROLLS:
+        for seed in seeds:
+            r, base = done[(name, seed, 0, 2, warmup, ticks)], done[("astar", seed, 0, 2, warmup, ticks)]
+            own = apart(presence("astar", seed), presence("astar", seed, 1))
+            rows.append({**r, "version": name, "elsewhere": round(apart(presence(name, seed), presence("astar", seed)), 4), "elsewhere_reference": round(own, 4),
+                         "searches_share": round(float(r["searches_per_min"]) / float(base["searches_per_min"]), 4),
+                         "detour_ratio": round(float(r["detour_p50"]) / float(base["detour_p50"]), 4) if float(r["detour_p50"]) else "",
+                         "given_up_more": round(float(r["given_up_per_min"]) - float(base["given_up_per_min"]), 4)})
+    write_csv(out_dir / "summary.csv", rows)
+    mine = {name: [r for r in rows if r["version"] == name] for name in STROLLS}
+    plot.stroll_maps({name: presence(name, 1) for name in STROLLS}, STROLLS, "Where people are, by how they know where to go",
+                     f"Share of the time of {people:,} people, five minutes, squares of 6 m, seed 1", FIGURES / "c5_where.png" if not quick else raw / "where.png")
+
+    def fewer(name: str) -> bool:
+        return all(float(r["searches_per_min"]) == 0 for r in mine[name]) if name in STROLL_NO_SEARCH else all(r["searches_share"] <= 1 / STROLL_FEWER.get(name, 1.0) for r in mine[name])
+
+    tried = [name for name in STROLLS if name not in ("astar", "one-place")]
+    same = {name: all(r["elsewhere"] <= 1.5 * r["elsewhere_reference"] for r in mine[name]) for name in STROLLS}
+    trips = {name: name == "streets" or all(0.9 <= r["detour_ratio"] <= 1.1 for r in mine[name]) for name in tried}
+    patient = {name: all(r["given_up_more"] <= 0.05 for r in mine[name]) for name in tried}
+    together = {name: all(float(r["member_share"]) == 0 or float(r["members_close"]) >= 0.95 for r in mine[name]) and all(float(r["on_heels"]) < 0.05 for r in mine[name]) for name in tried}
+    bits = {name: len({done[(name, 1, 0, threads, 0, 1800)]["final_state"] for threads in (1, 2, 6)}) == 1 for name in STROLLS}
+    walls = sum(int(r["in_walls"]) for r in done.values())
+    mark = lambda ok: "PASS" if ok else "FAIL"  # noqa: E731
+    table = ["| Version | | Searches per person per minute | Fewer searches | Same places | Same trips | Given up | Together | Same bits |", "|---|---|---:|---|---|---|---|---|---|"]
+    for name, what in STROLLS.items():
+        searches = median_of([float(r["searches_per_min"]) for r in mine[name]])
+        where = f"{max(r['elsewhere'] / r['elsewhere_reference'] for r in mine[name]):.2f}"
+        cells = [name, what, f"{searches:.3f}"]
+        if name in tried:
+            detour = "" if name == "streets" else f", {median_of([r['detour_ratio'] for r in mine[name]]):.2f}"
+            held = f", {min(float(r['members_close']) for r in mine[name]):.1%}" if float(mine[name][0]["member_share"]) else ""
+            cells += [mark(fewer(name)), f"{mark(same[name])}, {where}", mark(trips[name]) + detour, f"{mark(patient[name])}, {max(r['given_up_more'] for r in mine[name]):+.3f}",
+                      mark(together[name]) + held]
+        elif name == "one-place":
+            cells += ["", f"{'FAIL, as it must' if not same[name] else 'PASS, and it must not'}, {where}", "", "", ""]
+        else:
+            cells += ["", "", "", "", ""]
+        table.append("| " + " | ".join([*cells, mark(bits[name])]) + " |")
+    numbers = ["| Version | Cells searched per tick | Wait for a path, median, p99 | Trips per person per minute | Walked / straight line, median | Given up per person per minute | Tables and paths |",
+               "|---|---:|---:|---:|---:|---:|---:|"]
+    for name in STROLLS:
+        of = lambda key: median_of([float(r[key]) for r in mine[name]])  # noqa: E731, B023
+        numbers.append(f"| {name} | {of('work_per_tick'):,.0f} | {of('wait_p50') / 60:.2f} s, {of('wait_p99') / 60:.2f} s | {of('arrivals_per_min'):.3f} | {of('detour_p50'):.2f} | "
+                       f"{of('given_up_per_min'):.3f} | {of('memory_mb'):.1f} MB |")
+    crowd = ["| Version | Searches per person per minute | Cells searched per tick | Waiting for a path at the end | Wait, median, p99 | Trips per person per minute | Tables and paths |",
+             "|---|---:|---:|---:|---:|---:|---:|"]
+    for name in [n for n in STROLLS if n != "one-place"]:
+        r = done[(name, 1, 0, 2, warmup, ticks, larger)]
+        crowd.append(f"| {name} | {float(r['searches_per_min']):.3f} | {float(r['work_per_tick']):,.0f} | {int(r['queued']):,} | {float(r['wait_p50']) / 60:.1f} s, {float(r['wait_p99']) / 60:.1f} s | "
+                     f"{float(r['arrivals_per_min']):.3f} | {float(r['memory_mb']):.1f} MB |")
+    ok = walls == 0 and all(bits.values()) and not same["one-place"] and all(fewer(n) and same[n] and trips[n] and patient[n] and together[n] for n in tried)
+    lines = ["# Track C5: passers-by who do not all search", ""]
+    if quick:
+        lines += ["**Not a result: quick run. Pipeline check only.**", ""]
+    lines += [f"{people:,} people in the streets of the city, 0.05 per m2, 100 places, ORCA, no levels of detail; {ticks:,} ticks after {warmup:,}, {len(seeds)} seed(s). Counts, not times: "
+              f"valid on a busy machine. Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}.", "", *table, "",
+              "- Fewer searches than the first version: 2 times for groups, 1.3 for followers, 5 for the cache, none at all without a search; mixed is only compared.",
+              "- Same places: the map of where people are, against the first version. 1 is what separates two draws of its own trips in the same city; 1.5 is allowed. Worst seed.",
+              "- Same trips: meters walked over a straight line, within 10% of the first version. Given up: at most 0.05 more per person per minute. Worst seed.",
+              "- Together: at least 95% of the time within 5 m of the first one of the group, and followers on somebody's heels (0.8 m) less than 5% of the time.",
+              f"- Nobody was ever in a wall: {mark(walls == 0)}, {walls} times.", "", "![Where people are](../figures/c5_where.png)", "", *numbers, "",
+              f"{larger:,} people in a city four times larger, seed 1, with the same 20,000 cells searched per tick:", "", *crowd, ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return ok
+
+
+def step_c5c(info: dict, quick: bool, valid: bool) -> bool:
+    """What passers-by cost, and how many fit in the budget, by how they know where to go. No criterion on the times: none was written."""
+    raw, out_dir = fresh_dirs("c5c")
+    warmup, ticks, runs, path = (600, 600, 1, raw / "cost.csv") if quick else (18000, 3600, 3, raw / "cost.csv")
+    versions = [name for name in STROLLS if name != "one-place"]
+    points = [(name, people, threads) for threads, sizes in ((6, (10_000,)), (1, (5_000,))) for people in sizes for name in versions]
+    if not quick:
+        points += [(name, people, 6) for people in (20_000, 40_000) for name in ("astar", "fields", "cache", "mixed")]
+    for r in range(runs):
+        for name, people, threads in points:
+            bench("--impl", f"stroll-{name}", "--stroll-report", "--agents", people, *STROLL_WORLD, "--seed", 1, "--threads", threads, "--warmup", warmup, "--ticks", ticks,
+                  "--label", r, "--summary-csv", path, affinity=(sysinfo.thread_mask(threads) or ("", None))[1])
+    ran = list(csv.DictReader(path.open(newline="")))
+    keys = ("plan_median_us", "plan_p99_us", "tick_median_us", "tick_p99_us", "tick_max_us")
+    rows = []
+    for name, people, threads in points:
+        mine = [r for r in ran if (r["impl"], int(r["agents"]), int(r["threads"])) == (f"stroll-{name}", people, threads)]
+        rows.append({"version": name, "agents": people, "threads": threads, "runs": runs, "ticks": ticks, "same_state": len({r["final_state"] for r in mine}) == 1, "queued": int(mine[0]["queued"]),
+                     **{key: round(median_of([float(r[key]) for r in mine]), 1) for key in keys}})
+    write_csv(out_dir / "cost.csv", rows)
+    (out_dir / "machine.json").write_text(json.dumps(info, indent=2) + "\n")
+    ok = all(r["same_state"] for r in rows)
+    lines = ["# Track C5: what passers-by cost", ""]
+    if not valid or quick:
+        lines += ["**Not a result: quick run, battery or busy machine. Pipeline check only.**", ""]
+    lines += [f"Commit {info['git_commit']}{' (dirty)' if info['git_dirty'] else ''}, {info['date']}, {info['cpu']}, CPU load before measuring {info['cpu_load_before_percent']} %. "
+              f"0.05 people per m2, 100 places, ORCA for everybody, no levels of detail, seed 1, {ticks:,} ticks after {warmup:,}, median of {runs} run(s). Knowing where to go runs on one thread, "
+              "within 20,000 cells searched per tick; walking runs on all of them.", "",
+              "| People | Threads | Version | Knowing where to go, median | p99 | Whole tick, median | p99 | Longest | Waiting for a path | Fits in 4 ms |", "|---:|---:|---|---:|---:|---:|---:|---:|---:|---|",
+              *[f"| {r['agents']:,} | {r['threads']} | {r['version']} | {r['plan_median_us'] / 1000:.3f} ms | {r['plan_p99_us'] / 1000:.2f} ms | {r['tick_median_us'] / 1000:.2f} ms | "
+                f"{r['tick_p99_us'] / 1000:.2f} ms | {r['tick_max_us'] / 1000:.2f} ms | {r['queued']:,} | {'yes' if r['tick_p99_us'] <= BUDGET_US else 'no'} |" for r in rows], "",
+              f"Same final state in every run: {'PASS' if ok else 'FAIL'}. Fits: whole tick under {BUDGET_US / 1000:.0f} ms at p99.", ""]
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    return ok
+
+
 STEPS = {"0": step0, "1": step1, "2": step2, "3": step3, "3b": step3b, "4": step4, "5": step5, "5b": step5b, "6": step6,
          "6d": step6d, "6e": step6e, "7": step7, "8": step8, "8v": step8_video, "b1b": step_b1b, "b1d": step_b1d, "b1f": step_b1f, "b1g": step_b1g, "b1v": step_b1v,
          "b1e": step_b1e, "b3a": step_b3a, "b3c": step_b3c, "b3d": step_b3d, "b3v": step_b3v, "b4": step_b4, "b5": step_b5, "b5c": step_b5c,
-         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c}
+         "c1": step_c1, "c1c": step_c1c, "c2": step_c2, "b2": step_b2, "b2c": step_b2c, "c5": step_c5, "c5c": step_c5c}
 
 
 def main() -> int:
