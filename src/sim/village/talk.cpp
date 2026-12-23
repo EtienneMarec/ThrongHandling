@@ -13,7 +13,7 @@ namespace {
 // Streams, added to steer::kVillageBase.
 constexpr std::uint32_t kPartner = 43, kLength = 44, kTopicDraw = 45, kRuleDraw = 46, kTemper = 47, kJob = 49, kTextDraw = 50, kFirstAffinity = 51;
 
-constexpr std::uint32_t kShortest = 4, kLongest = 8; // lines
+constexpr std::uint32_t kShortest = 4, kLongest = 8; // lines wanted; none has more than kLongest
 constexpr float kRestMinutes = 20.0f;   // after this long without talking, anybody wants to; lonely people sooner
 constexpr std::uint32_t kLinesPerTask = 8;
 constexpr std::uint32_t kStaleMinutes = 2 * kMinutesPerDay; // older news interests nobody
@@ -157,7 +157,7 @@ void Talk::endConversation(std::uint32_t slot) {
         Acquaintance& other = relations_.meet(id, id == c.first ? c.second : c.first, 0);
         other.lastTalk = village_.tick();
         other.talks = static_cast<std::uint16_t>(std::min(65535, other.talks + 1));
-        if (c.said == c.length) relations_.like(id, other.who, kTalkLiking);
+        if (c.topic == Topic::Goodbye) relations_.like(id, other.who, kTalkLiking);
     }
     std::vector<std::uint32_t>& due = due_[c.phase];
     due.erase(std::find(due.begin(), due.end(), slot));
@@ -209,13 +209,12 @@ Talk::Choice Talk::smallTalk(const Conversation& c, std::uint64_t random) const 
 }
 
 Talk::Choice Talk::choose(const Conversation& c, std::uint64_t random) const {
-    const std::uint32_t left = c.length - c.said; // this line included
+    const std::uint32_t left = kLongest - c.said; // this line included, at most
     if (c.said < 2) return {Topic::Greeting};
-    if (left == 1) return {Topic::Goodbye};
     const bool even = (random >> 63) == 0;
     if (c.topic == Topic::News) {
         // Nobody asks someone who was there who told them.
-        const bool ask = left > 2 && !c.listenerKnew && c.mouths > 0 && even;
+        const bool ask = left >= 4 && !c.listenerKnew && c.mouths > 0 && even; // then the answer, a reaction, a goodbye
         return {ask ? Topic::WhoToldYou : Topic::Reaction, c.event};
     }
     if (c.topic == Topic::WhoToldYou) {
@@ -223,11 +222,14 @@ Talk::Choice Talk::choose(const Conversation& c, std::uint64_t random) const {
         return smallTalk(c, random); // forgotten since
     }
     if (c.topic == Topic::Answer) return {Topic::Reaction, c.event};
-    const Memory* news = bestNews(c, random);
-    if (c.topic == Topic::SmallTalk && (!news || even)) return {Topic::Reply, kNone, nullptr, c.subject};
-    if (news) return {Topic::News, news->event, news};
-    if (c.topic == Topic::AskNews) return {Topic::NoNews};
-    if (left > 2 && !c.asked && even) return {Topic::AskNews};
+    const Memory* news = left >= 3 ? bestNews(c, random) : nullptr; // told, then a reaction, a goodbye
+    const Choice tell{Topic::News, news ? news->event : kNone, news};
+    if (c.topic == Topic::SmallTalk) return news && even && !c.waiting ? tell : Choice{Topic::Reply, kNone, nullptr, c.subject};
+    if (c.topic == Topic::AskNews) return news ? tell : Choice{Topic::NoNews};
+    // Nothing is left without an answer: the time to part, or to speak of something else.
+    if (left < 3 || c.said + 1 >= c.length) return {Topic::Goodbye};
+    if (news) return tell;
+    if (left >= 4 && !c.asked && even) return {Topic::AskNews};
     return smallTalk(c, random);
 }
 
@@ -252,7 +254,6 @@ Context Talk::contextOf(const Conversation& c, const Choice& s) const {
     const Acquaintance* mine = relations_.find(speaker, listener);
     const Acquaintance* theirs = relations_.find(listener, speaker);
     set(Fact::Affinity, static_cast<std::uint32_t>(likingOf(mine ? mine->affinity : 0)));
-    if (s.topic == Topic::Goodbye) set(Fact::AlreadyKnew, c.topic == Topic::News && c.listenerKnew); // no time left to react
     // Two people never met only if neither remembers the other.
     const std::uint32_t talks = std::max<std::uint32_t>(mine ? mine->talks : 0, theirs && theirs->talks > 0 ? 1 : 0);
     set(Fact::TimesMet, talks < 2 ? talks : talks < 5 ? 2 : 3);
@@ -338,6 +339,7 @@ void Talk::apply(std::uint32_t slot, const Line& line) {
     c.topic = line.topic;
     c.tone = line.rule == kNoRule ? Tone::Plain : book_.tones[line.rule];
     c.asked = c.asked || line.topic == Topic::AskNews;
+    c.waiting = line.rule != kNoRule && book_.texts[line.text].ends_with('?');
     if (line.topic == Topic::SmallTalk) {
         c.subject = line.subject;
         c.subjects = static_cast<std::uint8_t>(c.subjects | 1u << static_cast<std::uint32_t>(line.subject));
@@ -354,7 +356,8 @@ void Talk::apply(std::uint32_t slot, const Line& line) {
     }
     if (line.event != kNone) c.event = line.event; // still in mind afterwards: nobody tells it again at once
     for (const std::uint32_t v : {line.conversation, line.speaker, line.listener, line.rule, line.text, line.event, line.source}) said_.u32(v);
-    if (++c.said == c.length) endConversation(slot);
+    ++c.said;
+    if (line.topic == Topic::Goodbye) endConversation(slot);
 }
 
 void Talk::step() {

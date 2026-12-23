@@ -28,11 +28,16 @@ greeting line=0 times_met=never temper=grumpy : {speaker}. And you are?
   : If we have to share, I am {speaker}.
 greeting line=0 times_met=never temper=cheerful-joker +warm : A new friend! I am {speaker}.
   : Hello there! {speaker}, at your service.
+  : I like meeting people. {speaker} is the name.
+  : Is this place free? I am {speaker}, and I talk a lot.
 greeting line=1 times_met=never : Pleased to meet you. {speaker}.
   : {speaker}. Good to put a name to a face.
   : Welcome. They call me {speaker}.
   : And I am {speaker}. There is room for two.
   : I am {speaker}. Make yourself comfortable.
+  : {speaker}. I think I have seen you before.
+  : Good to meet you. Everybody calls me {speaker}.
+  : {speaker}. I was hoping for some company.
 greeting line=1 times_met=never temper=grumpy : {speaker}. I was enjoying the quiet.
   : {speaker}. That is all you need to know.
 
@@ -61,6 +66,9 @@ greeting line=0 times_met=once-often last_talk=today hour=0-23 : You again, {lis
   : Oh good, {listener}. I had more to say.
   : Shall we go on, {listener}?
   : So, {listener}, as I was saying.
+  : We keep running into each other, {listener}.
+  : {listener}, again! The village is small.
+  : I thought we had said everything, {listener}.
 greeting line=0 times_met=once-often affinity=friend-close hour=0-23 +warm : {listener}! I was hoping to see you.
   : My dear {listener}!
   : {listener}, come closer, I can hardly hear you.
@@ -180,39 +188,49 @@ news kind=song involved=yes +warm : I sang {thing} {where} {when}. They even cla
   : Did you hear me {when}? I sang {thing}.
   : I finally dared to sing {when}. {thing}, from start to end.
 
-# ---------------------------------------------------------------- Reactions, to someone who has just told something.
+# ---------------------------------------------------------------- Reactions, to someone who has just told something. Nobody answers them:
+# no questions here.
 
-reaction : Really?
+reaction : Well, well.
 
 reaction knew=no : I had no idea!
+  : Nobody tells me anything.
   : That is new to me.
   : You don't say.
-reaction knew=no kind=fight : A fight? Again?
+reaction knew=no kind=fight : A fight, again!
   : At their age!
-  : Was anybody hurt?
+  : I hope nobody was hurt.
   : I hope someone pulled them apart.
   : People are mad.
   : I would have hidden under the table.
 reaction knew=no kind=fight listener_involved=yes : You? In a fight? I would never have guessed.
-  : And who won?
+  : I hope you won, at least.
   : Let me see your face. You will have a black eye.
   : You should make peace, you know.
 reaction knew=no kind=theft : Nobody is safe any more.
   : I will hide my things tonight.
-  : Who would do that?
+  : Who does such a thing!
   : A thief, among us!
+  : And we all know each other here. That is the worst part.
+  : I never leave my things alone, and I am right.
+  : That is somebody's hard work, gone.
   : They will never get it back.
   : I hope they catch whoever did it.
-reaction knew=no kind=theft listener_involved=yes +warm : That is terrible. Did you see who it was?
+reaction knew=no kind=theft listener_involved=yes +warm : That is terrible. I hope you find out who it was.
   : I am sorry. If I see it, I will tell you.
   : Poor you! Come to me if you need anything.
 reaction knew=no kind=quarrel : They will make up. They always do.
-  : Those two? Really?
+  : Those two! I would never have thought.
   : I am glad I was not at that table.
   : I would not want to be between those two.
   : Words are cheap. Tomorrow it is forgotten.
   : Which one started it, I wonder.
   : Pride, nothing but pride.
+  : I give them three days.
+  : There are always two sides to it.
+  : People have shouted for less.
+  : Someone should sit them down with a drink.
+  : What a waste of a good day.
 reaction knew=no kind=quarrel listener_involved=yes : Give it a day or two.
   : You were right to speak up.
   : Maybe you should say sorry first.
@@ -223,8 +241,10 @@ reaction knew=no kind=lost : It will turn up. Things always do.
   : I have not seen it.
   : Somebody must have picked it up.
   : That is what pockets are for.
+  : I lose something every week myself.
+  : It is always in the last place you look.
 reaction knew=no kind=lost listener_involved=yes +warm : I will keep my eyes open for you.
-  : Where did you have it last?
+  : Think of where you had it last. It works for me.
   : Don't worry, someone will bring it back.
   : I will ask around.
 reaction knew=no kind=birth : What wonderful news!
@@ -237,10 +257,15 @@ reaction knew=no kind=birth listener_involved=yes +warm : Congratulations! You m
 reaction knew=no kind=accident : Ouch. It hurts just to hear it.
   : That could happen to any of us.
   : I keep saying it: slow down at work.
-  : Will it heal?
+  : I hope it heals well.
   : I hope it is not serious.
   : Poor soul. No work for a few days, then.
-reaction knew=no kind=accident listener_involved=yes +warm : Ouch! Does it still hurt?
+  : Tools don't forgive.
+  : It is always when you are in a hurry.
+  : I count my fingers every evening.
+  : It could have been worse.
+  : That is how my uncle stopped working.
+reaction knew=no kind=accident listener_involved=yes +warm : Ouch! That must still hurt.
   : Put something cold on it.
   : You should rest. The work can wait.
   : Show me. That does not look good.
@@ -251,6 +276,9 @@ reaction knew=no kind=song : I am sorry I missed that.
   : Better a song than a quarrel.
   : That is an old favorite of mine.
   : As long as it is not at night.
+  : A song does more good than a sermon.
+  : Some people have all the luck. I sound like a door.
+  : I hope there will be another one tomorrow.
 reaction knew=no kind=song listener_involved=yes +warm : You, singing! I want to hear it.
   : Sing it again, just for me.
   : I never knew you could sing.
@@ -262,31 +290,68 @@ reaction knew=yes : Yes, I heard about it.
   : Old news, my friend.
   : I heard the same.
   : Then we heard the same story.
+  : It has reached me too.
+  : You are not the first to tell me.
+  : I know. It is on everybody's lips.
+  : Somebody told me before you.
+  : I know about it, yes.
 reaction knew=yes firsthand=yes : I know, I was there.
   : You are telling me? I was there!
   : Yes, I saw it too.
   : I saw it with my own eyes.
   : That is right. I was there as well.
-reaction knew=yes listener_involved=yes : I heard. How are you now?
+  : No need to tell me, I was there.
+  : I had a good view of it myself.
+  : Ah, you noticed it too. I was there.
+reaction knew=yes listener_involved=yes : I heard. I was hoping to see you.
   : People told me. I did not dare to ask.
   : Yes, word gets around.
 reaction knew=yes firsthand=yes listener_involved=yes : I know, I saw you!
-  : I was there, remember?
-  : I saw it. Everybody did.
+  : You did not see me, but I was there.
+  : I saw it. You don't have to explain.
+  : I was there. I did not know what to say.
 reaction knew=yes firsthand=yes kind=quarrel : I was there. I heard every word.
   : I know. I pretended not to listen.
   : They were loud enough. I was there too.
   : I know, I was there. I looked at my feet the whole time.
+  : I was there. I nearly got up and left.
+  : I was there, and I still don't know who was right.
+  : I know, I was there. It went on and on.
+  : I was there. I have heard better insults.
+reaction knew=yes firsthand=yes kind=fight : I was there. I moved my cup out of the way.
+  : I saw it. It was over before I could stand up.
+  : I know, I was there. Nobody won, if you ask me.
+reaction knew=yes firsthand=yes kind=theft : I was there, and I saw no more than you did.
+  : I know, I was there. It could have been my things.
+  : I was there. I keep asking myself what I missed.
+reaction knew=yes firsthand=yes kind=lost : I was there. I looked under my seat too.
+  : I saw it. I almost offered to help.
+  : I know, I was there. I hope it was found.
 reaction knew=yes firsthand=yes kind=song : I was there. I even hummed along.
   : I heard it too. I was there.
   : I know, I was there. I clapped.
   : I was there. I have heard worse.
+  : I was there. My foot was tapping by itself.
+  : I was there. It is still in my head.
+  : I know, I was there. I did not want it to end.
+reaction knew=yes firsthand=yes kind=fight listener_involved=yes : I was there, remember. Let it rest now.
+  : I saw it. I would have done the same, or maybe not.
+reaction knew=yes firsthand=yes kind=quarrel listener_involved=yes : I was there. I would leave it at that, if I were you.
+  : I know, I heard you both. So did the whole room.
+  : I was there. You were both wrong, and both right.
+reaction knew=yes firsthand=yes kind=accident listener_involved=yes : I know, I was there. You were brave.
+  : I saw it. Take your time to heal.
+reaction knew=yes firsthand=yes kind=theft-lost listener_involved=yes : I was there. I am still sorry for you.
+  : I know, I saw your face.
 reaction knew=yes firsthand=yes kind=song listener_involved=yes : I know, I was listening!
   : I was there. You should do it again.
   : I heard you. I was not far.
 reaction knew=yes firsthand=yes kind=accident : I was there. I had to look away.
   : I saw it. I still feel it in my own bones.
   : I know, I was there. It happened so fast.
+  : I was there. It made my stomach turn.
+  : I was there. I went back to work with great care.
+  : I was there. The whole room went quiet.
 
 # Always five facts here: it has to win over the kind of event.
 reaction after=answer knew=no firsthand=no listener_involved=no : Then it must be true.
@@ -451,7 +516,7 @@ smalltalk subject=here spot=home : Quiet in here, for once.
   : You can hear the whole street from here.
 
 smalltalk subject=you : And you, how are you?
-  : Tell me about you.
+  : And what about you?
   : How do you like it here?
 smalltalk subject=you times_met=once-often : How have you been?
   : How is life treating you?
@@ -532,6 +597,10 @@ reply subject=home : Home is home.
 reply subject=home same_home=yes : That was not me!
   : We should talk about it at home, with the others.
   : I live there too, remember?
+reply subject=home same_home=yes times_met=never : I thought I knew everyone in there.
+  : There are so many of us, I lose count.
+  : Then we will meet again at breakfast.
+  : I leave early and I come home late, that must be why.
 reply subject=here : I come here as often as I can.
   : I could stay here for hours.
   : It is better with company.
@@ -580,18 +649,25 @@ goodbye : Goodbye.
 goodbye times_met=never : Nice to meet you, {listener}.
   : Now we know each other, {listener}. See you around.
   : I am glad we talked, {listener}.
+  : Well, {listener}, now I know one more person here.
+  : See you around, {listener}.
 goodbye times_met=once-often : See you, {listener}.
   : Goodbye, {listener}.
   : Take care, {listener}.
   : I will leave you in peace, {listener}.
+  : Time to go, {listener}.
+  : I am off, {listener}.
   : Until next time, {listener}.
 goodbye times_met=once-often hour=4-16 : Have a good day, {listener}.
   : Back to it, then. See you, {listener}.
   : I will not keep you, {listener}.
+  : The day will not wait. Goodbye, {listener}.
 goodbye times_met=once-often hour=20-23 : Good night, {listener}.
   : Sleep well, {listener}.
   : Get home safely, {listener}.
   : Enough for tonight. Bye, {listener}.
+  : It is late, {listener}. See you tomorrow.
+  : I am going to bed soon. Good night, {listener}.
 goodbye times_met=once-often affinity=friend-close hour=0-23 +warm : Take good care of yourself, {listener}.
   : Come and see me soon, {listener}.
   : It was good to talk to you, {listener}.
@@ -599,13 +675,4 @@ goodbye times_met=once-often affinity=friend-close hour=0-23 +warm : Take good c
 goodbye times_met=once-often affinity=hostile-cold hour=0-23 +cold : That is enough, {listener}.
   : I have better things to do.
   : We are done here.
-goodbye after=news times_met=never-often hour=0-23 knew=no : Thank you for telling me. I have to go.
-  : I did not know. I will ask around, {listener}.
-  : That is something to think about on the way. Goodbye, {listener}.
-goodbye after=news times_met=never-often hour=0-23 knew=yes : I knew that one. Goodbye, {listener}.
-  : So I heard. I have to go, {listener}.
-  : News travels fast. Goodbye, {listener}.
-goodbye after=news times_met=never-often : Hm. I have to go.
-  : I must think about that. Goodbye, {listener}.
-  : We will talk about it another time, {listener}.
-  : Well, well. I will let you go on that.
+  : I have heard enough, {listener}.

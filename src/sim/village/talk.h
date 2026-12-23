@@ -15,7 +15,8 @@
 // A tick, after the one of the village:
 //   1. conversations end when someone leaves; events happen, and their witnesses remember them;
 //   2. those whose turn it is (once a minute) may start to talk with someone free at their table;
-//   3. lines are chosen in parallel, reading only: 4 to 8 per conversation, in turn, one per minute of the village;
+//   3. lines are chosen in parallel, reading only: 5 to 8 per conversation, in turn, one per minute of the village: greetings, then
+//      exchanges (some news or small talk, and what the other one answers), then a goodbye that never cuts an exchange;
 //   4. what they change (memories, relations, moods, the end of the conversation) is applied on one thread, in the order of the conversations.
 //
 // Whoever speaks only uses what is in their own memory, and what was said in the conversation. sim/village/talk_checker.h verifies it
@@ -27,7 +28,7 @@ struct Conversation {
     std::uint32_t first = kNone, second = kNone; // the one who started, and the other; kNone: free slot
     std::uint32_t object = kNone;                // where both sit
     std::uint32_t number = 0;                    // since the start
-    std::uint8_t length = 0, said = 0;           // lines: in total, up to now
+    std::uint8_t length = 0, said = 0;           // lines: wanted (an exchange that has begun gets to its end), up to now
     std::uint8_t phase = 0;                      // tick of the minute when its lines come
     // The last line.
     Topic topic = Topic::Greeting;
@@ -35,6 +36,7 @@ struct Conversation {
     SmallSubject subject = SmallSubject::Work;
     std::uint8_t subjects = 0;    // of small talk, already used: one bit each
     bool asked = false;           // one of them asked for news
+    bool waiting = false;         // the last line asks something
     std::uint32_t event = kNone;  // what they speak of, kNone if nothing
     std::uint8_t mouths = 0;      // the news went through before the one who told it
     bool listenerKnew = false;    // before being told
@@ -74,6 +76,7 @@ public:
     void step(); // after each step of the village
 
     const TalkBook& book() const { return book_; }
+    std::uint32_t people() const { return village_.agentCount(); }
     const std::vector<Event>& events() const { return source_.all(); }
     const std::vector<Line>& lines() const { return lines_; } // of the last step
     const std::vector<Conversation>& conversations() const { return conversations_; } // free slots included
@@ -81,6 +84,7 @@ public:
     const Relations& relations() const { return relations_; }
     std::uint32_t jobOf(std::uint32_t id) const { return trades_[id]; } // the same for everyone in a workshop; the names are in talk_book.cpp
     Mood moodOf(std::uint32_t id) const;
+    bool isTalking(std::uint32_t id) const { return talkingIn_[id] != kNone; }
     std::uint64_t started() const { return started_; }
 
     // The other control: a memory that nobody could have. Returns false if the person knew.

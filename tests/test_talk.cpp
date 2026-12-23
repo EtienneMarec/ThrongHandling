@@ -1,11 +1,15 @@
 #include "sim/village/talk_checker.h"
+#include "sim/village/talk_inspect.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <stdexcept>
 #include <future>
+#include <map>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace throng;
@@ -34,6 +38,9 @@ struct Day {
     std::uint64_t villageState = 0;
     TalkChecker::Counts counts;
     std::uint64_t noRule = 0;
+    std::uint64_t cut = 0;          // goodbyes said to someone who was waiting for an answer, or before they could react
+    std::uint32_t longest = 0;      // lines of a conversation
+    std::uint64_t goodbyes = 0;
 };
 
 Day runDay(std::uint32_t threads, TalkOptions options, std::uint32_t minutes) {
@@ -44,11 +51,21 @@ Day runDay(std::uint32_t threads, TalkOptions options, std::uint32_t minutes) {
     Talk talk(village, parseTalkBook(villageTalkText()), 4, options);
     TalkChecker checker(village);
     Day day;
+    std::map<std::uint32_t, std::pair<Topic, std::uint32_t>> spoken; // by conversation: the last topic, and how many lines
     while (village.tick() < minutes * kTicksPerMinute) {
         village.step();
         talk.step();
         checker.check(talk.events(), talk.lines(), talk.conversations());
-        for (const Line& l : talk.lines()) day.noRule += l.rule == kNoRule;
+        for (const Line& l : talk.lines()) {
+            day.noRule += l.rule == kNoRule;
+            auto& [last, count] = spoken[l.conversation];
+            if (l.topic == Topic::Goodbye) {
+                ++day.goodbyes;
+                day.cut += count < 2 || (last != Topic::Greeting && last != Topic::Reaction && last != Topic::Reply && last != Topic::NoNews);
+            }
+            last = l.topic;
+            day.longest = std::max(day.longest, ++count);
+        }
         if (village.tick() % (10 * kTicksPerMinute) == 0) day.prints.push_back(talk.stateHash());
     }
     day.villageState = village.stateHash();
@@ -75,6 +92,12 @@ TEST_CASE("talk book: the file of the village is valid, and says what it means")
         CAPTURE(book.texts[book.firstText[r]]);
         CHECK(std::any_of(criteria.begin(), criteria.end(), [](const Criterion& c) { return c.fact == Fact::Firsthand && c.lo == 1; }));
     }
+    // Nobody answers a reaction: it asks nothing.
+    for (std::uint32_t r = 0; r < book.rules.size(); ++r)
+        for (std::uint32_t t = book.firstText[r]; t < book.firstText[r + 1]; ++t) {
+            CAPTURE(book.texts[t]);
+            CHECK_FALSE((static_cast<Topic>(book.rules.criteria(r).front().lo) == Topic::Reaction && book.texts[t].ends_with('?')));
+        }
 }
 
 TEST_CASE("talk book: reads topics, facts, ranges and names") {
@@ -224,6 +247,9 @@ TEST_CASE("talk day: nobody says what they cannot know, same bits on 1, 2 and 6 
     const Day one = first.get();
     CHECK(one.counts.faults() == 0);
     CHECK(one.noRule == 0);
+    CHECK(one.goodbyes > 300);
+    CHECK(one.cut == 0);
+    CHECK(one.longest == 8);
     // Enough of each for the checks to mean something.
     CHECK(one.counts.lines > 2000);
     CHECK(one.counts.aboutEvents > 500);
@@ -233,6 +259,45 @@ TEST_CASE("talk day: nobody says what they cannot know, same bits on 1, 2 and 6 
         CHECK(other.prints == one.prints);
         CHECK(other.villageState == one.villageState);
     }
+}
+
+TEST_CASE("talk day: who told you, back to a witness, as it was said") {
+    RunOptions o;
+    o.threads = 1;
+    o.pathBudget = 3000;
+    VillageSimulation village(smallVillage(4), o, MindKind::Utility);
+    Talk talk(village, parseTalkBook(villageTalkText()), 4, {PickerKind::Bits, 300});
+    std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> told; // event, from, to: ticks
+    while (village.tick() < 15 * 60 * kTicksPerMinute) {
+        village.step();
+        talk.step();
+        for (const Line& l : talk.lines())
+            if (l.topic == Topic::News) told[{l.event, l.speaker, l.listener}].push_back(village.tick());
+    }
+    std::uint32_t whole = 0, longest = 0;
+    for (std::uint32_t id = 0; id < village.agentCount(); ++id) {
+        const std::vector<Memory> news = whatsNew(talk, id);
+        CHECK(news.size() == talk.memories().of(id).size());
+        for (const Memory& m : news) {
+            const std::string said = tell(talk, id, m, village.tick());
+            CAPTURE(said);
+            CHECK_FALSE(said.empty());
+            CHECK(said.find('{') == std::string::npos);
+            const std::vector<ChainLink> chain = whoToldYou(talk, id, m.event);
+            REQUIRE_FALSE(chain.empty());
+            CHECK(chain.front().id == id);
+            CHECK((chain.back().saw || !chain.back().remembers));
+            whole += chain.back().saw;
+            longest = std::max(longest, static_cast<std::uint32_t>(chain.size()));
+            for (std::size_t k = 0; k + 1 < chain.size(); ++k) {
+                const std::vector<std::uint32_t>& ticks = told[{m.event, chain[k + 1].id, chain[k].id}];
+                CHECK(std::find(ticks.begin(), ticks.end(), chain[k].learned) != ticks.end());
+            }
+        }
+    }
+    CHECK(whole > 1000);
+    CHECK(longest >= 3);
+    CHECK(whoToldYou(talk, 0, static_cast<std::uint32_t>(talk.events().size())).empty());
 }
 
 TEST_CASE("talk day: the checker catches people who know everything, and talking changes nothing to their day") {

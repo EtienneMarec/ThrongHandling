@@ -34,6 +34,7 @@ add_library(throng_sim STATIC
     sim/village/talk_book.cpp
     sim/village/talk_checker.cpp
     sim/village/talk_events.cpp
+    sim/village/talk_inspect.cpp
     sim/village/talk_rules.cpp
     sim/village/trips.cpp
     sim/village/village.cpp
